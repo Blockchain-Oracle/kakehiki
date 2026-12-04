@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // packages are included (Next.js docs, output: "standalone", monorepo caveat).
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
+  // Workspace packages ship TypeScript source.
+  transpilePackages: ["@kakehiki/core"],
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,

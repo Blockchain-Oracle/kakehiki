@@ -9,9 +9,21 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@hashgraph/hedera-wallet-connect": "catalog:",
+    "@hiero-ledger/proto": "catalog:",
+    "@hiero-ledger/sdk": "catalog:",
+    "@kakehiki/core": "workspace:*",
+    "@reown/appkit": "catalog:",
+    "@reown/appkit-controllers": "catalog:",
+    "@reown/walletkit": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@walletconnect/modal": "catalog:",
+    "ethers": "catalog:",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "viem": "catalog:",
+    "wagmi": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
