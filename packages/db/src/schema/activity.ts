@@ -1,5 +1,5 @@
-import { index, jsonb, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { amount, createdAt, unixMs, updatedAt } from "./columns";
+import { index, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { amount, createdAt, updatedAt } from "./columns";
 import { actorEnum, flowStateEnum, netEnum, surfaceEnum } from "./enums";
 
 /**
@@ -34,16 +34,4 @@ export const activity = pgTable(
     index("activity_state_idx").on(t.state),
     index("activity_tx_idx").on(t.net, t.txId),
   ],
-);
-
-/** How far the indexer has read each source (contract logs, mirror node topics). */
-export const indexerCursors = pgTable(
-  "indexer_cursors",
-  {
-    net: netEnum().notNull(),
-    source: text().notNull(),
-    lastTimestampMs: unixMs("last_timestamp_ms").notNull(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [primaryKey({ columns: [t.net, t.source] })],
 );

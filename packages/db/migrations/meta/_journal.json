@@ -8,6 +8,20 @@
       "when": 1796411922140,
       "tag": "0000_v1",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796423763372,
+      "tag": "0001_drop_v1_market",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796423836408,
+      "tag": "0002_market_v2",
+      "breakpoints": true
     }
   ]
 }
