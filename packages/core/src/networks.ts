@@ -23,7 +23,15 @@ export interface NetworkConfig {
     v2SwapRouter: EntityId;
     v2Quoter: EntityId;
     v2Factory: EntityId;
+    /** NonfungiblePositionManager: creates pools and holds liquidity positions. */
+    v2PositionManager: EntityId;
     whbarHelper: EntityId;
+    /**
+     * The WHBAR/USDC pool's fee tier, in hundredths of a basis point. Mainnet: SaucerSwap's deepest HBAR/USDC pool
+     * (0.0.3964804). Testnet: our own pool at the oracle price, on the same tier, since no pool holds Circle USDC
+     * there (spike.md #7; `seed-pool`).
+     */
+    whbarUsdcFee: number;
   };
   /** Hedera Schedule Service system contract. */
   scheduleService: Hex;
@@ -61,7 +69,9 @@ export const NETWORK_CONFIG: Record<Network, NetworkConfig> = {
       v2SwapRouter: "0.0.1414040",
       v2Quoter: "0.0.1390002",
       v2Factory: "0.0.1197038",
+      v2PositionManager: "0.0.1308184",
       whbarHelper: "0.0.5286055",
+      whbarUsdcFee: 1500,
     },
     scheduleService: "0x000000000000000000000000000000000000016b",
     contracts: currentDeployment("testnet")?.contracts ?? null,
@@ -88,7 +98,9 @@ export const NETWORK_CONFIG: Record<Network, NetworkConfig> = {
       v2SwapRouter: "0.0.3949434",
       v2Quoter: "0.0.3949424",
       v2Factory: "0.0.3946833",
+      v2PositionManager: "0.0.4053945",
       whbarHelper: "0.0.5808826",
+      whbarUsdcFee: 1500,
     },
     scheduleService: "0x000000000000000000000000000000000000016b",
     contracts: currentDeployment("mainnet")?.contracts ?? null,

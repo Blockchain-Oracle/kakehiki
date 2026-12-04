@@ -75,6 +75,24 @@ export async function tokenRelationship(
   return page?.tokens.find((t) => t.token_id === token) ?? null;
 }
 
+const rateSchema = z.object({ cent_equivalent: z.number().int(), hbar_equivalent: z.number().int() });
+const exchangeRateSchema = z.object({ current_rate: rateSchema, next_rate: rateSchema });
+
+/**
+ * Tinybars for a fee priced in tinycents, at the network's exchange rate (the rate contracts read on chain, updated
+ * hourly). Returns the larger of the current and next rate's answer, so a fee paid at the turn of the hour is still
+ * covered; the payer refunds what is left over.
+ */
+export async function tinycentsToTinybars(network: Network, tinycents: bigint): Promise<bigint> {
+  const rates = await mirrorGet(network, "/network/exchangerate", exchangeRateSchema);
+  if (!rates) throw new Error(`The ${network} mirror node has no exchange rate`);
+  const at = ({ cent_equivalent, hbar_equivalent }: z.infer<typeof rateSchema>) =>
+    (tinycents * BigInt(hbar_equivalent) + BigInt(cent_equivalent) - 1n) / BigInt(cent_equivalent);
+  const [current, next] = [at(rates.current_rate), at(rates.next_rate)];
+  // biome-ignore lint/complexity/useMathMinMax: Math.max throws on bigints
+  return current > next ? current : next;
+}
+
 /** Repeats `read` until it returns a value; fails after `timeoutMs`. */
 export async function untilMirrored<T>(
   what: string,
