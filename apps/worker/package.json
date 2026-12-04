@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hiero-ledger/sdk": "catalog:",
     "@kakehiki/agents": "workspace:*",
     "@kakehiki/core": "workspace:*",
     "@kakehiki/db": "workspace:*",
