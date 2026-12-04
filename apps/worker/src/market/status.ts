@@ -1,0 +1,246 @@
+import {
+  ASSETS,
+  BREAKERS,
+  houseVaultAbi,
+  type Network,
+  PRICE_RULES,
+  roundBookAbi,
+  SUPRA_PAIRS,
+} from "@kakehiki/core";
+import { type Db, schema } from "@kakehiki/db";
+import { type ChainlinkAnswer, deviationBps, publicClient, readChainlink } from "@kakehiki/hedera";
+import type { Market } from "../market";
+import type { ProofStore } from "../prices/proof-store";
+
+const CHAINLINK_EVERY_MS = 30_000;
+const VAULT_EVERY_MS = 15_000;
+const SNAPSHOT_EVERY_MS = 60_000;
+const BPS = 10_000n;
+
+interface VaultView {
+  cash: bigint;
+  reserved: bigint;
+  owed: bigint;
+  escrowed: bigint;
+  atStake: bigint;
+  openRisk: bigint;
+  nav: bigint;
+  free: bigint;
+  principal: bigint;
+  anchorNav: bigint;
+  anchorAt: bigint;
+  limits: readonly [bigint, bigint, bigint, bigint, bigint];
+  paused: boolean;
+  assetPaused: boolean[];
+  sigmaBps: number[];
+}
+
+/**
+ * The market's health for the app (one `market_status` row per network): the oracle's age per asset, Chainlink and
+ * its distance from Supra (the quoting band, D43), the vault's limits and pause flags, σ, and every breaker
+ * (oracle older than 5 s, Supra more than 25 bps from a fresh Chainlink, NAV down 20% in 24 h, NAV under 70% of
+ * principal). The breakers that act on chain do so in the vault; these are what the app shows and the House reads.
+ */
+export class MarketStatus {
+  private chainlink = new Map<string, ChainlinkAnswer>();
+  private chainlinkAt = 0;
+  private vault: VaultView | null = null;
+  private vaultAt = 0;
+  private snapshotAt = 0;
+  lastError: { atMs: number; message: string } | null = null;
+
+  constructor(
+    private readonly db: Db,
+    private readonly network: Network,
+    private readonly market: Market | null,
+    private readonly store: ProofStore,
+  ) {}
+
+  async tick(): Promise<void> {
+    const now = Date.now();
+    try {
+      if (now - this.chainlinkAt > CHAINLINK_EVERY_MS) {
+        const answers = await Promise.all(ASSETS.map((asset) => readChainlink(this.network, asset)));
+        this.chainlink = new Map(answers.map((a) => [a.asset, a]));
+        this.chainlinkAt = now;
+      }
+      if (this.market && now - this.vaultAt > VAULT_EVERY_MS) {
+        this.vault = await this.readVault(this.market);
+        this.vaultAt = now;
+      }
+      await this.write(now);
+      if (this.market && this.vault && now - this.snapshotAt > SNAPSHOT_EVERY_MS) {
+        await this.snapshot(this.market, this.vault, now);
+        this.snapshotAt = now;
+      }
+      this.lastError = null;
+    } catch (error) {
+      this.lastError = { atMs: now, message: error instanceof Error ? error.message : String(error) };
+      console.error(`[status:${this.network}]`, this.lastError.message);
+    }
+  }
+
+  private async readVault(market: Market): Promise<VaultView> {
+    const client = publicClient(this.network);
+    const vault = { address: market.contracts.HouseVault.address, abi: houseVaultAbi } as const;
+    const book = { address: market.contracts.RoundBook.address, abi: roundBookAbi } as const;
+    const [
+      cash,
+      reserved,
+      owed,
+      escrowed,
+      atStake,
+      openRisk,
+      nav,
+      free,
+      principal,
+      anchorNav,
+      anchorAt,
+      limits,
+      paused,
+    ] = await Promise.all([
+      client.readContract({ ...vault, functionName: "cash" }),
+      client.readContract({ ...vault, functionName: "reserved" }),
+      client.readContract({ ...vault, functionName: "owed" }),
+      client.readContract({ ...vault, functionName: "escrowed" }),
+      client.readContract({ ...vault, functionName: "atStake" }),
+      client.readContract({ ...vault, functionName: "openRisk" }),
+      client.readContract({ ...vault, functionName: "nav" }),
+      client.readContract({ ...vault, functionName: "free" }),
+      client.readContract({ ...vault, functionName: "principal" }),
+      client.readContract({ ...vault, functionName: "anchorNav" }),
+      client.readContract({ ...vault, functionName: "anchorAt" }),
+      client.readContract({ ...vault, functionName: "limits" }),
+      client.readContract({ ...vault, functionName: "paused" }),
+    ]);
+    const assetPaused = await Promise.all(
+      ASSETS.map((_, i) => client.readContract({ ...vault, functionName: "assetPaused", args: [i] })),
+    );
+    const sigmaBps = await Promise.all(
+      ASSETS.map((_, i) => client.readContract({ ...book, functionName: "sigmaBps", args: [i] })),
+    );
+    return {
+      cash,
+      reserved,
+      owed,
+      escrowed,
+      atStake,
+      openRisk,
+      nav,
+      free,
+      principal,
+      anchorNav,
+      anchorAt,
+      limits,
+      paused,
+      assetPaused,
+      sigmaBps: sigmaBps.map(Number),
+    };
+  }
+
+  private async write(now: number): Promise<void> {
+    const assets = Object.fromEntries(
+      ASSETS.map((asset, i) => {
+        const latest = this.store.latest(SUPRA_PAIRS[asset]);
+        const ageMs = latest ? now - latest.observation.timestampMs : null;
+        const cl = this.chainlink.get(asset);
+        const clAgeS = cl ? Math.floor(now / 1000) - cl.updatedAt : null;
+        const clFresh = clAgeS !== null && clAgeS <= PRICE_RULES.quoteBandMaxAgeS;
+        const deviation =
+          latest && cl
+            ? deviationBps(latest.observation.price, latest.observation.decimals, cl.answer, cl.decimals)
+            : null;
+        return [
+          asset,
+          {
+            supra: latest
+              ? {
+                  price: latest.observation.price.toString(),
+                  decimals: latest.observation.decimals,
+                  observedMs: latest.observation.timestampMs,
+                  ageMs,
+                }
+              : null,
+            chainlink: cl
+              ? { answer: cl.answer.toString(), decimals: cl.decimals, updatedAt: cl.updatedAt, ageS: clAgeS }
+              : null,
+            deviationBps: deviation,
+            sigmaBps: this.vault?.sigmaBps[i] ?? null,
+            paused: this.vault?.assetPaused[i] ?? false,
+            breakers: {
+              oracleStale: ageMs === null || ageMs > BREAKERS.oracleMaxAgeS * 1000,
+              chainlinkDiverged: clFresh && deviation !== null && deviation > PRICE_RULES.quoteBandBps,
+            },
+          },
+        ];
+      }),
+    );
+    const v = this.vault;
+    const vault = v
+      ? {
+          cash: v.cash.toString(),
+          reserved: v.reserved.toString(),
+          owed: v.owed.toString(),
+          escrowed: v.escrowed.toString(),
+          atStake: v.atStake.toString(),
+          openRisk: v.openRisk.toString(),
+          nav: v.nav.toString(),
+          free: v.free.toString(),
+          principal: v.principal.toString(),
+          limits: {
+            perTrade: v.limits[0].toString(),
+            perPosition: v.limits[1].toString(),
+            perSide: v.limits[2].toString(),
+            openRiskCap: v.limits[3].toString(),
+            minStake: v.limits[4].toString(),
+          },
+          paused: v.paused,
+          breakers: {
+            drawdown24h:
+              v.anchorNav > 0n && v.nav < (v.anchorNav * (BPS - BigInt(BREAKERS.drawdown24hBps))) / BPS,
+            underPrincipalFloor:
+              v.principal > 0n && v.nav < (v.principal * BigInt(BREAKERS.floorOfPrincipalBps)) / BPS,
+            /** No money yet: every entry is refused with HouseAtLimit or BelowMin until the vault is seeded. */
+            unseeded: v.principal === 0n,
+          },
+          readAtMs: this.vaultAt,
+        }
+      : null;
+    const data = { assets, vault, contracts: this.market?.contracts ?? null };
+    await this.db
+      .insert(schema.marketStatus)
+      .values({ net: this.network, version: this.market?.version ?? null, data })
+      .onConflictDoUpdate({
+        target: schema.marketStatus.net,
+        set: { version: this.market?.version ?? null, data },
+      });
+  }
+
+  private async snapshot(market: Market, v: VaultView, now: number): Promise<void> {
+    await this.db
+      .insert(schema.vaultSnapshots)
+      .values({
+        net: this.network,
+        version: market.version,
+        atMs: now,
+        cash: v.cash,
+        reserved: v.reserved,
+        owed: v.owed,
+        escrowed: v.escrowed,
+        atStake: v.atStake,
+        openRisk: v.openRisk,
+        nav: v.nav,
+        free: v.free,
+        principal: v.principal,
+        anchorNav: v.anchorNav,
+        perTrade: v.limits[0],
+        perPosition: v.limits[1],
+        perSide: v.limits[2],
+        openRiskCap: v.limits[3],
+        minStake: v.limits[4],
+        paused: v.paused,
+        pausedAssets: ASSETS.filter((_, i) => v.assetPaused[i]),
+      })
+      .onConflictDoNothing();
+  }
+}
