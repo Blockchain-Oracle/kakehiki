@@ -11,10 +11,12 @@ export interface HealthState {
   /** The newest oracle second stored per network. */
   lastObservedMs: Partial<Record<Network, number>>;
   lastError: Partial<Record<Network, { atMs: number; message: string }>>;
+  /** Each part of the process (keeper, indexer, archive…) reports its own state here. */
+  sections: Record<string, () => unknown>;
 }
 
 export function createHealthState(): HealthState {
-  return { startedAtMs: Date.now(), lastObservedMs: {}, lastError: {} };
+  return { startedAtMs: Date.now(), lastObservedMs: {}, lastError: {}, sections: {} };
 }
 
 async function pingDb(pool: DbPool): Promise<boolean> {
@@ -55,12 +57,16 @@ export function startHealthServer(state: HealthState, pool: DbPool): () => Promi
     );
     res.writeHead(dbOk ? 200 : 503, { "content-type": "application/json" });
     res.end(
-      JSON.stringify({
-        ok: dbOk,
-        db: dbOk ? "ok" : "unreachable",
-        uptimeS: Math.round((now - state.startedAtMs) / 1000),
-        prices,
-      }),
+      JSON.stringify(
+        {
+          ok: dbOk,
+          db: dbOk ? "ok" : "unreachable",
+          uptimeS: Math.round((now - state.startedAtMs) / 1000),
+          prices,
+          ...Object.fromEntries(Object.entries(state.sections).map(([name, report]) => [name, report()])),
+        },
+        (_key, value) => (typeof value === "bigint" ? value.toString() : value),
+      ),
     );
   });
   server.listen(port);

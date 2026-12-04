@@ -1,7 +1,7 @@
 /**
  * Builds the worker for production.
  *
- *   node scripts/build.mjs             bundle src/main.ts into dist/bundle/main.mjs
+ *   node scripts/build.mjs             bundle src/main.ts (keeper) and src/archiver.ts into dist/bundle/*.mjs
  *   node scripts/build.mjs --check D   after `pnpm deploy D`, fail if D/node_modules holds a different
  *                                      version of an npm package than the one our code was built against
  *
@@ -62,7 +62,7 @@ async function bundle() {
 
   const result = await build({
     absWorkingDir: ROOT,
-    entryPoints: { main: "src/main.ts" },
+    entryPoints: { main: "src/main.ts", archiver: "src/archiver.ts" },
     bundle: true,
     platform: "node",
     format: "esm",
@@ -114,7 +114,7 @@ async function bundle() {
     }
   }
 
-  console.log(`[build] dist/bundle/main.mjs · ${externals.size} npm packages external`);
+  console.log(`[build] dist/bundle/main.mjs, archiver.mjs · ${externals.size} npm packages external`);
 }
 
 async function check(deployDir) {
