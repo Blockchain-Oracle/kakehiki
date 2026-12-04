@@ -1,3 +1,4 @@
+import { currentDeployment, type Deployment } from "./deployments";
 import type { EntityId } from "./ids";
 
 export const NETWORKS = ["testnet", "mainnet"] as const;
@@ -26,6 +27,8 @@ export interface NetworkConfig {
   };
   /** Hedera Schedule Service system contract. */
   scheduleService: Hex;
+  /** The market's current contracts (deployments.ts); null until the first deploy to this network. */
+  contracts: Deployment["contracts"] | null;
 }
 
 /**
@@ -61,6 +64,7 @@ export const NETWORK_CONFIG: Record<Network, NetworkConfig> = {
       whbarHelper: "0.0.5286055",
     },
     scheduleService: "0x000000000000000000000000000000000000016b",
+    contracts: currentDeployment("testnet")?.contracts ?? null,
   },
   mainnet: {
     chainId: 295,
@@ -87,6 +91,7 @@ export const NETWORK_CONFIG: Record<Network, NetworkConfig> = {
       whbarHelper: "0.0.5808826",
     },
     scheduleService: "0x000000000000000000000000000000000000016b",
+    contracts: currentDeployment("mainnet")?.contracts ?? null,
   },
 };
 

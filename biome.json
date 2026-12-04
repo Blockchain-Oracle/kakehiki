@@ -14,7 +14,8 @@
       "!packages/contracts/out",
       "!packages/contracts/cache",
       "!packages/contracts/test/fixtures",
-      "!packages/contracts/config"
+      "!packages/contracts/config",
+      "!packages/core/src/deployments"
     ]
   },
   "formatter": {
