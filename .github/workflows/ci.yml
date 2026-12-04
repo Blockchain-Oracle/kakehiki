@@ -29,5 +29,8 @@ jobs:
         with:
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
-      - run: forge build
+      - run: forge fmt --check
+      # Fails when any contract is over the 24,576-byte runtime limit, which Hedera enforces as Ethereum does.
+      - run: forge build --sizes
+      - run: forge lint -D notes
       - run: forge test
