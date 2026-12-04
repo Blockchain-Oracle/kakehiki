@@ -29,6 +29,25 @@ export async function contractIdOf(network: Network, address: Hex): Promise<Enti
   return contract?.contract_id ?? null;
 }
 
+const accountSchema = z.object({
+  account: entityId,
+  evm_address: z.string().nullable(),
+  balance: z.object({ balance: z.number() }),
+});
+
+/** An account's EVM address and HBAR balance (tinybars), or null while the mirror hasn't seen it. */
+export async function accountInfo(
+  network: Network,
+  account: EntityId,
+): Promise<{ evmAddress: Hex | null; tinybars: number } | null> {
+  const found = await mirrorGet(network, `/accounts/${account}`, accountSchema);
+  if (!found) return null;
+  return {
+    evmAddress: (found.evm_address?.toLowerCase() as Hex | undefined) ?? null,
+    tinybars: found.balance.balance,
+  };
+}
+
 const tokenRelationshipsSchema = z.object({
   tokens: z.array(
     z.object({
