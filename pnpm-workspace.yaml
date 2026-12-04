@@ -12,8 +12,10 @@ catalog:
   drizzle-kit: 0.31.11
   pg: 8.23.1
   pg-boss: 12.40.1
+  "@hiero-ledger/sdk": 2.91.0
 
 allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: true
+  protobufjs: false

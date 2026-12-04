@@ -9,12 +9,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@kakehiki/agents": "workspace:*",
     "@kakehiki/core": "workspace:*",
     "@kakehiki/db": "workspace:*",
     "@kakehiki/hedera": "workspace:*",
-    "@kakehiki/agents": "workspace:*",
+    "pg-boss": "catalog:",
     "tsx": "catalog:",
-    "pg-boss": "catalog:"
+    "viem": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:",

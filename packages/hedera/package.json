@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hiero-ledger/sdk": "catalog:",
     "@kakehiki/core": "workspace:*",
     "viem": "catalog:",
     "zod": "catalog:"
