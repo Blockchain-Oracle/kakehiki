@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p scripts",
     "deploy:testnet": "tsx scripts/deploy.ts --network testnet",
     "deploy:mainnet": "tsx scripts/deploy.ts --network mainnet",
-    "set-house": "tsx scripts/set-house.ts"
+    "set-house": "tsx scripts/set-house.ts",
+    "seed-vault": "tsx scripts/seed-vault.ts"
   },
   "devDependencies": {
     "@kakehiki/core": "workspace:*",
