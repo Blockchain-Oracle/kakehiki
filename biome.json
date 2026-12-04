@@ -13,7 +13,8 @@
       "!packages/contracts/lib",
       "!packages/contracts/out",
       "!packages/contracts/cache",
-      "!packages/contracts/test/fixtures"
+      "!packages/contracts/test/fixtures",
+      "!packages/contracts/config"
     ]
   },
   "formatter": {

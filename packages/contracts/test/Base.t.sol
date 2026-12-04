@@ -93,7 +93,7 @@ abstract contract KakehikiTest is Test {
             owner,
             [PAIR_BTC, PAIR_ETH, PAIR_HBAR],
             [uint16(5_000), uint16(6_000), uint16(7_000)],
-            [uint128(0.00125e18), uint128(0.00125e18), uint128(0.000005e18)]
+            [uint128(0.00125e18), uint128(0.0005e18), uint128(0.000005e18)]
         );
 
         vm.startPrank(owner);

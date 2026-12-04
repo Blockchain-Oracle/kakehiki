@@ -9,8 +9,9 @@ optimizer_runs = 200
 # The IR pipeline keeps RoundBook well under Hedera's 24,576-byte limit (26.4 KB without it) and is how Morpho
 # Blue builds its own contracts. `forge build --sizes` in CI fails if a contract passes the limit (D44).
 via_ir = true
-# The quote parity test reads the grid that packages/core/scripts/quote-grid.ts writes.
-fs_permissions = [{ access = "read", path = "./test/fixtures" }]
+# The quote parity test reads the grid packages/core/scripts/quote-grid.ts writes; the constants test and the deploy
+# script read config/market.json, which packages/core/scripts/contracts-config.ts writes.
+fs_permissions = [{ access = "read", path = "./test/fixtures" }, { access = "read", path = "./config" }]
 # Explicit, so every Foundry version resolves the same files (CI's mapped morpho-blue/ to the repo root).
 remappings = [
   "forge-std/=lib/forge-std/src/",

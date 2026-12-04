@@ -4,14 +4,15 @@ pragma solidity 0.8.35;
 import {HouseVault} from "../src/HouseVault.sol";
 import {KakehikiTest} from "./Base.t.sol";
 
-/// @dev The app's copy of the market rules (packages/core/src/market.ts) is the contracts' own, through the fixture
-/// packages/core/scripts/market-constants.ts writes, and the tests run on the caps the deploy script sets.
+/// @dev The app's copy of the market rules (packages/core/src/market.ts) is the contracts' own, through
+/// config/market.json, which packages/core/scripts/contracts-config.ts writes; and the tests run on the caps and half
+/// steps the deploy script sets from that same file.
 contract ConstantsTest is KakehikiTest {
     string internal json;
 
     function setUp() public override {
         super.setUp();
-        json = vm.readFile(string.concat(vm.projectRoot(), "/test/fixtures/market-constants.json"));
+        json = vm.readFile(string.concat(vm.projectRoot(), "/config/market.json"));
     }
 
     function _is(string memory key, uint256 value) internal view {
@@ -61,14 +62,19 @@ contract ConstantsTest is KakehikiTest {
         _is(".vault.FLOOR_OF_PRINCIPAL_BPS", vault.FLOOR_OF_PRINCIPAL_BPS());
     }
 
-    function test_theTestsRunOnTheCapsTheDeploySets() public view {
+    function test_theTestsRunOnWhatTheDeploySets() public view {
         HouseVault.Caps memory c = _caps();
-        _is(".caps.perTradeBps", c.perTradeBps);
-        _is(".caps.perPositionBps", c.perPositionBps);
-        _is(".caps.perSideBps", c.perSideBps);
-        _is(".caps.openRiskBps", c.openRiskBps);
-        _is(".caps.minStake", c.minStake);
-        _is(".caps.feeBps", c.feeBps);
-        _is(".caps.feePerRoundCap", c.feePerRoundCap);
+        _is(".deploy.caps.perTradeBps", c.perTradeBps);
+        _is(".deploy.caps.perPositionBps", c.perPositionBps);
+        _is(".deploy.caps.perSideBps", c.perSideBps);
+        _is(".deploy.caps.openRiskBps", c.openRiskBps);
+        _is(".deploy.caps.minStake", c.minStake);
+        _is(".deploy.caps.feeBps", c.feeBps);
+        _is(".deploy.caps.feePerRoundCap", c.feePerRoundCap);
+        for (uint8 a; a < 3; ++a) {
+            string memory at = string.concat("[", vm.toString(a), "]");
+            _is(string.concat(".deploy.pairs", at), book.pairOf(a));
+            _is(string.concat(".deploy.halfSteps", at), book.halfStep(a));
+        }
     }
 }

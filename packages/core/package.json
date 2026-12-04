@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
-    "fixtures": "tsx scripts/quote-grid.ts && tsx scripts/market-constants.ts"
+    "fixtures": "tsx scripts/quote-grid.ts && tsx scripts/contracts-config.ts"
   },
   "dependencies": {
     "zod": "catalog:"

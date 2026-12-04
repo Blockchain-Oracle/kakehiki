@@ -10,8 +10,8 @@ export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 10 *
 
 /*
  * Every value below is the same number as a constant in packages/contracts/src, named in its comment.
- * packages/contracts/test/Constants.t.sol checks them against the contracts, from the fixture that
- * scripts/market-constants.ts writes; CI regenerates the fixture and fails if it changed.
+ * packages/contracts/test/Constants.t.sol checks them against the contracts, through the config file that
+ * scripts/contracts-config.ts writes (packages/contracts/config/market.json); CI regenerates it and fails if it changed.
  */
 
 /** The book's fixed rules (RoundBook, D34–D38). A share pays $1, so prices are fractions of $1. */

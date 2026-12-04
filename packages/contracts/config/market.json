@@ -39,13 +39,47 @@
   "DRAWDOWN_24H_BPS": 2000,
   "FLOOR_OF_PRINCIPAL_BPS": 7000
  },
- "caps": {
-  "perTradeBps": 200,
-  "perPositionBps": 400,
-  "perSideBps": 400,
-  "openRiskBps": 1000,
-  "minStake": "300000",
-  "feeBps": 1000,
-  "feePerRoundCap": "200000"
+ "deploy": {
+  "pairs": [
+   18,
+   19,
+   432
+  ],
+  "halfSteps": [
+   "1250000000000000",
+   "500000000000000",
+   "5000000000000"
+  ],
+  "caps": {
+   "perTradeBps": 200,
+   "perPositionBps": 400,
+   "perSideBps": 400,
+   "openRiskBps": 1000,
+   "minStake": "300000",
+   "feeBps": 1000,
+   "feePerRoundCap": "200000"
+  }
+ },
+ "networks": {
+  "295": {
+   "name": "mainnet",
+   "usdc": "0x000000000000000000000000000000000006f89a",
+   "supraPull": "0x41AB2059bAA4b73E9A3f55D30Dff27179e0eA181",
+   "chainlink": [
+    "0xaD01E27668658Cc8c1Ce6Ed31503D75F31eEf480",
+    "0xd2D2CB0AEb29472C3008E291355757AD6225019e",
+    "0xAF685FB45C12b92b5054ccb9313e135525F9b5d5"
+   ]
+  },
+  "296": {
+   "name": "testnet",
+   "usdc": "0x0000000000000000000000000000000000068cda",
+   "supraPull": "0x6bf7b21145Cbd7BB0b9916E6eB24EDA8A675D7C0",
+   "chainlink": [
+    "0x058fE79CB5775d4b167920Ca6036B824805A9ABd",
+    "0xb9d461e0b962aF219866aDfA7DD19C52bB9871b9",
+    "0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a"
+   ]
+  }
  }
 }

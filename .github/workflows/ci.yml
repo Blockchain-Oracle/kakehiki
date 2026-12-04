@@ -20,7 +20,7 @@ jobs:
       - run: pnpm typecheck
       # The contracts' parity tests read these fixtures; a change to quote.ts or market.ts must regenerate them.
       - run: pnpm --filter @kakehiki/core fixtures
-      - run: git diff --exit-code -- packages/contracts/test/fixtures
+      - run: git diff --exit-code -- packages/contracts/test/fixtures packages/contracts/config
 
   contracts:
     runs-on: ubuntu-latest
