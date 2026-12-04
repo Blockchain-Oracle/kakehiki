@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts",
+    "build": "node scripts/build.mjs",
+    "start": "node --enable-source-maps dist/bundle/main.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -14,11 +15,12 @@
     "@kakehiki/db": "workspace:*",
     "@kakehiki/hedera": "workspace:*",
     "pg-boss": "catalog:",
-    "tsx": "catalog:",
     "viem": "catalog:"
   },
   "devDependencies": {
-    "typescript": "catalog:",
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
   }
 }

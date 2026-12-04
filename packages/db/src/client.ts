@@ -11,3 +11,4 @@ export function createDb(connectionString: string) {
 }
 
 export type Db = ReturnType<typeof createDb>["db"];
+export type DbPool = ReturnType<typeof createDb>["pool"];
