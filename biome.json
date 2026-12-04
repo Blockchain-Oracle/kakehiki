@@ -15,7 +15,8 @@
       "!packages/contracts/cache",
       "!packages/contracts/test/fixtures",
       "!packages/contracts/config",
-      "!packages/core/src/deployments"
+      "!packages/core/src/deployments",
+      "!packages/core/src/abis.ts"
     ]
   },
   "formatter": {

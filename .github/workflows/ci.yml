@@ -37,3 +37,12 @@ jobs:
       - run: forge build --sizes
       - run: forge lint -D notes
       - run: forge test
+      # The app's ABIs come from this build; a contract change must regenerate them.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run abis
+      - run: git diff --exit-code -- ../core/src/abis.ts
