@@ -21,6 +21,9 @@ catalogs:
     esbuild:
       specifier: 0.28.2
       version: 0.28.2
+    openai:
+      specifier: 7.69.0
+      version: 7.69.0
     pg:
       specifier: 8.23.1
       version: 8.23.1
@@ -36,6 +39,9 @@ catalogs:
     viem:
       specifier: 2.58.8
       version: 2.58.8
+    ws:
+      specifier: 8.23.1
+      version: 8.23.1
     zod:
       specifier: 4.6.7
       version: 4.6.7
@@ -102,12 +108,18 @@ importers:
       '@kakehiki/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
+      openai:
+        specifier: 'catalog:'
+        version: 7.69.0(ws@8.23.1)(zod@4.6.7)
       pg-boss:
         specifier: 'catalog:'
         version: 12.40.1(@opentelemetry/api@1.10.0)
       viem:
         specifier: 'catalog:'
         version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
+      ws:
+        specifier: 'catalog:'
+        version: 8.23.1
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -2266,6 +2278,33 @@ packages:
     resolution: {integrity: sha512-7x81NCL719oNbsq/3mh+hVrAWmFuEYUqrq/Iw3kUzH8ReypT9QQ0BLoJS7/G9k6N81XjW4qHWtjWwe/9eLy1EQ==}
     engines: {node: '>=12'}
 
+  openai@7.69.0:
+    resolution: {integrity: sha512-zFuA6A69+xt/V+y2GKjDjT8hIX4Rtlem+uWvVoQQnbaUwOpWqh8dVwzF+P15ca4uG7mo73jCiSMkWEx1c2lYsg==}
+    engines: {node: '>=22.0.0'}
+    peerDependencies:
+      '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
+      '@smithy/hash-node': '>=4.3.0 <5'
+      '@smithy/signature-v4': '>=5.4.0 <6'
+      google-auth-library: '>=9.15.1 <12'
+      undici: '>=5 <9'
+      ws: ^8.21.0
+      zod: ^3.25 || ^4.0
+    peerDependenciesMeta:
+      '@aws-sdk/credential-provider-node':
+        optional: true
+      '@smithy/hash-node':
+        optional: true
+      '@smithy/signature-v4':
+        optional: true
+      google-auth-library:
+        optional: true
+      undici:
+        optional: true
+      ws:
+        optional: true
+      zod:
+        optional: true
+
   ox@0.14.67:
     resolution: {integrity: sha512-6v6UlwgsmiyTujZp0aVDuN8uIBAtl/QZadBADFRZ2zp1+CM9TqDzd+rPKJ5PYvWPlCvz8JvoO9dTr42+1PhBhA==}
     peerDependencies:
@@ -2714,6 +2753,18 @@ packages:
 
   ws@8.21.0:
     resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -4564,6 +4615,11 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
+  openai@7.69.0(ws@8.23.1)(zod@4.6.7):
+    optionalDependencies:
+      ws: 8.23.1
+      zod: 4.6.7
+
   ox@0.14.67(typescript@5.9.3)(zod@4.6.7):
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
@@ -5066,6 +5122,8 @@ snapshots:
   ws@7.5.14: {}
 
   ws@8.21.0: {}
+
+  ws@8.23.1: {}
 
   xtend@4.0.2: {}
 

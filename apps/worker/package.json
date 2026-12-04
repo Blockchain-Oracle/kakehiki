@@ -15,8 +15,10 @@
     "@kakehiki/core": "workspace:*",
     "@kakehiki/db": "workspace:*",
     "@kakehiki/hedera": "workspace:*",
+    "openai": "catalog:",
     "pg-boss": "catalog:",
-    "viem": "catalog:"
+    "viem": "catalog:",
+    "ws": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
