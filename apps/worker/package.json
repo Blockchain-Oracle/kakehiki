@@ -1,0 +1,23 @@
+{
+  "name": "@kakehiki/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kakehiki/core": "workspace:*",
+    "@kakehiki/db": "workspace:*",
+    "@kakehiki/hedera": "workspace:*",
+    "@kakehiki/agents": "workspace:*",
+    "tsx": "catalog:",
+    "pg-boss": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "@types/node": "catalog:"
+  }
+}

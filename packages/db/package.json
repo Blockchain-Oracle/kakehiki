@@ -1,0 +1,23 @@
+{
+  "name": "@kakehiki/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kakehiki/core": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "pg": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "drizzle-kit": "catalog:",
+    "@types/pg": "8.23.1",
+    "@types/node": "catalog:"
+  }
+}
