@@ -2,15 +2,7 @@
 pragma solidity 0.8.35;
 
 import {IOracle} from "morpho-blue/interfaces/IOracle.sol";
-
-/// @notice The part of Chainlink's AggregatorV3Interface this oracle reads.
-interface IChainlinkFeed {
-    function decimals() external view returns (uint8);
-    function latestRoundData()
-        external
-        view
-        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);
-}
+import {IChainlinkFeed} from "./interfaces/IChainlinkFeed.sol";
 
 /// @title HbarUsdOracle
 /// @notice Morpho Blue oracle for the borrow market: WHBAR collateral, a USD stablecoin loan (Circle
@@ -51,7 +43,6 @@ contract HbarUsdOracle is IOracle {
         (, int256 answer,, uint256 updatedAt,) = FEED.latestRoundData();
         if (answer <= 0) revert BadPrice(answer);
         // Hedera's consensus timestamp; the window is a day, far beyond any skew.
-        // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp - updatedAt > MAX_AGE) revert StalePrice(updatedAt, MAX_AGE);
         // casting to 'uint256' is safe because `answer` is positive (checked above).
         // forge-lint: disable-next-line(unsafe-typecast)
