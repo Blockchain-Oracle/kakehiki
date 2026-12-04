@@ -15,10 +15,12 @@
     "@kakehiki/core": "workspace:*",
     "@kakehiki/db": "workspace:*",
     "@kakehiki/hedera": "workspace:*",
+    "drizzle-orm": "catalog:",
     "openai": "catalog:",
     "pg-boss": "catalog:",
     "viem": "catalog:",
-    "ws": "catalog:"
+    "ws": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

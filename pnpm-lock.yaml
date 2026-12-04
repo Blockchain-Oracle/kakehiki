@@ -181,6 +181,9 @@ importers:
       '@kakehiki/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
       openai:
         specifier: 'catalog:'
         version: 7.69.0(ws@8.23.1(bufferutil@4.2.0)(utf-8-validate@5.0.10))(zod@4.6.7)
@@ -193,6 +196,9 @@ importers:
       ws:
         specifier: 'catalog:'
         version: 8.23.1(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
