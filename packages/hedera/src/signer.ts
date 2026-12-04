@@ -34,7 +34,7 @@ export interface Call<A extends Abi, F extends ContractFunctionName<A, "nonpayab
   /**
    * A fixed gas limit instead of the relay's estimate, only for calls its simulation gets wrong: a SaucerSwap
    * position mint makes an HTS NFT, and the mirror node's EVM gives it a different serial from the network's,
-   * so the estimate reverts with INVALID_NFT_ID while the real call succeeds (spike.md #19).
+   * so the estimate reverts with INVALID_NFT_ID while the real call succeeds (spike.md #18).
    */
   gas?: bigint;
 }
