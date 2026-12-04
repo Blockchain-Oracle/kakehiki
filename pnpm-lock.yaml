@@ -223,7 +223,29 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  packages/contracts: {}
+  packages/contracts:
+    devDependencies:
+      '@kakehiki/core':
+        specifier: workspace:*
+        version: link:../core
+      '@kakehiki/hedera':
+        specifier: workspace:*
+        version: link:../hedera
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.8(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
   packages/core:
     dependencies:
