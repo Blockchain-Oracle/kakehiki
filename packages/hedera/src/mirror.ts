@@ -1,0 +1,74 @@
+import { type EntityId, NETWORK_CONFIG, type Network } from "@kakehiki/core";
+import type { Hex } from "viem";
+import { z } from "zod";
+
+/**
+ * Mirror node REST reads (context/01-hedera-platform/networks-and-endpoints.md). The mirror trails consensus by a
+ * few seconds, so a read of something just created goes through `untilMirrored`.
+ */
+export async function mirrorGet<S extends z.ZodType>(
+  network: Network,
+  path: string,
+  schema: S,
+): Promise<z.infer<S> | null> {
+  const response = await fetch(`${NETWORK_CONFIG[network].mirrorUrl}/api/v1${path}`, {
+    headers: { accept: "application/json" },
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Mirror node ${path}: HTTP ${response.status}`);
+  return schema.parse(await response.json());
+}
+
+const entityId = z.string().regex(/^\d+\.\d+\.\d+$/) as unknown as z.ZodType<EntityId>;
+
+const contractSchema = z.object({ contract_id: entityId, evm_address: z.string() });
+
+/** The Hedera id (`0.0.x`) of the contract at an EVM address, or null while the mirror hasn't seen it. */
+export async function contractIdOf(network: Network, address: Hex): Promise<EntityId | null> {
+  const contract = await mirrorGet(network, `/contracts/${address}`, contractSchema);
+  return contract?.contract_id ?? null;
+}
+
+const tokenRelationshipsSchema = z.object({
+  tokens: z.array(
+    z.object({
+      token_id: entityId,
+      balance: z.number(),
+      automatic_association: z.boolean(),
+      freeze_status: z.string(),
+    }),
+  ),
+});
+
+export type TokenRelationship = z.infer<typeof tokenRelationshipsSchema>["tokens"][number];
+
+/** An account's or contract's relationship with one token, or null when it is not associated. */
+export async function tokenRelationship(
+  network: Network,
+  account: EntityId,
+  token: EntityId,
+): Promise<TokenRelationship | null> {
+  const page = await mirrorGet(
+    network,
+    `/accounts/${account}/tokens?token.id=${token}`,
+    tokenRelationshipsSchema,
+  );
+  return page?.tokens.find((t) => t.token_id === token) ?? null;
+}
+
+/** Repeats `read` until it returns a value; fails after `timeoutMs`. */
+export async function untilMirrored<T>(
+  what: string,
+  read: () => Promise<T | null>,
+  timeoutMs = 60_000,
+  everyMs = 2_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await read();
+    if (value !== null) return value;
+    if (Date.now() > deadline)
+      throw new Error(`The mirror node still doesn't show ${what} after ${timeoutMs / 1000} s`);
+    await new Promise((resolve) => setTimeout(resolve, everyMs));
+  }
+}
