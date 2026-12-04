@@ -6,9 +6,12 @@ test = "test"
 script = "script"
 optimizer = true
 optimizer_runs = 200
+# The quote parity test reads the grid that packages/core/scripts/quote-grid.ts writes.
+fs_permissions = [{ access = "read", path = "./test/fixtures" }]
 # Explicit, so every Foundry version resolves the same files (CI's mapped morpho-blue/ to the repo root).
 remappings = [
   "forge-std/=lib/forge-std/src/",
+  "solady/=lib/solady/src/",
   "morpho-blue/=lib/morpho-blue/src/",
   "morpho-blue-irm/=lib/morpho-blue-irm/src/",
   "lib/morpho-blue-irm/:morpho-blue/=lib/morpho-blue-irm/lib/morpho-blue/src/",
@@ -25,6 +28,7 @@ optimizer = true
 optimizer_runs = 200
 remappings = [
   "forge-std/=lib/forge-std/src/",
+  "solady/=lib/solady/src/",
   "morpho-blue/=lib/morpho-blue/src/",
   "morpho-blue-irm/=lib/morpho-blue-irm/src/",
   "lib/morpho-blue-irm/:morpho-blue/=lib/morpho-blue-irm/lib/morpho-blue/src/",

@@ -7,3 +7,6 @@
 [submodule "packages/contracts/lib/morpho-blue-irm"]
 	path = packages/contracts/lib/morpho-blue-irm
 	url = https://github.com/morpho-org/morpho-blue-irm
+[submodule "packages/contracts/lib/solady"]
+	path = packages/contracts/lib/solady
+	url = https://github.com/Vectorized/solady
