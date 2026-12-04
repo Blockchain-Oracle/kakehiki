@@ -1,7 +1,7 @@
 /**
  * The house's prices for Up and Down, as probabilities per $1 share (0.525 = 52.5 cents; a share pays $1 if its
  * side wins). The same formulas live in packages/contracts/src/libraries/QuoteMath.sol, which decides every
- * real fill; this copy quotes in the app, the API and the agents. `pnpm --filter @kakehiki/core quote:grid`
+ * real fill; this copy quotes in the app, the API and the agents. `pnpm --filter @kakehiki/core fixtures`
  * writes the grid that packages/contracts/test/QuoteMath.t.sol checks against Solidity.
  * Mechanism: context/10-build/research/01-market-mechanism.md §6.2–6.3. Up wins ties and the oracle moves in
  * steps, so Up is priced against the strike lowered by half a step (PLAN D38).
