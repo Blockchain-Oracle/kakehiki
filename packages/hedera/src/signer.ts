@@ -29,6 +29,14 @@ export interface Call<A extends Abi, F extends ContractFunctionName<A, "nonpayab
   abi: A;
   functionName: F;
   args: ContractFunctionArgs<A, "nonpayable" | "payable", F>;
+  /** HBAR sent with a payable call, in weibars (`tinybarsToWeibars`). */
+  value?: bigint;
+  /**
+   * A fixed gas limit instead of the relay's estimate, only for calls its simulation gets wrong: a SaucerSwap
+   * position mint makes an HTS NFT, and the mirror node's EVM gives it a different serial from the network's,
+   * so the estimate reverts with INVALID_NFT_ID while the real call succeeds (spike.md #19).
+   */
+  gas?: bigint;
 }
 
 export type SendResult =
@@ -90,6 +98,7 @@ export class EvmSigner {
           functionName: call.functionName,
           args: call.args,
         } as never),
+        value: call.value,
       });
       return { gas };
     } catch (error) {
@@ -125,11 +134,18 @@ export class EvmSigner {
   private async sendNow<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
     call: Call<A, F>,
   ): Promise<SendResult> {
-    const estimate = await this.estimate(call);
-    if ("error" in estimate) return { kind: "refused", ...estimate };
-    if (estimate.gas > MAX_TX_GAS)
-      return { kind: "refused", error: "OverTransactionGasLimit", args: [estimate.gas] };
-    const gasLimit = min((estimate.gas * GAS_MARGIN_PERCENT) / 100n, MAX_TX_GAS);
+    let gasLimit: bigint;
+    if (call.gas !== undefined) {
+      if (call.gas > MAX_TX_GAS)
+        return { kind: "refused", error: "OverTransactionGasLimit", args: [call.gas] };
+      gasLimit = call.gas;
+    } else {
+      const estimate = await this.estimate(call);
+      if ("error" in estimate) return { kind: "refused", ...estimate };
+      if (estimate.gas > MAX_TX_GAS)
+        return { kind: "refused", error: "OverTransactionGasLimit", args: [estimate.gas] };
+      gasLimit = min((estimate.gas * GAS_MARGIN_PERCENT) / 100n, MAX_TX_GAS);
+    }
     const client = publicClient(this.network);
     const hash = await this.wallet.sendTransaction({
       account: this.account,
@@ -137,6 +153,7 @@ export class EvmSigner {
       to: call.address,
       data: encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args } as never),
       gas: gasLimit,
+      value: call.value,
     });
     const receipt = await client.waitForTransactionReceipt({
       hash,

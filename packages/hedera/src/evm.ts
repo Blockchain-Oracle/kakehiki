@@ -26,7 +26,15 @@ export function publicClient(network: Network): PublicClient {
   return client;
 }
 
+/** The relay takes value in 18-decimal weibars and Hedera keeps 8-decimal tinybars: one tinybar is 10^10 weibars. */
+export const WEIBARS_PER_TINYBAR = 10n ** 10n;
+
 /** HBAR, from the EVM's 18-decimal weibars, for messages. */
 export function weibarsToHbar(weibars: bigint): number {
-  return Number(weibars / 10n ** 10n) / 1e8;
+  return Number(weibars / WEIBARS_PER_TINYBAR) / 1e8;
+}
+
+/** A transaction's value for the relay: whole tinybars, as weibars (anything finer than a tinybar is dropped). */
+export function tinybarsToWeibars(tinybars: bigint): bigint {
+  return tinybars * WEIBARS_PER_TINYBAR;
 }
