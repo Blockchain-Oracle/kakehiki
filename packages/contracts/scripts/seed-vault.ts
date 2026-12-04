@@ -7,18 +7,11 @@
  *   pnpm run seed-vault --network testnet --usdc 20
  */
 import { parseArgs } from "node:util";
-import {
-  currentDeployment,
-  entityIdToEvmAddress,
-  houseVaultAbi,
-  NETWORK_CONFIG,
-  NETWORKS,
-} from "@kakehiki/core";
-import { EvmSigner, PRIORITY, publicClient, type SendResult, weibarsToHbar } from "@kakehiki/hedera";
-import { erc20Abi, formatUnits, type Hex, isAddressEqual, parseUnits } from "viem";
+import { entityIdToEvmAddress, houseVaultAbi, NETWORK_CONFIG, NETWORKS, USDC_DECIMALS } from "@kakehiki/core";
+import { PRIORITY, publicClient } from "@kakehiki/hedera";
+import { erc20Abi, formatUnits, parseUnits } from "viem";
 import { z } from "zod";
-
-const USDC_DECIMALS = 6;
+import { ownerOf, report } from "./owner";
 
 const { values } = parseArgs({ options: { network: { type: "string" }, usdc: { type: "string" } } });
 const network = z.enum(NETWORKS).parse(values.network);
@@ -30,25 +23,12 @@ const amount = parseUnits(
   USDC_DECIMALS,
 );
 if (amount <= 0n) throw new Error("--usdc must be more than zero");
-const ownerKey = process.env[`HEDERA_${network.toUpperCase()}_OPERATOR_KEY`];
-if (!ownerKey) throw new Error(`HEDERA_${network.toUpperCase()}_OPERATOR_KEY is not set`);
 
-const deployment = currentDeployment(network);
-if (!deployment) throw new Error(`No deployment on ${network}`);
-const owner = new EvmSigner(network, (ownerKey.startsWith("0x") ? ownerKey : `0x${ownerKey}`) as Hex);
-if (!isAddressEqual(owner.address, deployment.owner)) {
-  throw new Error(`This key is ${owner.address}; ${deployment.version} is owned by ${deployment.owner}`);
-}
+const { owner, deployment } = ownerOf(network);
 const client = publicClient(network);
 const usdc = { address: entityIdToEvmAddress(NETWORK_CONFIG[network].usdc), abi: erc20Abi } as const;
 const vault = { address: deployment.contracts.HouseVault.address, abi: houseVaultAbi } as const;
 const usd = (v: bigint) => `${formatUnits(v, USDC_DECIMALS)} USDC`;
-
-function report(what: string, result: SendResult): void {
-  if (result.kind === "refused") throw new Error(`${what} refused: ${result.error}`);
-  if (!result.success) throw new Error(`${what} reverted on chain: ${result.hash}`);
-  console.log(`${what}: ${result.hash} · ${weibarsToHbar(result.feeWeibars).toFixed(4)} HBAR`);
-}
 
 const balance = await client.readContract({ ...usdc, functionName: "balanceOf", args: [owner.address] });
 if (balance < amount) throw new Error(`The owner holds ${usd(balance)}, less than ${usd(amount)}`);

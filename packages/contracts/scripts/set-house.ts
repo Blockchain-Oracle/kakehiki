@@ -8,10 +8,11 @@
  *   pnpm run set-house --network testnet --house 0x…
  */
 import { parseArgs } from "node:util";
-import { currentDeployment, houseVaultAbi, NETWORKS, roundBookAbi } from "@kakehiki/core";
-import { EvmSigner, PRIORITY, publicClient, type SendResult, weibarsToHbar } from "@kakehiki/hedera";
-import { getAddress, type Hex, isAddressEqual } from "viem";
+import { houseVaultAbi, NETWORKS, roundBookAbi } from "@kakehiki/core";
+import { PRIORITY, publicClient } from "@kakehiki/hedera";
+import { getAddress, isAddressEqual } from "viem";
 import { z } from "zod";
+import { ownerOf, report } from "./owner";
 
 const { values } = parseArgs({ options: { network: { type: "string" }, house: { type: "string" } } });
 const network = z.enum(NETWORKS).parse(values.network);
@@ -21,24 +22,10 @@ const house = getAddress(
     .regex(/^0x[0-9a-fA-F]{40}$/)
     .parse(values.house),
 );
-const ownerKey = process.env[`HEDERA_${network.toUpperCase()}_OPERATOR_KEY`];
-if (!ownerKey) throw new Error(`HEDERA_${network.toUpperCase()}_OPERATOR_KEY is not set`);
-
-const deployment = currentDeployment(network);
-if (!deployment) throw new Error(`No deployment on ${network}`);
-const owner = new EvmSigner(network, (ownerKey.startsWith("0x") ? ownerKey : `0x${ownerKey}`) as Hex);
-if (!isAddressEqual(owner.address, deployment.owner)) {
-  throw new Error(`This key is ${owner.address}; ${deployment.version} is owned by ${deployment.owner}`);
-}
+const { owner, deployment } = ownerOf(network);
 const client = publicClient(network);
 const book = { address: deployment.contracts.RoundBook.address, abi: roundBookAbi } as const;
 const vault = { address: deployment.contracts.HouseVault.address, abi: houseVaultAbi } as const;
-
-function report(what: string, result: SendResult): void {
-  if (result.kind === "refused") throw new Error(`${what} refused: ${result.error}`);
-  if (!result.success) throw new Error(`${what} reverted on chain: ${result.hash}`);
-  console.log(`${what}: ${result.hash} · ${weibarsToHbar(result.feeWeibars).toFixed(4)} HBAR`);
-}
 
 if (isAddressEqual(await client.readContract({ ...book, functionName: "house" }), house)) {
   console.log(`RoundBook.house is already ${house}`);
