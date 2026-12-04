@@ -1,0 +1,21 @@
+{
+  "name": "kakehiki",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @kakehiki/web dev",
+    "dev:worker": "pnpm --filter @kakehiki/worker dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "typescript": "catalog:"
+  }
+}
