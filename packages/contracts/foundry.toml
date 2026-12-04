@@ -6,7 +6,16 @@ test = "test"
 script = "script"
 optimizer = true
 optimizer_runs = 200
-# Hedera EVM version support is checked in the S00 spike before any deploy (context/acceptance/S00.md).
+# Hedera's EVM follows Pectra (Prague), solc 0.8.35's default target: docs.hedera.com/evm/development/deploying.
+
+# Throwaway S00 spike contracts (context/acceptance/S00.md); never part of the product build.
+[profile.spike]
+src = "spike"
+out = "out-spike"
+libs = ["lib"]
+script = "spike"
+optimizer = true
+optimizer_runs = 200
 
 [rpc_endpoints]
 hedera_testnet = "https://testnet.hashio.io/api"

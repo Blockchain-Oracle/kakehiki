@@ -25,6 +25,8 @@ next-env.d.ts
 
 # Foundry
 packages/contracts/out/
+packages/contracts/out-spike/
+packages/contracts/broadcast/
 packages/contracts/cache/
 packages/contracts/broadcast/*/31337/
 
