@@ -9,6 +9,7 @@
     "build": "node scripts/build.mjs",
     "start": "node --enable-source-maps dist/bundle/main.mjs",
     "start:archiver": "node --enable-source-maps dist/bundle/archiver.mjs",
+    "create-role": "tsx src/setup/create-role.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

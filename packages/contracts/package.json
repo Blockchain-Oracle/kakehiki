@@ -9,7 +9,8 @@
     "abis": "tsx scripts/abis.ts",
     "typecheck": "tsc --noEmit -p scripts",
     "deploy:testnet": "tsx scripts/deploy.ts --network testnet",
-    "deploy:mainnet": "tsx scripts/deploy.ts --network mainnet"
+    "deploy:mainnet": "tsx scripts/deploy.ts --network mainnet",
+    "set-house": "tsx scripts/set-house.ts"
   },
   "devDependencies": {
     "@kakehiki/core": "workspace:*",

@@ -38,6 +38,7 @@ export const deploymentSchema = z.object({
   fromBlock: z.number().int().nonnegative(),
   owner: address,
   guardian: address,
+  /** The House at deploy; `set-house` points the market at the House agent after, and the indexer has the current one. */
   house: address.nullable(),
   /** σ at deploy, measured from the oracle just before; the House agent moves it after. */
   sigmaBps: z.object({ BTC: z.number().int(), ETH: z.number().int(), HBAR: z.number().int() }),
