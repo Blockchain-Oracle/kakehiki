@@ -1,0 +1,9 @@
+{
+  "name": "@kakehiki/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "forge build",
+    "test": "forge test"
+  }
+}
