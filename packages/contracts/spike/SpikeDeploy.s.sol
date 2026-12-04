@@ -12,8 +12,10 @@ contract SpikeDeploy is Script {
     address internal constant SUPRA_PULL = 0x6bf7b21145Cbd7BB0b9916E6eB24EDA8A675D7C0;
 
     function run() external returns (SpikeBook book, SpikeSink sink) {
+        // SPIKE_TOKEN swaps in the stand-in dollar token (apps/worker/src/spike/stand-in-token.ts) until test USDC arrives.
+        address token = vm.envOr("SPIKE_TOKEN", USDC);
         vm.startBroadcast(vm.envUint("HEDERA_TESTNET_OPERATOR_KEY"));
-        book = new SpikeBook(IERC20Lite(USDC), ISupraOraclePullV2(SUPRA_PULL));
+        book = new SpikeBook(IERC20Lite(token), ISupraOraclePullV2(SUPRA_PULL));
         sink = new SpikeSink();
         vm.stopBroadcast();
         console.log("SpikeBook", address(book));
