@@ -8,14 +8,14 @@
  * Closing the tab at any point and coming back resumes where it stopped, with the same key and the same account.
  */
 import { type ConditionId, type EntityId, NETWORK_CONFIG, TEST_ACCOUNT } from "@kakehiki/core";
+import { outcomeOf } from "@kakehiki/hedera/outcome";
 import type { Hex } from "viem";
+import { browserId } from "./browser-id";
 import { idbDelete, idbGet, idbSet } from "./idb";
-import { readTransactionResult } from "./mirror";
 import type { TestAccountAnswer, TestAccountView } from "./test-account-api";
 
 const NET = "testnet" as const;
 const KEY_SLOT = "test-account:testnet";
-const BROWSER_ID = "kakehiki.browser-id";
 const JUDGE = "kakehiki.judge";
 /** Set when someone logs out of the test account; "Use a test account" brings the same one back. */
 const SIGNED_OUT = "kakehiki.test.signed-out";
@@ -93,15 +93,6 @@ export const testAccountStore = {
   getServerSnapshot: (): TestAccountState => INITIAL,
 };
 
-function browserId(): string {
-  let id = localStorage.getItem(BROWSER_ID);
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem(BROWSER_ID, id);
-  }
-  return id;
-}
-
 /** A `?judge=` code from the link that opened the app, kept for this tab. */
 export function rememberJudgeCode(): void {
   const code = new URLSearchParams(window.location.search).get("judge");
@@ -154,8 +145,17 @@ async function until(publicKey: string, done: (view: TestAccountView) => boolean
 /** The key's first signature: USDC association, which also completes the hollow account. Written ahead. */
 async function associate(key: StoredKey, accountId: EntityId): Promise<string> {
   if (key.associateTxId) {
-    const result = await readTransactionResult(NET, key.associateTxId);
-    if (result === "SUCCESS" || result === "TOKEN_ALREADY_ASSOCIATED_TO_ACCOUNT") return key.associateTxId;
+    // A resumed run: what became of the association it sent? A mirror node that hasn't caught up proves nothing, so
+    // wait until it has (at most the transaction's valid window); send again only if it never ran or it failed.
+    const sent = { account: accountId, txId: key.associateTxId, sentAt: Date.now() / 1000, evm: null };
+    let outcome = await outcomeOf(NET, sent);
+    while (outcome.state === "unknown") {
+      await sleep(POLL_MS);
+      outcome = await outcomeOf(NET, sent);
+    }
+    if (outcome.state === "done") return key.associateTxId;
+    if (outcome.state === "failed" && outcome.result === "TOKEN_ALREADY_ASSOCIATED_TO_ACCOUNT")
+      return key.associateTxId;
   }
   const { AccountId, Client, PrivateKey, TokenAssociateTransaction, TokenId, TransactionId } = await sdk();
   const client = Client.forTestnet();

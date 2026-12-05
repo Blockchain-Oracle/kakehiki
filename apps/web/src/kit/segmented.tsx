@@ -2,6 +2,7 @@
 
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
+import type { ReactNode } from "react";
 import { cn } from "./cn";
 
 /**
@@ -16,7 +17,7 @@ export function Segmented<V extends string>({
 }: {
   value: V;
   onValueChange: (value: V) => void;
-  options: readonly { value: V; label: string }[];
+  options: readonly { value: V; label: string; icon?: ReactNode }[];
   label: string;
 }) {
   const index = Math.max(
@@ -41,10 +42,11 @@ export function Segmented<V extends string>({
           key={option.value}
           value={option.value}
           className={cn(
-            "relative z-1 inline-flex min-h-7 items-center justify-center rounded-16 px-3 text-button-4 text-neutral2 outline-none",
+            "relative z-1 inline-flex min-h-7 items-center justify-center gap-1.5 rounded-16 px-3 text-button-4 text-neutral2 outline-none",
             "hover:text-neutral1 data-checked:text-neutral1 focus-visible:outline-2 focus-visible:outline-neutral1",
           )}
         >
+          {option.icon}
           {option.label}
         </Radio.Root>
       ))}

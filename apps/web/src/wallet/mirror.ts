@@ -103,15 +103,3 @@ export async function readUsdcAllowance(
   const row = found?.allowances.find((a) => a.spender === spender && a.token_id === usdcId);
   return BigInt(row?.amount ?? 0);
 }
-
-interface TransactionJson {
-  transactions: { result: string }[];
-}
-
-/** A transaction's result by id (`0.0.x@s.n`), or null while the mirror node hasn't seen it. */
-export async function readTransactionResult(network: Network, transactionId: string): Promise<string | null> {
-  const [account, start] = transactionId.split("@");
-  if (!account || !start) return null;
-  const found = await get<TransactionJson>(network, `/transactions/${account}-${start.replace(".", "-")}`);
-  return found?.transactions[0]?.result ?? null;
-}

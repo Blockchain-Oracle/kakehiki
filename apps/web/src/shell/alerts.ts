@@ -127,11 +127,14 @@ export const alerts = {
  */
 export function notify({
   icon,
+  external,
   ...input
 }: {
   title: string;
   body?: string;
   href?: string;
+  /** A page elsewhere the toast's action opens in a new tab (the transaction on HashScan). */
+  external?: { label: string; url: string };
   critical?: boolean;
   icon?: ReactNode;
 }): Alert {
@@ -154,7 +157,15 @@ export function notify({
               if (input.href) navigate?.(input.href);
             },
           }
-        : undefined,
+        : external
+          ? {
+              label: external.label,
+              onClick: () => {
+                alerts.markRead(alert.id);
+                window.open(external.url, "_blank", "noopener");
+              },
+            }
+          : undefined,
     });
   }
   return alert;

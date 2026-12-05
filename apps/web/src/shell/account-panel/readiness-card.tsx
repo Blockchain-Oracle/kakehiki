@@ -4,15 +4,18 @@ import { TEST_FAUCETS } from "@kakehiki/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { ACCOUNT, READINESS, SPENDING } from "@/copy/web";
+import { ACCOUNT, FLOW, READINESS, SPENDING } from "@/copy/web";
+import { FlowStatus } from "@/flow/flow-status";
+import { useMoneyAction } from "@/flow/use-money-action";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
+import { useMoney } from "@/settings/use-money";
+import { notify } from "@/shell/alerts";
 import { allowUsdc, getTestFunds } from "@/wallet/account-actions";
 import { type ActiveAccount, useSpendingLimit } from "@/wallet/active-account";
-import { declined, nativeTarget, pairWallet } from "@/wallet/connect";
+import { nativeTarget, pairWallet } from "@/wallet/connect";
 import { NATIVE_WALLETS } from "@/wallet/constants";
 import type { AccountSnapshot } from "@/wallet/mirror";
 import { type ReadinessStep, readiness, unknownReadiness } from "@/wallet/readiness";
@@ -104,80 +107,112 @@ function StepRow({
   snapshot: AccountSnapshot | null | undefined;
   next: boolean;
 }) {
+  const money = useMoney();
+  const { network } = useDeviceSettings();
+  const flow = useMoneyAction({ network, accountId: account.accountId, action: "allow-usdc" });
   return (
-    <li className="flex min-h-12 items-center gap-3 py-1">
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-6 shrink-0 items-center justify-center rounded-full border [&_svg]:size-3.5",
-          step.done
-            ? "border-transparent bg-success text-white"
-            : next
-              ? "border-accent1"
-              : "border-surface3",
-        )}
-      >
-        {step.done ? <Check strokeWidth={3} /> : null}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className={cn("block text-body-2", step.done || next ? "text-neutral1" : "text-neutral2")}>
-          {READINESS.steps[step.id]}
-          <span className="sr-only">{step.done ? " ✓" : ""}</span>
+    <li className="py-1">
+      <div className="flex min-h-12 items-center gap-3">
+        <span
+          aria-hidden
+          className={cn(
+            "flex size-6 shrink-0 items-center justify-center rounded-full border [&_svg]:size-3.5",
+            step.done
+              ? "border-transparent bg-success text-white"
+              : next
+                ? "border-accent1"
+                : "border-surface3",
+          )}
+        >
+          {step.done ? <Check strokeWidth={3} /> : null}
         </span>
-        {step.done && step.detail ? (
-          <span className="block text-body-4 text-neutral2">{step.detail}</span>
-        ) : next && step.condition ? (
-          <span className="block text-body-4 text-neutral2">{step.condition.copy}</span>
-        ) : null}
-      </span>
-      {next ? <Fix step={step} account={account} snapshot={snapshot} /> : null}
+        <span className="min-w-0 flex-1">
+          <span className={cn("block text-body-2", step.done || next ? "text-neutral1" : "text-neutral2")}>
+            {READINESS.steps[step.id]}
+            <span className="sr-only">{step.done ? " ✓" : ""}</span>
+          </span>
+          {step.done && step.detail ? (
+            <span className="block text-body-4 text-neutral2">{money(step.detail)}</span>
+          ) : next && step.condition ? (
+            <span className="block text-body-4 text-neutral2">{step.condition.copy}</span>
+          ) : null}
+        </span>
+        {next ? <Fix step={step} account={account} snapshot={snapshot} flow={flow} /> : null}
+      </div>
+      {next ? (
+        <FlowStatus phase={flow.phase} wallet={account.source === "test" ? null : account.wallet.name} />
+      ) : null}
     </li>
   );
 }
 
-/** The next step's fix, run on the account's own signing path; the result is a toast with its HashScan link. */
+/**
+ * The next step's fix, run on the account's own signing path through the shared flow (Allow USDC, which also
+ * activates a new account), or a link to where the fix lives; the result is a toast with its HashScan link.
+ */
 function Fix({
   step,
   account,
   snapshot,
+  flow,
 }: {
   step: ReadinessStep;
   account: ActiveAccount;
   snapshot: AccountSnapshot | null | undefined;
+  flow: ReturnType<typeof useMoneyAction>;
 }) {
   const { network } = useDeviceSettings();
   const { setPanelPage } = useShell();
   const session = useWalletConnectSession();
   const online = useOnline();
   const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const [topping, setTopping] = useState(false);
   const test = account.source === "test";
   const signer = { account, network, native: signsNative(account, session.hederaAccounts) };
 
-  const run = async (label: string, action: () => Promise<string | null>) => {
-    setBusy(true);
+  const allow = (done: string) =>
+    void flow.run(
+      {
+        action: "allow-usdc",
+        network,
+        account,
+        token: "USDC",
+        prepare: () => allowUsdc(signer),
+      },
+      { done, failed: READINESS.failed(READINESS.steps.usdc) },
+    );
+
+  // Test funds come from Kakehiki's funder, not this account: the funder sends them and Activity shows its transfer.
+  const topUp = async (accountId: string) => {
+    setTopping(true);
     try {
-      const txId = await action();
+      const answer = await getTestFunds(accountId as `${number}.${number}.${number}`);
+      const txId = answer.topUp?.txId ?? null;
       if (txId) {
-        toast(label, {
-          action: {
-            label: ACCOUNT.onHashScan,
-            onClick: () => window.open(hashscanTx(network, txId), "_blank"),
-          },
+        notify({
+          title: ACCOUNT.getTestFunds,
+          external: { label: FLOW.onHashScan, url: hashscanTx(network, txId) },
         });
       }
     } catch (error) {
-      if (!declined(error))
-        toast.error(READINESS.failed(label), { description: String((error as Error).message ?? error) });
+      notify({
+        title: READINESS.failed(ACCOUNT.getTestFunds),
+        body: error instanceof Error ? error.message : String(error),
+      });
     } finally {
-      setBusy(false);
+      setTopping(false);
       void queryClient.invalidateQueries({ queryKey: ["account", network] });
-      void queryClient.invalidateQueries({ queryKey: ["allowance", network] });
     }
   };
 
   const fixCopy = step.condition?.fixCopy ?? "";
-  const small = { size: "small" as const, variant: "branded" as const, loading: busy, disabled: !online };
+  const locked = flow.busy || flow.phase?.phase === "unknown" || flow.phase?.phase === "checking-last";
+  const small = {
+    size: "small" as const,
+    variant: "branded" as const,
+    loading: flow.busy || topping,
+    disabled: !online || locked,
+  };
 
   if (step.id === "active") {
     // No account at this address yet: HBAR sent to it makes one (the faucet does it on Testnet).
@@ -193,7 +228,7 @@ function Fix({
       );
     }
     return (
-      <Button {...small} onClick={() => void run(READINESS.done.active, () => allowUsdc(signer))}>
+      <Button {...small} onClick={() => allow(READINESS.done.active)}>
         {fixCopy}
       </Button>
     );
@@ -202,12 +237,7 @@ function Fix({
     if (test && account.accountId) {
       const id = account.accountId;
       return (
-        <Button
-          {...small}
-          onClick={() =>
-            void run(ACCOUNT.getTestFunds, async () => (await getTestFunds(id)).topUp?.txId ?? null)
-          }
-        >
+        <Button {...small} onClick={() => void topUp(id)}>
           {ACCOUNT.getTestFunds}
         </Button>
       );
@@ -224,7 +254,7 @@ function Fix({
   }
   if (step.id === "usdc") {
     return (
-      <Button {...small} onClick={() => void run(READINESS.done.usdc, () => allowUsdc(signer))}>
+      <Button {...small} onClick={() => allow(READINESS.done.usdc)}>
         {fixCopy}
       </Button>
     );

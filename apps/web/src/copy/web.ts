@@ -174,21 +174,156 @@ export const SEND = {
   self: "That's this account",
   noAccount: "No Hedera account there yet · HBAR sent there creates it",
   noAccountToken: "No Hedera account there yet · send HBAR first",
-  cantHold: (token: string) => `That account can't hold ${token} yet`,
+  cantHold: (token: string) =>
+    `That account can't hold ${token} yet · its owner allows ${token} in their wallet first`,
   found: "Hedera account found",
   unknown: "Couldn't check that account · Retry",
   tooMuch: "More than you have",
+  enterAmount: "Enter an amount",
+  enterRecipient: "Enter who it goes to",
+  cantSend: "Can't send there",
+  offline: "You're offline",
   review: "Review",
   reviewTitle: "Review",
-  sending: (amount: string, symbol: string) => `${amount} ${symbol}`,
-  toLine: (to: string) => `To ${to}`,
-  fee: "Network fee: under $0.01, in HBAR",
+  youSend: "You send",
+  toLabel: "To",
+  fromLabel: "From",
+  networkLabel: "Network",
+  feeLabel: "Network fee",
+  feeValue: "Under $0.01, in HBAR",
   confirm: "Send",
   back: "Back",
   sent: (amount: string, symbol: string, to: string) => `Sent ${amount} ${symbol} to ${to}`,
-  done: "Done",
   failed: "Send didn't go through",
 } as const;
+
+/**
+ * The shared money flow's words (flows/00-shared-money-flow.md): every action, on every page, says its state the same
+ * way. Never "failed" while Hedera simply hasn't answered yet.
+ */
+export const FLOW = {
+  wallet: (wallet: string) => `Confirm in ${wallet}`,
+  signing: "Signing in this browser",
+  accepted: (seconds: number) => `Sent · waiting for Hedera · ${seconds} s`,
+  unknown: "Hedera hasn't confirmed yet · checking",
+  unknownBody: "Nothing will be sent again while it checks. You can close this.",
+  rejected: "You declined in your wallet · nothing was sent",
+  nothingCharged: "Nothing was charged",
+  feeCharged: "The network fee was charged · nothing else moved",
+  nothingSent: "Nothing was sent",
+  checkingLast: (what: string) => `Checking your last ${what}`,
+  what: {
+    "allow-usdc": "USDC allowance",
+    "spending-limit": "spending limit change",
+    send: "send",
+    "keep-my-work": "move",
+  } as Record<string, string>,
+  tryAgain: "Try again",
+  onHashScan: "HashScan",
+} as const;
+
+/** Portfolio (`/portfolio`): what you hold and everything you did; your calls join with markets, agents with S03. */
+export const PORTFOLIO = {
+  title: "Portfolio",
+  line: "What you hold, and everything you sent, allowed and called",
+  tabs: { overview: "Overview", activity: "Activity" },
+  totalValue: "Total value",
+  tokens: "Tokens",
+  columns: { token: "Token", amount: "Amount", value: "Value" },
+  cantHold: "Can't hold it yet",
+  latest: "Recent activity",
+  connectTitle: "Connect a wallet to see your portfolio",
+  connectBody: "Or start with a test account: no wallet, funded with test money.",
+  getStarted: "Get started",
+  reconnecting: "Reconnecting your wallet…",
+  noAccount: "This address has no Hedera account yet",
+  readFailed: "Couldn't read this account · try again",
+} as const;
+
+/** Activity: each action as a row (panel and `/portfolio/activity`), in the person's words. */
+export const ACTIVITY = {
+  title: "Activity",
+  latest: "Activity",
+  viewPortfolio: "View portfolio",
+  seeAll: "See all activity",
+  empty: "Nothing yet",
+  emptyBody: "What you send, allow and call shows here, with its HashScan link.",
+  emptyFiltered: "Nothing of this kind yet",
+  pending: (count: number) => `${count} pending`,
+  loadFailed: "Activity didn't load",
+  retry: "Try again",
+  loadingMore: "Loading more",
+  connect: "Connect a wallet to see your portfolio",
+  filters: {
+    all: "All",
+    send: "Sends",
+    "spending-limit": "Spending limits",
+    "allow-usdc": "USDC",
+    "keep-my-work": "Moves",
+  },
+  columns: { type: "Type", what: "What", amount: "Amount", by: "By", time: "Time" },
+  /** The row's title by action and how it ended. */
+  rows: {
+    send: { open: "Sending", done: "Sent", failed: "Send failed", stopped: "Send" },
+    "allow-usdc": {
+      open: "Allowing USDC",
+      done: "Allowed USDC",
+      failed: "Allow USDC failed",
+      stopped: "Allow USDC",
+    },
+    "spending-limit": {
+      open: "Changing spending limit",
+      done: "Spending limit set",
+      failed: "Limit change failed",
+      stopped: "Spending limit change",
+    },
+    revoke: {
+      open: "Revoking spending limit",
+      done: "Spending limit revoked",
+      failed: "Revoke failed",
+      stopped: "Revoke spending limit",
+    },
+    "keep-my-work": {
+      open: "Moving test funds",
+      done: "Moved test funds",
+      failed: "Move failed",
+      stopped: "Move test funds",
+    },
+  } as Record<string, { open: string; done: string; failed: string; stopped: string }>,
+  other: { open: "Working", done: "Done", failed: "Failed", stopped: "Stopped" },
+  to: (who: string) => `to ${who}`,
+  vault: "for the Kakehiki vault",
+  account: "this account",
+  rejected: "Declined in your wallet",
+  expired: "Nothing was sent",
+  checking: "Checking with Hedera",
+  by: { person: "You", test_account: "Test account", agent: "Agent", house: "House", keeper: "Keeper" },
+  onHashScan: "View on HashScan",
+} as const;
+
+/** A Hedera result code in plain words; codes not listed keep their name. */
+const FAILURES: Record<string, string> = {
+  INSUFFICIENT_PAYER_BALANCE: "Not enough HBAR for the network fee",
+  INSUFFICIENT_ACCOUNT_BALANCE: "Not enough HBAR",
+  INSUFFICIENT_TOKEN_BALANCE: "Not enough of that token",
+  TOKEN_NOT_ASSOCIATED_TO_ACCOUNT: "That account can't hold this token yet",
+  TOKEN_ALREADY_ASSOCIATED_TO_ACCOUNT: "This account can already hold it",
+  INVALID_SIGNATURE: "The signature didn't match this account",
+  TRANSACTION_EXPIRED: "It waited too long in the wallet and expired",
+  CONTRACT_REVERT_EXECUTED: "The contract refused it",
+  INSUFFICIENT_GAS: "It ran out of gas",
+  INVALID_ACCOUNT_ID: "That account doesn't exist",
+  ACCOUNT_DELETED: "That account was deleted",
+  DUPLICATE_TRANSACTION: "It was already sent",
+  NOT_EXECUTED: "Nothing was sent",
+  NOT_SENT: "Nothing was sent",
+  NOT_THIS_ACCOUNT: "That transaction belongs to another account",
+};
+
+export function failureCopy(code: string | null): string {
+  if (!code) return FLOW.nothingSent;
+  return FAILURES[code] ?? `Hedera refused it · ${code}`;
+}
 
 export const RECEIVE = {
   title: "Receive",

@@ -1,53 +1,52 @@
 "use client";
 
-import { HBAR_DECIMALS } from "@kakehiki/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { condition, HBAR_DECIMALS, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
+import { useQuery } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ACCOUNT, SEND, SPENDING } from "@/copy/web";
+import { ACCOUNT, SEND } from "@/copy/web";
+import { FlowStatus } from "@/flow/flow-status";
+import { useMoneyAction } from "@/flow/use-money-action";
 import { formatHbar, formatUsdc, shortAddress, toUnits, USDC_DECIMALS } from "@/format";
-import { Button } from "@/kit/button";
+import { Button, buttonClass } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { Segmented } from "@/kit/segmented";
+import { TokenLogo } from "@/kit/token-logo";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
+import { useMoney } from "@/settings/use-money";
 import { canReceive, maxSendable, type SendToken, sendFunds } from "@/wallet/account-actions";
 import { type ActiveAccount, useAccountSnapshot } from "@/wallet/active-account";
-import { declined } from "@/wallet/connect";
 import { readAccount } from "@/wallet/mirror";
 import { hashscanTx, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
+import { useShell } from "../shell-state";
 import { PageHeader } from "./page-header";
 
-const TOKENS = [
-  { value: "HBAR" as const, label: "HBAR" },
-  { value: "USDC" as const, label: "USDC" },
-  { value: "WHBAR" as const, label: "WHBAR" },
-];
+const TOKENS: readonly SendToken[] = ["HBAR", "USDC", "WHBAR"];
 const ID = /^0\.0\.\d+$/;
 const EVM = /^0x[0-9a-fA-F]{40}$/;
 const CHECK_AFTER_MS = 400;
 
 /**
- * Send from the account, signed by its own path (the test key here, or the wallet): pick HBAR, USDC or WHBAR, an amount
- * with Max (net of the fee), a destination checked as you type (format, not this account, exists, can hold it), review,
- * then the sent line with its HashScan link.
+ * Send from the account, through the shared flow on its own signing path (the test key here, or the wallet): pick
+ * HBAR, USDC or WHBAR, an amount with Max (net of the fee), a destination checked as you type (format, not this
+ * account, exists, can hold it); the main button names the action or what's missing; review, then the sent line with
+ * its HashScan link. An address with no account yet has nothing to send, and says how it gets one.
  */
 export function SendPage({ account }: { account: ActiveAccount }) {
   const { network } = useDeviceSettings();
   const online = useOnline();
-  const queryClient = useQueryClient();
+  const money = useMoney();
   const session = useWalletConnectSession();
   const snapshot = useAccountSnapshot(account);
+  const flow = useMoneyAction({ network, accountId: account.accountId, action: "send" });
   const wallet = account.source === "test" ? null : account.wallet.name;
   const [token, setToken] = useState<SendToken>("HBAR");
   const [amountText, setAmountText] = useState("");
   const [to, setTo] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [step, setStep] = useState<"form" | "review" | "done">("form");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [txId, setTxId] = useState<string | null>(null);
+  const [step, setStep] = useState<"form" | "review">("form");
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(to.trim()), CHECK_AFTER_MS);
@@ -81,82 +80,121 @@ export function SendPage({ account }: { account: ActiveAccount }) {
   else if (target && !canReceive(target, token)) toHint = { text: SEND.cantHold(token), ok: false };
   else if (target) toHint = { text: SEND.found, ok: true };
 
-  const ready =
-    online &&
-    units !== null &&
-    units > BigInt(0) &&
-    !tooMuch &&
-    wellFormed &&
-    debounced === to.trim() &&
-    toHint?.ok === true &&
-    !destination.isPending;
+  // The main button names what's missing until the send is ready (the graph's rule: every "can't" says why).
+  let reason: string | null = null;
+  if (!online) reason = SEND.offline;
+  else if (units === null || units <= BigInt(0)) reason = SEND.enterAmount;
+  else if (tooMuch) reason = SEND.tooMuch;
+  else if (!debounced || debounced !== to.trim()) reason = to.trim() ? SEND.checking : SEND.enterRecipient;
+  else if (!toHint?.ok || destination.isPending)
+    reason = destination.isPending ? SEND.checking : SEND.cantSend;
   const shownTo = EVM.test(debounced) ? shortAddress(debounced) : debounced;
 
-  const send = async () => {
+  const send = () => {
     if (units === null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const native = signsNative(account, session.hederaAccounts);
-      const id = await sendFunds({ account, network, native }, debounced, token, units);
-      setTxId(id);
-      setStep("done");
-    } catch (failure) {
-      // Declined in the wallet: back to the review as it was, no error.
-      if (!declined(failure)) setError(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      setBusy(false);
-      void queryClient.invalidateQueries({ queryKey: ["account", network] });
-    }
+    const native = signsNative(account, session.hederaAccounts);
+    void flow.run(
+      {
+        action: "send",
+        network,
+        account,
+        token,
+        amount: units,
+        to: debounced,
+        prepare: () =>
+          sendFunds({ account, network, native }, debounced, token, units, target?.evmAddress ?? null),
+      },
+      { done: SEND.sent(format(units), token, shownTo), failed: SEND.failed },
+    );
   };
 
-  if (step === "done" && units !== null) {
+  // No account at this address yet: nothing to send, and the way it gets one.
+  if (snapshot.data === null) {
+    const missing = condition("account-not-created", network);
+    return (
+      <div>
+        <PageHeader title={SEND.title} back="main" />
+        <p className="text-body-2 text-neutral1">{missing.copy}</p>
+        <div className="pt-4">
+          {network === "testnet" ? (
+            <a
+              href={TEST_FAUCETS.hbar}
+              target="_blank"
+              rel="noopener"
+              className={buttonClass({ variant: "branded", fill: true })}
+            >
+              {missing.fixCopy}
+            </a>
+          ) : (
+            <ReceiveButton label={missing.fixCopy ?? ACCOUNT.receive} />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (flow.phase?.phase === "done" && units !== null) {
+    const txId = flow.phase.txId;
     return (
       <div>
         <PageHeader title={SEND.title} back="main" />
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <CircleCheck className="size-12 text-success" />
           <p className="text-subheading-1 text-neutral1">{SEND.sent(format(units), token, shownTo)}</p>
-          {txId ? (
-            <a
-              href={hashscanTx(network, txId)}
-              target="_blank"
-              rel="noopener"
-              className="text-body-3 text-accent1"
-            >
-              {ACCOUNT.onHashScan}
-            </a>
-          ) : null}
+          <a
+            href={hashscanTx(network, txId)}
+            target="_blank"
+            rel="noopener"
+            className="text-body-3 text-accent1"
+          >
+            {ACCOUNT.onHashScan}
+          </a>
         </div>
       </div>
     );
   }
 
   if (step === "review" && units !== null) {
+    // Locked while it's in a wallet or on its way; a failure, a decline or a lock leaves Back and Send again.
+    const locked = flow.busy || flow.phase?.phase === "unknown";
     return (
       <div>
         <PageHeader title={SEND.reviewTitle} back="main" />
-        <div className="rounded-16 bg-surface2 p-4">
-          <p className="text-heading-3 text-neutral1 tabular-nums">{SEND.sending(format(units), token)}</p>
-          <p className="pt-1 text-body-2 text-neutral1">{SEND.toLine(shownTo)}</p>
-          <p className="pt-3 text-body-4 text-neutral2">{SEND.fee}</p>
+        <div className="flex items-center justify-between gap-3 pb-4">
+          <div className="min-w-0">
+            <p className="text-body-3 text-neutral2">{SEND.youSend}</p>
+            <p className="truncate text-heading-2 text-neutral1 tabular-nums">
+              {format(units)} {token}
+            </p>
+          </div>
+          <TokenLogo symbol={token} className="size-10" />
         </div>
-        {error ? (
-          <p role="alert" className="pt-3 text-body-3 text-critical">
-            {SEND.failed} · {error}
-          </p>
-        ) : null}
+        <dl className="flex flex-col gap-2 border-t border-surface3 pt-3 text-body-3">
+          <Row label={SEND.toLabel} value={<span className="font-mono">{shownTo}</span>} />
+          <Row
+            label={SEND.fromLabel}
+            value={
+              <span className="font-mono">{account.accountId ?? shortAddress(account.evmAddress ?? "")}</span>
+            }
+          />
+          <Row label={SEND.networkLabel} value={NETWORK_NAMES[network]} />
+          <Row label={SEND.feeLabel} value={SEND.feeValue} />
+        </dl>
         <div className="mt-4 flex gap-2">
-          <Button emphasis="secondary" fill disabled={busy} onClick={() => setStep("form")}>
+          <Button emphasis="secondary" fill disabled={locked} onClick={() => setStep("form")}>
             {SEND.back}
           </Button>
-          <Button variant="branded" fill loading={busy} disabled={!online} onClick={() => void send()}>
+          <Button
+            variant="branded"
+            fill
+            loading={flow.busy}
+            disabled={!online || locked || flow.phase?.phase === "checking-last"}
+            onClick={send}
+          >
             {SEND.confirm}
           </Button>
         </div>
-        {busy && wallet ? (
-          <p className="pt-3 text-center text-body-4 text-neutral2">{SPENDING.signIn(wallet)}</p>
-        ) : null}
+        <FlowStatus phase={flow.phase} wallet={wallet} onRetry={send} />
       </div>
     );
   }
@@ -165,7 +203,16 @@ export function SendPage({ account }: { account: ActiveAccount }) {
     <div>
       <PageHeader title={SEND.title} back="main" />
       <div className="flex flex-col gap-4">
-        <Segmented label={SEND.token} value={token} onValueChange={setToken} options={TOKENS} />
+        <Segmented
+          label={SEND.token}
+          value={token}
+          onValueChange={setToken}
+          options={TOKENS.map((symbol) => ({
+            value: symbol,
+            label: symbol,
+            icon: <TokenLogo symbol={symbol} />,
+          }))}
+        />
         <label className="flex flex-col gap-1">
           <span className="text-body-3 text-neutral2">{SEND.amount}</span>
           <span
@@ -192,7 +239,7 @@ export function SendPage({ account }: { account: ActiveAccount }) {
             </Button>
           </span>
           <span className={cn("text-body-4", tooMuch ? "text-critical" : "text-neutral2")}>
-            {tooMuch ? SEND.tooMuch : SEND.available(format(max), token)}
+            {tooMuch ? SEND.tooMuch : SEND.available(money(format(max)), token)}
           </span>
         </label>
         <label className="flex flex-col gap-1">
@@ -214,10 +261,28 @@ export function SendPage({ account }: { account: ActiveAccount }) {
             </span>
           ) : null}
         </label>
-        <Button variant="branded" fill disabled={!ready} onClick={() => setStep("review")}>
-          {SEND.review}
+        <Button variant="branded" fill disabled={reason !== null} onClick={() => setStep("review")}>
+          {reason ?? SEND.review}
         </Button>
       </div>
     </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-neutral2">{label}</dt>
+      <dd className="min-w-0 truncate text-right text-neutral1">{value}</dd>
+    </div>
+  );
+}
+
+function ReceiveButton({ label }: { label: string }) {
+  const { setPanelPage } = useShell();
+  return (
+    <Button variant="branded" fill onClick={() => setPanelPage("receive")}>
+      {label}
+    </Button>
   );
 }

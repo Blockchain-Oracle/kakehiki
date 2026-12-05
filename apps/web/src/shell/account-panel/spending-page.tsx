@@ -1,19 +1,19 @@
 "use client";
 
 import { condition, SPENDING_LIMIT } from "@kakehiki/core";
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { toast } from "sonner";
 import { ACCOUNT, SPENDING } from "@/copy/web";
+import { FlowStatus } from "@/flow/flow-status";
+import { useMoneyAction } from "@/flow/use-money-action";
 import { formatUsdc, toUnits, USDC_DECIMALS } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
+import { useMoney } from "@/settings/use-money";
 import { setSpendingLimit, vault } from "@/wallet/account-actions";
 import { type ActiveAccount, useAccountSnapshot, useSpendingLimit } from "@/wallet/active-account";
-import { declined } from "@/wallet/connect";
-import { hashscanTx, signsNative } from "@/wallet/sign";
+import { signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
 import { useShell } from "../shell-state";
 import { PageHeader } from "./page-header";
@@ -52,40 +52,44 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
   const { network } = useDeviceSettings();
   const online = useOnline();
   const session = useWalletConnectSession();
-  const queryClient = useQueryClient();
+  const money = useMoney();
   const snapshot = useAccountSnapshot(account);
   const accountId = snapshot.data?.accountId ?? account.accountId;
+  const flow = useMoneyAction({ network, accountId, action: "spending-limit" });
   const limit = useSpendingLimit(accountId);
   const [editing, setEditing] = useState(false);
   const [preset, setPreset] = useState<number | "custom">(SPENDING_LIMIT.defaultUsd);
   const [custom, setCustom] = useState("");
-  const [busy, setBusy] = useState<"set" | "revoke" | null>(null);
+  const [kind, setKind] = useState<"set" | "revoke">("set");
   const signer = { account, network, native: signsNative(account, session.hederaAccounts) };
   const wallet = account.source === "test" ? null : account.wallet.name;
 
   const chosen = preset === "custom" ? toUnits(custom, USDC_DECIMALS) : BigInt(preset) * UNIT;
   const valid = chosen !== null && chosen > ZERO && chosen <= BigInt(SPENDING_LIMIT.maxUsd) * UNIT;
 
-  const apply = async (units: bigint, kind: "set" | "revoke") => {
-    setBusy(kind);
-    try {
-      const txId = await setSpendingLimit(signer, units);
-      toast(kind === "set" ? SPENDING.done(formatUsdc(units)) : SPENDING.revoked, {
-        action: {
-          label: ACCOUNT.onHashScan,
-          onClick: () => window.open(hashscanTx(network, txId), "_blank"),
-        },
-      });
+  // Through the shared flow: written down first, one change at a time, a slow mirror reads "checking".
+  const apply = async (units: bigint, next: "set" | "revoke") => {
+    setKind(next);
+    const end = await flow.run(
+      {
+        action: "spending-limit",
+        network,
+        account,
+        token: "USDC",
+        amount: units,
+        to: "vault",
+        prepare: () => setSpendingLimit(signer, units),
+      },
+      { done: next === "set" ? SPENDING.done(formatUsdc(units)) : SPENDING.revoked, failed: SPENDING.failed },
+    );
+    if (end.phase === "done") {
       setEditing(false);
-    } catch (error) {
-      if (!declined(error)) {
-        toast.error(SPENDING.failed, { description: error instanceof Error ? error.message : String(error) });
-      }
-    } finally {
-      setBusy(null);
-      void queryClient.invalidateQueries({ queryKey: ["allowance", network] });
+      flow.reset();
     }
   };
+  const busy = flow.busy ? kind : null;
+  // Another change still unsettled (here or in another tab), or this one's result not yet known: one at a time.
+  const held = flow.phase?.phase === "checking-last" || flow.phase?.phase === "unknown";
 
   const current = limit.data;
   const has = current !== undefined && current > ZERO;
@@ -104,7 +108,7 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
           <span aria-hidden className="h-5 w-24 animate-pulse rounded-8 bg-surface2" />
         ) : (
           <span className="shrink-0 text-body-2 text-neutral1 tabular-nums">
-            {has ? SPENDING.current(formatUsdc(current)) : SPENDING.none}
+            {has ? SPENDING.current(money(formatUsdc(current))) : SPENDING.none}
           </span>
         )}
       </div>
@@ -151,7 +155,7 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
               variant="branded"
               fill
               loading={busy === "set"}
-              disabled={!valid || !online}
+              disabled={!valid || !online || held}
               onClick={() => {
                 if (chosen !== null) void apply(chosen, "set");
               }}
@@ -159,13 +163,15 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
               {SPENDING.confirm(valid && chosen !== null ? formatUsdc(chosen) : "…")}
             </Button>
           </div>
-          {busy === "set" && wallet ? (
-            <p className="text-center text-body-4 text-neutral2">{SPENDING.signIn(wallet)}</p>
-          ) : null}
         </div>
       ) : (
         <div className="mt-4 flex gap-2">
-          <Button emphasis="secondary" size="small" disabled={!online} onClick={() => setEditing(true)}>
+          <Button
+            emphasis="secondary"
+            size="small"
+            disabled={!online || held}
+            onClick={() => setEditing(true)}
+          >
             {has ? SPENDING.change : SPENDING.set}
           </Button>
           {has ? (
@@ -174,7 +180,7 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
               emphasis="tertiary"
               size="small"
               loading={busy === "revoke"}
-              disabled={!online}
+              disabled={!online || held}
               onClick={() => void apply(ZERO, "revoke")}
             >
               {SPENDING.revoke}
@@ -182,6 +188,14 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
           ) : null}
         </div>
       )}
+      <FlowStatus
+        phase={flow.phase}
+        wallet={wallet}
+        onRetry={() => {
+          if (kind === "revoke") void apply(ZERO, "revoke");
+          else if (chosen !== null) void apply(chosen, "set");
+        }}
+      />
     </div>
   );
 }

@@ -54,3 +54,20 @@ const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-di
 export function formatTime(at: Date | number): string {
   return TIME.format(at);
 }
+
+const DATE_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+export function formatDateTime(at: Date | number): string {
+  return DATE_TIME.format(at);
+}
+
+const AGO = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
+/** "now", "4 min ago", "3 hr ago", "yesterday", then the date. */
+export function formatAgo(at: Date | number, now = Date.now()): string {
+  const seconds = Math.round((Number(at) - now) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 45) return AGO.format(0, "second");
+  if (abs < 3_600) return AGO.format(Math.round(seconds / 60), "minute");
+  if (abs < 86_400) return AGO.format(Math.round(seconds / 3_600), "hour");
+  if (abs < 7 * 86_400) return AGO.format(Math.round(seconds / 86_400), "day");
+  return DATE_TIME.format(at);
+}

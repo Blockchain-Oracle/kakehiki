@@ -1,7 +1,7 @@
 /**
  * What the account panel does with an account: let it hold USDC, set or revoke the Kakehiki vault's spending limit,
- * send from the test account, move the test account's funds to a wallet, and ask for the day's test funds. Each runs
- * on the account's own signing path (`sign.ts`) and answers with its transaction for the HashScan link.
+ * send, move the test account's funds to a wallet, and ask for the day's test funds. Each is prepared on the account's
+ * own signing path (`sign.ts`) and sent through the shared flow (`src/flow/run.ts`), which writes it down first.
  */
 import {
   currentDeployment,
@@ -12,11 +12,11 @@ import {
   NETWORK_CONFIG,
   type Network,
 } from "@kakehiki/core";
-import { type Abi, erc20Abi } from "viem";
+import { type Abi, encodeFunctionData, erc20Abi } from "viem";
 import type { ActiveAccount } from "./active-account";
 import type { AccountSnapshot } from "./mirror";
 import { readUsdcAllowance } from "./mirror";
-import { executeNative, sendEvmValue, writeEvm } from "./sign";
+import { type Prepared, prepareEvm, prepareNative } from "./sign";
 import type { TopUpAnswer } from "./test-account-api";
 
 /**
@@ -53,19 +53,18 @@ export function vault(network: Network): { id: EntityId; address: `0x${string}` 
 }
 
 /** "Allow USDC": the account can hold USDC from now on (the first signature also activates a new account). */
-export function allowUsdc({ account, network, native }: Signer): Promise<string> {
+export function allowUsdc({ account, network, native }: Signer): Promise<Prepared> {
   const usdc = NETWORK_CONFIG[network].usdc;
   if (native) {
-    return executeNative(account, network, (h) =>
+    return prepareNative(account, network, (h) =>
       new h.TokenAssociateTransaction()
         .setAccountId(h.AccountId.fromString(account.accountId as string))
         .setTokenIds([h.TokenId.fromString(usdc)]),
     );
   }
-  return writeEvm(account, network, {
-    address: entityIdToEvmAddress(usdc),
-    abi: ASSOCIATE_ABI,
-    functionName: "associate",
+  return prepareEvm(account, network, {
+    to: entityIdToEvmAddress(usdc),
+    data: encodeFunctionData({ abi: ASSOCIATE_ABI, functionName: "associate" }),
     gas: HTS_GAS,
   });
 }
@@ -77,12 +76,12 @@ export async function readSpendingLimit(network: Network, owner: EntityId): Prom
 }
 
 /** Sets the vault's spending limit to `units` (0 revokes). */
-export function setSpendingLimit({ account, network, native }: Signer, units: bigint): Promise<string> {
+export function setSpendingLimit({ account, network, native }: Signer, units: bigint): Promise<Prepared> {
   const spender = vault(network);
   if (!spender) throw new Error("Kakehiki isn't live on this network yet");
   const usdc = NETWORK_CONFIG[network].usdc;
   if (native) {
-    return executeNative(account, network, (h) =>
+    return prepareNative(account, network, (h) =>
       new h.AccountAllowanceApproveTransaction().approveTokenAllowance(
         h.TokenId.fromString(usdc),
         h.AccountId.fromString(account.accountId as string),
@@ -91,11 +90,9 @@ export function setSpendingLimit({ account, network, native }: Signer, units: bi
       ),
     );
   }
-  return writeEvm(account, network, {
-    address: entityIdToEvmAddress(usdc),
-    abi: erc20Abi,
-    functionName: "approve",
-    args: [spender.address, units],
+  return prepareEvm(account, network, {
+    to: entityIdToEvmAddress(usdc),
+    data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender.address, units] }),
     gas: HTS_GAS,
   });
 }
@@ -130,13 +127,21 @@ const WEIBARS_PER_TINYBAR = TEN ** BigInt(10);
 /**
  * Send HBAR, USDC or WHBAR to an account (`0.0.x`) or EVM address, signed by the account's own path: a native
  * transfer for the test key and HashPack or Kabila's Hedera side; through wagmi otherwise, as an HBAR value transfer
- * or the token's ERC-20 `transfer`. An EVM address with no account yet gets one from the HBAR that arrives.
+ * or the token's ERC-20 `transfer`. An EVM address with no account yet gets one from the HBAR that arrives. On the
+ * EVM path a `0.0.x` is sent to its own EVM address when the mirror node gives one (`toEvm`): Hedera refuses a value
+ * transfer to the long-zero form of an account that has an EVM alias (`INVALID_ALIAS_KEY`, seen live on 5 Dec).
  */
-export function sendFunds({ account, network, native }: Signer, to: string, token: SendToken, units: bigint) {
+export function sendFunds(
+  { account, network, native }: Signer,
+  to: string,
+  token: SendToken,
+  units: bigint,
+  toEvm: string | null = null,
+): Promise<Prepared> {
   const tokenId = tokenOf(network, token);
   if (native) {
     const from = account.accountId as string;
-    return executeNative(account, network, (h) => {
+    return prepareNative(account, network, (h) => {
       const destination = to.startsWith("0x")
         ? h.AccountId.fromEvmAddress(0, 0, to)
         : h.AccountId.fromString(to);
@@ -150,15 +155,15 @@ export function sendFunds({ account, network, native }: Signer, to: string, toke
         .addTokenTransfer(tokenId, destination, Number(units));
     });
   }
-  const recipient = (to.startsWith("0x") ? to : entityIdToEvmAddress(to as EntityId)) as `0x${string}`;
-  if (!tokenId) return sendEvmValue(account, network, recipient, units * WEIBARS_PER_TINYBAR);
+  const recipient = (
+    to.startsWith("0x") ? to : (toEvm ?? entityIdToEvmAddress(to as EntityId))
+  ) as `0x${string}`;
+  if (!tokenId) return prepareEvm(account, network, { to: recipient, value: units * WEIBARS_PER_TINYBAR });
   // No fixed gas here: Hedera charges at least 80% of the limit, and a transfer needs about 39k gas (estimated live
   // on 5 Dec), not the ~770k that associate and approve do. viem estimates it through the relay.
-  return writeEvm(account, network, {
-    address: entityIdToEvmAddress(tokenId),
-    abi: erc20Abi,
-    functionName: "transfer",
-    args: [recipient, units],
+  return prepareEvm(account, network, {
+    to: entityIdToEvmAddress(tokenId),
+    data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [recipient, units] }),
   });
 }
 
@@ -166,11 +171,11 @@ export function sendFunds({ account, network, native }: Signer, to: string, toke
  * Keep my work: the test account's HBAR (less the fee), USDC and WHBAR go to the wallet in one transfer. A token moves
  * only when the wallet can take it (associated, or free token slots); otherwise it stays and the caller says so.
  */
-export function moveTestFunds(
+export async function moveTestFunds(
   signer: Signer,
   from: AccountSnapshot,
   to: AccountSnapshot,
-): Promise<{ txId: string; usdcMoved: boolean }> {
+): Promise<{ prepared: Prepared; usdcMoved: boolean }> {
   const hbar = maxSendable(from, "HBAR");
   const moves = (["USDC", "WHBAR"] as const)
     .map((token) => ({
@@ -180,7 +185,7 @@ export function moveTestFunds(
     }))
     .filter((move) => move.units > BigInt(0) && canReceive(to, move.token));
   const usdcMoved = moves.some((move) => move.token === "USDC");
-  return executeNative(signer.account, signer.network, (h) => {
+  const prepared = await prepareNative(signer.account, signer.network, (h) => {
     const amount = h.Hbar.fromTinybars(hbar.toString());
     const tx = new h.TransferTransaction()
       .addHbarTransfer(from.accountId, amount.negated())
@@ -193,7 +198,8 @@ export function moveTestFunds(
       );
     }
     return tx;
-  }).then((txId) => ({ txId, usdcMoved }));
+  });
+  return { prepared, usdcMoved };
 }
 
 /** At least this much HBAR is needed for network fees (`no-hbar-fees`). */
