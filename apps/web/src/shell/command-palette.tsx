@@ -4,6 +4,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { NETWORK_NAMES, type Network } from "@kakehiki/core";
 import {
+  Check,
   Eye,
   EyeOff,
   Globe,
@@ -18,10 +19,12 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
-import { NETWORK, PALETTE, SETTINGS } from "@/copy/web";
+import { NETWORK, PALETTE, SETTINGS, SYSTEM } from "@/copy/web";
+import { ButtonLink } from "@/kit/button";
 import { Kbd } from "@/kit/kbd";
 import { Sheet } from "@/kit/sheet";
 import { useIsPhone } from "@/kit/use-media-query";
+import { useOnline } from "@/live/online";
 import type { ThemeChoice } from "@/settings/device";
 import { deviceSettings, useDeviceSettings } from "@/settings/store";
 import { useNetworkSwitch } from "./network-switch";
@@ -39,6 +42,10 @@ interface Command {
   hint?: string;
   /** Words it is also found by, never shown (its group's name among them). */
   keywords?: string;
+  /** The setting already in effect (the current theme): listed, so a search finds it, with a check. */
+  current?: boolean;
+  /** Needs the network; shown with "Offline" and does nothing while offline. */
+  disabled?: boolean;
   icon: LucideIcon;
   run: () => void;
 }
@@ -127,8 +134,11 @@ function PaletteSearch({
         />
       </Autocomplete.InputGroup>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 max-md:max-h-[60dvh] max-md:px-0">
-        <Autocomplete.Empty className="px-3 py-8 text-center text-body-3 text-neutral2 empty:hidden">
+        <Autocomplete.Empty className="flex flex-col items-center gap-3 px-3 py-8 text-center text-body-3 text-neutral2 empty:hidden">
           {PALETTE.empty}
+          <ButtonLink href="/" size="small" emphasis="secondary" onClick={onDone}>
+            {SYSTEM.backToMarkets}
+          </ButtonLink>
         </Autocomplete.Empty>
         <Autocomplete.List>
           {(group: Group) => (
@@ -141,21 +151,26 @@ function PaletteSearch({
                   <Autocomplete.Item
                     key={item.id}
                     value={item}
+                    disabled={item.disabled}
                     onClick={() => {
+                      if (item.disabled) return;
                       onDone();
                       item.run();
                     }}
-                    className="flex min-h-14 cursor-pointer items-center gap-3 rounded-16 px-3 py-2 outline-none select-none data-highlighted:bg-surface2-hovered dark:data-highlighted:bg-surface2"
+                    className="flex min-h-14 cursor-pointer items-center gap-3 rounded-16 px-3 py-2 outline-none select-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-surface2-hovered dark:data-highlighted:bg-surface2"
                   >
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-12 bg-surface2 text-neutral1 [&_svg]:size-5">
                       <item.icon />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-body-2 text-neutral1">{item.label}</span>
+                      <span className="block text-body-2 text-neutral1 md:truncate">{item.label}</span>
                       {item.hint ? (
-                        <span className="block truncate text-body-3 text-neutral2">{item.hint}</span>
+                        <span className="block text-body-3 text-neutral2 md:truncate">{item.hint}</span>
                       ) : null}
                     </span>
+                    {item.current ? (
+                      <Check aria-label={PALETTE.current} className="size-5 shrink-0 text-neutral1" />
+                    ) : null}
                   </Autocomplete.Item>
                 )}
               </Autocomplete.Collection>
@@ -182,6 +197,7 @@ function useCommands(): Group[] {
   const settings = useDeviceSettings();
   const { openPanel } = useShell();
   const { requestSwitch } = useNetworkSwitch();
+  const online = useOnline();
 
   return useMemo(() => {
     const other: Network = settings.network === "testnet" ? "mainnet" : "testnet";
@@ -192,15 +208,14 @@ function useCommands(): Group[] {
       icon: place.icon,
       run: () => router.push(place.href),
     }));
-    const themes: Command[] = (["light", "dark", "system"] as const)
-      .filter((theme) => theme !== settings.theme)
-      .map((theme) => ({
-        id: `theme:${theme}`,
-        label: PALETTE.themeTo(SETTINGS.themes[theme]),
-        keywords: PALETTE.keywords.theme,
-        icon: THEME_ICONS[theme],
-        run: () => deviceSettings.set({ theme }),
-      }));
+    const themes: Command[] = (["light", "dark", "system"] as const).map((theme) => ({
+      id: `theme:${theme}`,
+      label: PALETTE.themeTo(SETTINGS.themes[theme]),
+      keywords: PALETTE.keywords.theme,
+      current: theme === settings.theme,
+      icon: THEME_ICONS[theme],
+      run: () => deviceSettings.set({ theme }),
+    }));
     return [
       { value: PALETTE.groups.places, items: places },
       {
@@ -238,8 +253,13 @@ function useCommands(): Group[] {
           {
             id: "switch-network",
             label: NETWORK.switchTo(NETWORK_NAMES[other]),
-            hint: other === "mainnet" ? NETWORK.mainnetBlurb : NETWORK.testnetBlurb,
+            hint: online
+              ? other === "mainnet"
+                ? NETWORK.mainnetBlurb
+                : NETWORK.testnetBlurb
+              : SYSTEM.offline,
             keywords: PALETTE.keywords.network,
+            disabled: !online,
             icon: Globe,
             run: () => requestSwitch(other),
           },
@@ -253,7 +273,7 @@ function useCommands(): Group[] {
         ],
       },
     ];
-  }, [router, settings, openPanel, requestSwitch]);
+  }, [router, settings, openPanel, requestSwitch, online]);
 }
 
 /** "/" opens the palette unless you're typing; ⌘K or Ctrl+K toggles it from anywhere. */

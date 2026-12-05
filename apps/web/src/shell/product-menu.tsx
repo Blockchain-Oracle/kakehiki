@@ -14,7 +14,7 @@ import { useShell } from "./shell-state";
 
 /**
  * The logo and its menu. On wider screens a chevron beside the logo opens it on hover (400 px, `surface2`); on phones
- * a hamburger opens it as a sheet and it carries the tabs too, since they fold into it under 640 px.
+ * a hamburger opens it as a sheet and it carries the tabs too, since they fold into it under 768 px.
  */
 export function ProductMenu() {
   const [open, setOpen] = useState(false);
@@ -42,7 +42,13 @@ export function ProductMenu() {
         }
       >
         <nav aria-label={NAV.menu} className="flex flex-col gap-4">
-          <MenuSection title={MENU_SECTIONS.app} places={TABS} pathname={pathname} onPick={close} />
+          <MenuSection
+            title={MENU_SECTIONS.app}
+            places={TABS}
+            pathname={pathname}
+            onPick={close}
+            className="lg:hidden"
+          />
           <MenuSection title={MENU_SECTIONS.about} places={MENU_LINKS} pathname={pathname} onPick={close} />
           <button
             type="button"
@@ -68,14 +74,16 @@ function MenuSection({
   places,
   pathname,
   onPick,
+  className,
 }: {
   title: string;
   places: readonly Place[];
   pathname: string;
   onPick: () => void;
+  className?: string;
 }) {
   return (
-    <section>
+    <section className={className}>
       <h3 className="px-2 pb-1 text-body-3 text-neutral2">{title}</h3>
       <ul>
         {places.map((place) => {

@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import { NAV } from "@/copy/web";
 import { isActive, TABS } from "./places";
 
-/** The nav's text tabs: 18 px, `neutral2`, `neutral1` when hovered or current. Folded into the menu under 640 px. */
+/** The nav's text tabs: 18 px, `neutral2`, `neutral1` when hovered or current. Folded into the logo menu under 768 px, where four tabs no longer fit beside the search, badge and bell. */
 export function NavTabs() {
   const pathname = usePathname();
   return (
-    <nav aria-label={NAV.menu} className="hidden items-center gap-1 md:flex">
+    <nav aria-label={NAV.menu} className="hidden items-center gap-1 lg:flex">
       {TABS.map((tab) => (
         <Link
           key={tab.href}

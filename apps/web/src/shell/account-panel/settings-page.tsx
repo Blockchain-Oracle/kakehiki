@@ -52,7 +52,7 @@ export function SettingsPage() {
           />
         </Row>
       </Section>
-      <Section title={SETTINGS.network}>
+      <Section>
         <button
           type="button"
           onClick={() => setPanelPage("network")}
@@ -69,10 +69,10 @@ export function SettingsPage() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="not-last:mb-5">
-      <h3 className="pb-2 text-body-3 text-neutral2">{title}</h3>
+      {title ? <h3 className="pb-2 text-body-3 text-neutral2">{title}</h3> : null}
       <div className="flex flex-col gap-1">{children}</div>
     </section>
   );
