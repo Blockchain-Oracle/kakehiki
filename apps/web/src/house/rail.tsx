@@ -48,7 +48,10 @@ export function HouseRail({
   return (
     <aside
       aria-label={HOUSE.title}
-      className={cn("grid items-start gap-6 lg:grid-cols-2 xxl:flex xxl:flex-col xxl:items-stretch", className)}
+      className={cn(
+        "grid items-start gap-6 lg:grid-cols-2 xxl:flex xxl:flex-col xxl:items-stretch",
+        className,
+      )}
     >
       {vault ? <Limits vault={vault} /> : <CardSkeleton />}
       {board && status ? <Exposure board={board} /> : <CardSkeleton />}
