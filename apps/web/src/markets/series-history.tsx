@@ -5,9 +5,10 @@ import type { CallRow } from "@kakehiki/db";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { MARKETS, SERIES } from "@/copy/web";
+import { SERIES } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
 import { useChainEvents } from "@/live/stream";
 import type { PastRound, SeriesPage } from "@/server/market";
 import { formatPrice, formatWindow } from "./format";
@@ -154,11 +155,11 @@ export function SeriesHistory({
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "past" ? (
           past.isPending ? (
-            <RowsSkeleton />
+            <RowsSkeleton label={SERIES.past.loading} />
           ) : past.isError && rounds.length === 0 ? (
-            <Failed text={SERIES.past.failed} onRetry={() => void past.refetch()} />
+            <RetryNote text={SERIES.past.failed} onRetry={() => void past.refetch()} />
           ) : rounds.length === 0 ? (
-            <Empty title={SERIES.past.empty} body={SERIES.past.emptyBody} />
+            <EmptyNote title={SERIES.past.empty} body={SERIES.past.emptyBody} />
           ) : (
             <div className="flex flex-col gap-3">
               <PastTable rounds={rounds} onProof={onProof} />
@@ -177,7 +178,7 @@ export function SeriesHistory({
           )
         ) : tab === "activity" ? (
           calls.length === 0 ? (
-            <Empty title={SERIES.activityEmpty} body={SERIES.activityEmptyBody} />
+            <EmptyNote title={SERIES.activityEmpty} body={SERIES.activityEmptyBody} />
           ) : (
             <CallList
               calls={calls}
@@ -289,36 +290,5 @@ function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: 
         })}
       </ul>
     </>
-  );
-}
-
-function RowsSkeleton() {
-  return (
-    <div role="status" aria-busy className="flex flex-col gap-2">
-      <span className="sr-only">{SERIES.past.loading}</span>
-      {["a", "b", "c", "d", "e"].map((k) => (
-        <span key={k} className="h-10 animate-pulse rounded-12 bg-surface2" />
-      ))}
-    </div>
-  );
-}
-
-function Empty({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-16 bg-surface2 p-4">
-      <p className="text-body-3 text-neutral1">{title}</p>
-      <p className="text-body-4 text-neutral2">{body}</p>
-    </div>
-  );
-}
-
-function Failed({ text, onRetry }: { text: string; onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex items-center justify-between gap-3 rounded-16 bg-surface2 p-4">
-      <p className="text-body-3 text-neutral1">{text}</p>
-      <Button size="xsmall" emphasis="secondary" onClick={onRetry}>
-        {MARKETS.retry}
-      </Button>
-    </div>
   );
 }
