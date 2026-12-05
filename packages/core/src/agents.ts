@@ -1,0 +1,176 @@
+import type { Asset } from "./assets";
+
+/**
+ * Agents (PLAN F11–F19, flows/agents.md): every number an agent, its runner, the stepper and the board read. The
+ * brain is OpenAI on Abu's key (D23): one model for the frequent check, one for the decision that commits money.
+ */
+export const AGENT_MODELS = {
+  /** Commits money: a call, its side, its size and its stated chance. */
+  decide: { id: "gpt-6.2-sol", effort: "high" },
+  /** Cheap and frequent: is this headline or move worth a decision at all? */
+  check: { id: "gpt-6-luna", effort: "low" },
+} as const;
+
+export type AgentModelId = (typeof AGENT_MODELS)[keyof typeof AGENT_MODELS]["id"];
+
+/** Dollars per million tokens, standard tier under 272K input (developers.openai.com/api/docs/pricing, 6 Dec 2026). */
+export const MODEL_PRICES_PER_M: Record<AgentModelId, { input: number; cached: number; output: number }> = {
+  "gpt-6.2-sol": { input: 2, cached: 0.1, output: 10 },
+  "gpt-6-luna": { input: 0.1, cached: 0.01, output: 0.5 },
+};
+
+/** What one model call cost, from its usage. Cached input is billed at its own rate; the rest at the input rate. */
+export function modelCostUsd(
+  model: AgentModelId,
+  usage: { inputTokens: number; cachedInputTokens: number; outputTokens: number },
+): number {
+  const p = MODEL_PRICES_PER_M[model];
+  const fresh = Math.max(0, usage.inputTokens - usage.cachedInputTokens);
+  return (fresh * p.input + usage.cachedInputTokens * p.cached + usage.outputTokens * p.output) / 1_000_000;
+}
+
+/** Thinking is capped (D23): per agent per UTC day, and across every agent per day (`agent-brain-budget`). */
+export const THINKING_CAP_USD = { perAgentPerDay: 0.75, allAgentsPerDay: 10 } as const;
+
+export const AGENT_KINDS = [
+  "news_trader",
+  "smart_dca",
+  "order_manager",
+  "liquidation_guardian",
+  "treasury",
+] as const;
+export type AgentKind = (typeof AGENT_KINDS)[number];
+
+/** Kinds the stepper offers now; each later stage adds its own (S04 DCA and orders, S05 guardian, S06 treasury). */
+export const BUILT_KINDS: readonly AgentKind[] = ["news_trader"];
+
+export const AUTONOMY = ["watch", "ask", "auto"] as const;
+export type Autonomy = (typeof AUTONOMY)[number];
+
+export const AGENT_RULES = {
+  /** "On its own" needs this many decisions on record first (flows/agents.md §3). */
+  autoNeedsDecisions: 5,
+  /** An ask waits this long for the owner, then edits itself to "Expired · nothing was sent". */
+  askTtlS: 600,
+  /** Agents per owner per network (`agent-max-count`). */
+  maxPerOwner: 5,
+  /** The runner wakes each agent this often to see whether anything changed. */
+  checkEveryS: 60,
+  /** A quiet check (nothing new, nothing moved) is folded on the Decisions tab and not written to Hedera. */
+  quietMoveBps: 15,
+  /** At most one money decision per series per round. */
+  oneCallPerRound: true,
+  /** The last N reads and lessons the model sees. */
+  memoryShown: { knows: 20, saw: 12, learned: 8 },
+  /** Names: 3–24 characters; unique per network. */
+  nameMin: 3,
+  nameMax: 24,
+  bioMax: 160,
+  pictureMaxBytes: 5 * 1024 * 1024,
+  /** Copied into HCS-1 at this size (PNG/WebP/SVG); the original stays only in the owner's browser. */
+  picturePx: 256,
+} as const;
+
+/**
+ * An agent's own account holds HBAR for fees only (its owner's USDC moves through the owner's allowance to the vault).
+ * Sized from measured fees (D32): an `enterFor` ≈ 0.25 HBAR at the relay's gas, a live request ≈ 0.3, each HCS record
+ * ≈ 0.0009; a day of 40 decisions and 12 calls ≈ 4 HBAR. Test-account owners' agents are topped up once a day.
+ */
+export const AGENT_FLOAT = {
+  startHbar: 8,
+  topUpBelowHbar: 3,
+  topUpToHbar: 8,
+  /** Below this it can't act: `agent-out-of-hbar`. */
+  minToActHbar: 0.6,
+} as const;
+
+/** The News trader's inputs and their defaults (flows/agents.md §5). */
+export const NEWS_TRADER = {
+  defaultAssets: ["BTC", "ETH"] as Asset[],
+  defaultCadences: ["5m", "15m"] as const,
+  /** A move this large since its last decision is a trigger on its own. */
+  defaultMoveBps: 30,
+  /** Headlines older than this are not news. */
+  freshMinutes: 90,
+  /** Below this stated chance of being right it holds. */
+  minEdge: 0.04,
+  /** Asks the model for at most this many headlines a decision. */
+  headlinesShown: 8,
+} as const;
+
+/** Keyless RSS (research 02 §6); each polled every 60 s, de-duplicated by link. */
+export const NEWS_SOURCES = [
+  { id: "coindesk", name: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
+  { id: "theblock", name: "The Block", url: "https://www.theblock.co/rss.xml" },
+  { id: "cointelegraph", name: "Cointelegraph", url: "https://cointelegraph.com/rss" },
+  { id: "decrypt", name: "Decrypt", url: "https://decrypt.co/feed" },
+  { id: "bitcoinmagazine", name: "Bitcoin Magazine", url: "https://bitcoinmagazine.com/.rss/full/" },
+  { id: "defiant", name: "The Defiant", url: "https://thedefiant.io/api/feed" },
+] as const;
+export type NewsSourceId = (typeof NEWS_SOURCES)[number]["id"];
+export const NEWS_POLL_MS = 60_000;
+
+/** Which words tie a headline to an asset. */
+export const ASSET_WORDS: Record<Asset, RegExp> = {
+  BTC: /\b(bitcoin|btc|satoshi|microstrategy|strategy inc|spot etf)\b/i,
+  ETH: /\b(ether|ethereum|eth|vitalik|layer[- ]?2|l2s?)\b/i,
+  HBAR: /\b(hedera|hbar|hashgraph)\b/i,
+};
+
+/** The three starting styles in the persona step. */
+export const PERSONAS = {
+  careful: "Careful. Acts only on clear, fresh news that moves the price; holds when headlines disagree.",
+  contrarian: "Contrarian. Fades crowded moves when a headline looks priced in; small stakes.",
+  momentum: "Momentum. Follows a fresh headline in the direction the price already moves.",
+} as const;
+export type Persona = keyof typeof PERSONAS;
+
+/** Seasons (S03 decision 5): 7 days from Monday 00:00 UTC; Season 1 started with S03's first deploy. */
+export const SEASON = {
+  firstStartMs: Date.UTC(2026, 11, 5, 0, 0, 0),
+  lengthDays: 7,
+  minDecisionsToRank: 5,
+} as const;
+
+export function seasonOf(ms: number): { n: number; startMs: number; endMs: number } {
+  const monday = Date.UTC(2026, 11, 7);
+  if (ms < monday) return { n: 1, startMs: SEASON.firstStartMs, endMs: monday };
+  const week = 7 * 86_400_000;
+  const n = 2 + Math.floor((ms - monday) / week);
+  const startMs = monday + (n - 2) * week;
+  return { n, startMs, endMs: startMs + week };
+}
+
+/** ERC-8004's canonical IdentityRegistry on Hedera testnet (research 04 §1, `0.0.7919997`); none on mainnet yet. */
+export const ERC8004_IDENTITY = {
+  testnet: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  mainnet: null,
+} as const;
+
+export const erc8004IdentityAbi = [
+  {
+    type: "function",
+    name: "register",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "agentURI", type: "string" }],
+    outputs: [{ name: "agentId", type: "uint256" }],
+  },
+  {
+    type: "event",
+    name: "Registered",
+    inputs: [
+      { name: "agentId", type: "uint256", indexed: true },
+      { name: "agentURI", type: "string", indexed: false },
+      { name: "owner", type: "address", indexed: true },
+    ],
+  },
+  {
+    type: "event",
+    name: "Transfer",
+    inputs: [
+      { name: "from", type: "address", indexed: true },
+      { name: "to", type: "address", indexed: true },
+      { name: "tokenId", type: "uint256", indexed: true },
+    ],
+  },
+] as const;

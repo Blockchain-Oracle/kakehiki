@@ -57,6 +57,14 @@ export interface DecisionFields {
   inputs: Sha256;
   /** The model and version, or null when a rule decided without one. */
   model: string | null;
+  /** A trading agent's stated chance of being right, 0–1 (scored by Brier once the round resolves, A7). */
+  chance?: number | null;
+  /** SHA-256 of the headlines it read (source, title, link, time), kept whole in the database. */
+  news?: Sha256 | null;
+  /** SHA-256 of its memory as the model saw it (what it knows, saw and learned). */
+  mem?: Sha256 | null;
+  /** The model's reasoning effort, when a model decided. */
+  effort?: string | null;
 }
 
 export type ExecutionStatus = "done" | "failed" | "refused" | "skipped";
@@ -93,6 +101,11 @@ export function decisionRecord(f: DecisionFields, prev: Sha256 | null): string {
     feeds: f.feeds.map((x) => ({ src: x.src, price: x.price, ms: x.ms })),
     inputs: f.inputs,
     model: f.model,
+    // An agent's extra fields, only when present: the House's records keep their bytes.
+    ...(f.effort !== undefined ? { effort: f.effort } : {}),
+    ...(f.chance !== undefined ? { chance: f.chance } : {}),
+    ...(f.news !== undefined ? { news: f.news } : {}),
+    ...(f.mem !== undefined ? { mem: f.mem } : {}),
     prev,
   });
 }
