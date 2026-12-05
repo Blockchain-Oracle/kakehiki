@@ -8,6 +8,7 @@ import { HOUSE_RULES, NETWORKS } from "@kakehiki/core";
 import { createDb, savePrices } from "@kakehiki/db";
 import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
+import { Reconciler } from "./activity/reconciler";
 import { DecisionLog } from "./agents/decisions";
 import { Journal } from "./agents/journal";
 import { startIndexer } from "./chain/indexer";
@@ -30,6 +31,7 @@ const POOL_EVERY_MS = HOUSE_RULES.pool.everyS * 1000;
 const SWEEPS_EVERY_MS = 30_000;
 const STATUS_EVERY_MS = 5_000;
 const FUNDER_EVERY_MS = 1_000;
+const RECONCILE_EVERY_MS = 15_000;
 const TINYBARS_PER_HBAR = 100_000_000;
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -54,6 +56,12 @@ for (const network of NETWORKS) {
     version: market?.version ?? null,
     lastError: status.lastError,
   });
+  // Money actions a page left open (a closed tab, a lagging mirror): settled on boot, then every 15 s.
+  const reconciler = new Reconciler(db, network);
+  await reconciler.tick().catch(() => {});
+  stops.push(every(RECONCILE_EVERY_MS, () => reconciler.tick()));
+  health.sections[`reconciler:${network}`] = () => reconciler.health;
+
   // The test funder (D6): testnet only, with its own key; without one, test accounts read `test-funds-out`.
   const funderRole = network === "testnet" ? roleFromEnv("FUNDER", network) : null;
   if (funderRole) {
