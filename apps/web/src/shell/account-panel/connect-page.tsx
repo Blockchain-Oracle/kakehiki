@@ -16,7 +16,6 @@ import { useConnections } from "@/wallet/active-account";
 import {
   chooseTestAccount,
   connectBrowserWallet,
-  declined,
   nativeTarget,
   pairWallet,
   useWalletOptions,
@@ -61,8 +60,9 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
     setPending(option.key);
     try {
       await connectBrowserWallet(option.connector, network);
-    } catch (error) {
-      if (!declined(error)) setFailed(option);
+    } catch {
+      // Declined or broken, the connection didn't finish: it says so here, with Try again, never silently.
+      setFailed(option);
     } finally {
       setPending(null);
     }
@@ -113,6 +113,9 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
           </IconButton>
         </div>
       )}
+      {!online && options.length > 0 ? (
+        <p className="pb-2 text-body-3 text-neutral2">{CONNECT.offline}</p>
+      ) : null}
       <ul className={cn("overflow-hidden rounded-16 bg-surface2", options.length === 0 && "hidden")}>
         {options.map((option, index) => (
           <Fragment key={option.key}>
@@ -122,7 +125,6 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
                 option={option}
                 pending={pending === option.key}
                 disabled={!online || (pending !== null && pending !== option.key)}
-                offline={!online}
                 onChoose={() => void choose(option)}
               />
             </li>
@@ -157,13 +159,11 @@ function WalletRow({
   option,
   pending,
   disabled,
-  offline,
   onChoose,
 }: {
   option: WalletOption;
   pending: boolean;
   disabled: boolean;
-  offline: boolean;
   onChoose: () => void;
 }) {
   const hint =
@@ -172,15 +172,13 @@ function WalletRow({
       : option.kind === "pair" && option.key === "walletconnect"
         ? CONNECT.anyWalletHint
         : null;
-  const tag = offline
-    ? SYSTEM.offline
-    : option.recent
-      ? CONNECT.recent
-      : option.kind === "injected"
-        ? CONNECT.detected
-        : option.kind === "install"
-          ? CONNECT.install
-          : null;
+  const tag = option.recent
+    ? CONNECT.recent
+    : option.kind === "injected"
+      ? CONNECT.detected
+      : option.kind === "install"
+        ? CONNECT.install
+        : null;
   return (
     <button
       type="button"
@@ -192,7 +190,7 @@ function WalletRow({
         "disabled:pointer-events-none disabled:opacity-60",
       )}
     >
-      <WalletLogo name={option.identity.name} logo={option.identity.logo} />
+      <WalletLogo name={option.identity.name} logo={option.identity.logo} size={40} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body-2 text-neutral1">{option.identity.name}</span>
         {hint ? <span className="block text-body-4 text-neutral2">{hint}</span> : null}
@@ -206,7 +204,7 @@ function WalletRow({
         <span
           className={cn(
             "rounded-6 px-1.5 py-0.5 text-body-4",
-            option.recent && !offline ? "bg-accent2 text-accent1" : "bg-surface3 text-neutral2",
+            option.recent ? "bg-accent2 text-accent1" : "bg-surface3 text-neutral2",
           )}
         >
           {tag}

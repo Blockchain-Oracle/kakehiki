@@ -54,7 +54,6 @@ export const CONNECT = {
   terms: "Terms",
   privacy: "Privacy",
   scanTitle: (wallet: string) => `Open ${wallet} and scan`,
-  scanHint: (wallet: string) => `Or copy the link and paste it into ${wallet}`,
   openApp: (wallet: string) => `Open ${wallet}`,
   copyLink: "Copy link",
   copied: "Copied",
@@ -66,6 +65,7 @@ export const CONNECT = {
   failedTitle: "Connection didn't finish",
   failedBody: "Try again, following the steps in your wallet.",
   tryAgain: "Try again",
+  offline: "You're offline · wallets connect when you're back",
   isThisYou: "Is this you?",
   walletOn: (network: string) => `Your wallet is on ${network}`,
   switchAppTo: (network: string) => `Switch the app to ${network}`,
@@ -95,6 +95,7 @@ export const ACCOUNT = {
   exportKey: "Export key",
   useTestAccount: "Use your test account",
   readFailed: "Couldn't read your balances · Retry",
+  lastRead: (ago: string) => `Offline · last read ${ago}`,
   retry: "Retry",
   onHashScan: "View on HashScan",
   cantHold: "Can't hold USDC yet",
@@ -135,6 +136,7 @@ export const TEST_ACCOUNT_COPY = {
 } as const;
 
 export const READINESS = {
+  offline: "You're offline · readiness shows again when you're back",
   title: "Ready to call",
   ready: "Ready",
   steps: {

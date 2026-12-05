@@ -48,17 +48,20 @@ export function ReadinessCard({
   });
   const next = result.steps.find((step) => !step.done);
   const doneCount = result.steps.filter((step) => step.done).length;
+  const online = useOnline();
 
-  if (limit.isError) {
+  // Offline, or a read that failed: what's cached may be out of date, so readiness is unknown, never a stale "Ready".
+  if (!online || limit.isError) {
     const unknown = unknownReadiness(network);
     return (
       <section className="mt-5 rounded-16 border border-surface3 p-4">
         <button
           type="button"
+          disabled={!online}
           onClick={() => void limit.refetch()}
-          className="text-body-3 text-critical underline-offset-2 hover:underline"
+          className="text-body-3 text-critical underline-offset-2 enabled:hover:underline disabled:text-neutral2"
         >
-          {unknown.copy}
+          {online ? unknown.copy : READINESS.offline}
         </button>
       </section>
     );

@@ -89,7 +89,10 @@ function Overview({ account }: { account: ActiveAccount }) {
             {PORTFOLIO.readFailed}
           </button>
         ) : data === null ? (
-          <p className="text-body-1 text-neutral2">{PORTFOLIO.noAccount}</p>
+          <>
+            <p className="text-heading-1 text-neutral1 tabular-nums">{money(formatUsd(0))}</p>
+            <p className="text-body-3 text-neutral2">{PORTFOLIO.noAccount}</p>
+          </>
         ) : total !== null ? (
           <p className="text-heading-1 text-neutral1 tabular-nums">{money(formatUsd(total))}</p>
         ) : (

@@ -139,7 +139,6 @@ export function PairingPage() {
             </a>
           ) : null}
         </div>
-        {!phone && uri ? <p className="text-body-4 text-neutral2">{CONNECT.scanHint(name)}</p> : null}
       </div>
     </div>
   );

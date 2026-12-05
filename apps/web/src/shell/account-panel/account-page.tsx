@@ -1,6 +1,6 @@
 "use client";
 
-import { condition, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
+import { NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft,
@@ -19,12 +19,13 @@ import { switchChain } from "wagmi/actions";
 import { ACCOUNT, ACTIVITY, CONNECT, PANEL, SYSTEM, TEST_ACCOUNT_COPY, TOP_UP } from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
-import { formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
+import { formatAgo, formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { CopyButton } from "@/kit/copy-button";
 import { IconButton } from "@/kit/icon-button";
+import { LOGO_DATA } from "@/kit/logo-data";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
 import { useMoney } from "@/settings/use-money";
@@ -57,6 +58,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
   const fresh = useFreshKey();
   const snapshot = useAccountSnapshot(account);
   const price = useHbarUsd();
+  const online = useOnline();
   const [powerOpen, setPowerOpen] = useState(false);
   const accountId = snapshot.data?.accountId ?? account.accountId;
   const test = account.source === "test";
@@ -159,13 +161,15 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           >
             {ACCOUNT.readFailed}
           </button>
-        ) : total !== null ? (
-          <p className="text-heading-2 text-neutral1 tabular-nums">{money(formatUsd(total))}</p>
-        ) : snapshot.data === null ? (
-          <p className="text-body-2 text-neutral2">{condition("account-not-created", network).copy}</p>
+        ) : snapshot.data === null || total !== null ? (
+          // No account at the address yet holds nothing: $0.00 here, and why in the readiness steps below.
+          <p className="text-heading-2 text-neutral1 tabular-nums">{money(formatUsd(total ?? 0))}</p>
         ) : (
           <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
         )}
+        {!online && snapshot.dataUpdatedAt ? (
+          <p className="text-body-4 text-neutral2">{ACCOUNT.lastRead(formatAgo(snapshot.dataUpdatedAt))}</p>
+        ) : null}
       </div>
 
       <Actions account={account} accountId={accountId} />
@@ -173,7 +177,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
       <section className="mt-5">
         <h3 className="pb-2 text-body-3 text-neutral2">{ACCOUNT.balances}</h3>
         <BalanceRow
-          logo="/logos/hbar.svg"
+          logo={LOGO_DATA.hbar}
           symbol="HBAR"
           amount={
             snapshot.data
@@ -186,7 +190,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           logoClass="dark:invert"
         />
         <BalanceRow
-          logo="/logos/usdc.svg"
+          logo={LOGO_DATA.usdc}
           symbol="USDC"
           amount={
             snapshot.data
@@ -202,7 +206,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
         />
         {snapshot.data?.whbar ? (
           <BalanceRow
-            logo="/logos/hbar.svg"
+            logo={LOGO_DATA.hbar}
             symbol="WHBAR"
             amount={money(formatHbar(snapshot.data.whbar))}
             value={price.data !== undefined ? money(formatUsd(whbar * price.data)) : null}
