@@ -171,7 +171,7 @@ check(
     sale.status === "filled" &&
     salePaid === sale.proceeds &&
     sale.proceeds >= sale.minProceeds,
-  `a new ${partial.asset} ${partial.up ? "Up" : "Down"} entry of ${dollars(probeStake)} at ≤ ${probeLimit.toFixed(4)} is refused (${blocked}); position #${partial.positionId} sold back anyway (sell-back #${sale.sellId}, ${sale.status}) for ${dollars(sale.proceeds)}, at least the ${dollars(sale.minProceeds)} asked from a quote of ${sale.quoted.proceeds.toFixed(4)} at ${sale.quoted.price.toFixed(4)} (${sale.hash})`,
+  `a new ${partial.asset} ${partial.up ? "Up" : "Down"} entry of ${dollars(probeStake)} at ≤ ${probeLimit.toFixed(4)} is refused (${blocked}); position #${partial.positionId} sold back anyway (sell-back #${sale.sellId}, ${sale.status}) for ${dollars(sale.proceeds)}, at least the ${dollars(sale.minProceeds)} asked from a quote of ${sale.quoted.proceeds.toFixed(4)} (${sale.quoted.price.toFixed(4)} a share) (${sale.hash})`,
 );
 check(
   vaultAfterSale.solvent,
