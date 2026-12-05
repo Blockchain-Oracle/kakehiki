@@ -1,5 +1,5 @@
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
-import { randomBytes } from "@noble/ciphers/utils.js";
+import { randomBytes } from "node:crypto";
 
 /**
  * Agents' keys at rest (PLAN §2, D17): each ECDSA key is sealed with XChaCha20-Poly1305 under one master key that lives
