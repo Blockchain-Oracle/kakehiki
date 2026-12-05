@@ -4,11 +4,14 @@
  * market status (oracle age, Chainlink band, vault, breakers) and Coinbase candles. The archiver runs apart
  * (src/archiver.ts) with its own key and its own feed.
  */
-import { NETWORKS } from "@kakehiki/core";
+import { HOUSE_RULES, NETWORKS } from "@kakehiki/core";
 import { createDb, runMigrations, savePrices } from "@kakehiki/db";
 import { EvmSigner } from "@kakehiki/hedera";
+import { DecisionLog } from "./agents/decisions";
+import { Journal } from "./agents/journal";
 import { startIndexer } from "./chain/indexer";
 import { createHealthState, startHealthServer } from "./health";
+import { HouseAgent, houseAgentId } from "./house/agent";
 import { HOUSE_POLICY, Keeper } from "./keeper/keeper";
 import { SweepScheduler } from "./keeper/sweeps";
 import { every } from "./loop";
@@ -20,6 +23,8 @@ import { ProofStore } from "./prices/proof-store";
 import { proofToRows } from "./prices/rows";
 
 const KEEPER_EVERY_MS = 1_000;
+const HOUSE_EVERY_MS = HOUSE_RULES.everyS * 1000;
+const POOL_EVERY_MS = HOUSE_RULES.pool.everyS * 1000;
 const SWEEPS_EVERY_MS = 30_000;
 const STATUS_EVERY_MS = 5_000;
 const TINYBARS_PER_HBAR = 100_000_000;
@@ -82,6 +87,37 @@ for (const network of NETWORKS) {
   stops.push(every(SWEEPS_EVERY_MS, () => sweeps.tick()));
   closers.push(() => sweeps.close());
   health.sections[`sweeps:${network}`] = () => ({ lastError: sweeps.lastError });
+
+  // The House as an agent (A9): its choices go to its own HCS topic before it acts; without a topic it doesn't act.
+  if (!role.topicId) {
+    console.warn(
+      `[worker:${network}] KAKEHIKI_HOUSE_${network.toUpperCase()}_TOPIC not set: the House keeps, but doesn't price`,
+    );
+    continue;
+  }
+  const journal = new Journal(db, role, role.topicId);
+  closers.push(() => journal.close());
+  await journal
+    .flush()
+    .catch((error: unknown) =>
+      console.error(
+        `[house:${network}] records still queued:`,
+        error instanceof Error ? error.message : error,
+      ),
+    );
+  const agentId = await houseAgentId(db, role, signer.address);
+  const agent = new HouseAgent(
+    db,
+    market,
+    role,
+    signer,
+    store,
+    new DecisionLog(db, journal, agentId, role.accountId, network),
+  );
+  stops.push(every(HOUSE_EVERY_MS, () => agent.tick()));
+  // Our testnet pool has nobody else to keep it at the oracle (A10); mainnet uses SaucerSwap's own.
+  if (network === "testnet") stops.push(every(POOL_EVERY_MS, () => agent.poolTick()));
+  health.sections[`house:${network}`] = () => ({ ...agent.health, topic: role.topicId });
 }
 
 const shutdown = async () => {
