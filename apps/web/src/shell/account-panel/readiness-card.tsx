@@ -184,11 +184,11 @@ function Fix({
     if (!snapshot) {
       return network === "testnet" ? (
         <a href={TEST_FAUCETS.hbar} target="_blank" rel="noopener" className="text-button-3 text-accent1">
-          {ACCOUNT.getTestHbar}
+          {fixCopy}
         </a>
       ) : (
         <Button {...small} onClick={() => setPanelPage("receive")}>
-          {ACCOUNT.receive}
+          {fixCopy}
         </Button>
       );
     }

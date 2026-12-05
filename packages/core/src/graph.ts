@@ -36,6 +36,11 @@ export const CONDITIONS = {
     fix: "step:reconnect-walletconnect",
     fixCopy: "Reconnect",
   }, // (R05 §4, issue #670)
+  "account-not-created": {
+    copy: "No account at this address yet · HBAR sent to it makes one",
+    fix: "step:get-hbar",
+    fixCopy: "{testnet: Get test HBAR | mainnet: Receive HBAR}",
+  }, // an EVM address with no account; a transfer creates it (hollow), then account-not-active
   "account-not-active": {
     copy: "This account is new · your first transaction activates it",
     fix: "step:activate",

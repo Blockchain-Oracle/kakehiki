@@ -1,8 +1,8 @@
 "use client";
 
-import { HBAR_DECIMALS, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
+import { condition, HBAR_DECIMALS, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownLeft, ArrowUpRight, Droplet, KeyRound, Power, Settings } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Droplet, ExternalLink, KeyRound, Power, Settings } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { switchChain } from "wagmi/actions";
@@ -107,6 +107,18 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
             label={ACCOUNT.copyId}
             copiedLabel={ACCOUNT.copied}
           />
+          {accountId ? (
+            <a
+              href={hashscanAccount(network, accountId)}
+              target="_blank"
+              rel="noopener"
+              aria-label={ACCOUNT.onHashScan}
+              title={ACCOUNT.onHashScan}
+              className="inline-flex size-8 items-center justify-center rounded-8 text-neutral2 transition-colors hover:bg-surface2 hover:text-neutral1 [&_svg]:size-4"
+            >
+              <ExternalLink />
+            </a>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-1 text-body-3 text-neutral2">
           {account.evmAddress && accountId ? (
@@ -122,16 +134,6 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           <span>
             {test ? ACCOUNT.testBadge : account.wallet.name} · {networkName(account.walletNetwork)}
           </span>
-          {accountId ? (
-            <a
-              href={hashscanAccount(network, accountId)}
-              target="_blank"
-              rel="noopener"
-              className="rounded-8 px-1.5 py-1 hover:bg-surface2 hover:text-neutral1"
-            >
-              {ACCOUNT.onHashScan}
-            </a>
-          ) : null}
         </div>
       </div>
 
@@ -150,7 +152,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
         ) : total !== null ? (
           <p className="text-heading-2 text-neutral1 tabular-nums">{money(formatUsd(total))}</p>
         ) : snapshot.data === null ? (
-          <p className="text-body-2 text-neutral2">{CONNECT.notOnHederaYet}</p>
+          <p className="text-body-2 text-neutral2">{condition("account-not-created", network).copy}</p>
         ) : (
           <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
         )}
@@ -163,7 +165,13 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
         <BalanceRow
           logo="/logos/hbar.svg"
           symbol="HBAR"
-          amount={snapshot.data ? money(formatHbar(snapshot.data.tinybars)) : null}
+          amount={
+            snapshot.data
+              ? money(formatHbar(snapshot.data.tinybars))
+              : snapshot.data === null
+                ? money("0")
+                : null
+          }
           value={hbar !== null && price.data !== undefined ? money(formatUsd(hbar * price.data)) : null}
           logoClass="dark:invert"
         />
@@ -175,14 +183,19 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
               ? snapshot.data.usdc === null
                 ? null
                 : money(formatUsdc(snapshot.data.usdc))
-              : null
+              : snapshot.data === null
+                ? money("0")
+                : null
           }
           value={snapshot.data?.usdc != null ? money(formatUsd(usdc)) : null}
           missing={snapshot.data ? snapshot.data.usdc === null : false}
         />
       </section>
 
-      {accountId ? <ReadinessCard account={account} snapshot={snapshot.data} /> : null}
+      {/* Once the mirror has answered: an address with no account yet still gets its first step and its fix. */}
+      {accountId || snapshot.data === null ? (
+        <ReadinessCard account={account} snapshot={snapshot.data} />
+      ) : null}
 
       {!test && network === "testnet" ? (
         <div className="mt-4 flex flex-col gap-1 text-body-3">
@@ -248,25 +261,21 @@ function WrongNetwork({ account }: { account: ActiveAccount }) {
   );
 }
 
-/** Receive for everyone; Send and the day's test funds for the test account, whose key is in this browser. */
+/** Receive and Send for everyone (Send signs on the account's own path); the day's test funds for the test account. */
 function Actions({ account, accountId }: { account: ActiveAccount; accountId: string | null }) {
   const { setPanelPage } = useShell();
   const online = useOnline();
-  const test = account.source === "test";
+  const topUp = account.source === "test" && accountId;
   return (
-    <div className={cn("mt-4 grid gap-2", test ? "grid-cols-3" : "grid-cols-1")}>
+    <div className={cn("mt-4 grid gap-2", topUp ? "grid-cols-3" : "grid-cols-2")}>
       <ActionTile icon={<ArrowDownLeft />} label={ACCOUNT.receive} onClick={() => setPanelPage("receive")} />
-      {test ? (
-        <>
-          <ActionTile
-            icon={<ArrowUpRight />}
-            label={online ? ACCOUNT.send : SYSTEM.offlineAction(ACCOUNT.send)}
-            disabled={!online}
-            onClick={() => setPanelPage("send")}
-          />
-          {accountId ? <TopUpTile accountId={accountId} /> : null}
-        </>
-      ) : null}
+      <ActionTile
+        icon={<ArrowUpRight />}
+        label={online ? ACCOUNT.send : SYSTEM.offlineAction(ACCOUNT.send)}
+        disabled={!online}
+        onClick={() => setPanelPage("send")}
+      />
+      {topUp ? <TopUpTile accountId={topUp} /> : null}
     </div>
   );
 }

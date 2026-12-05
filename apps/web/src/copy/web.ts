@@ -70,7 +70,6 @@ export const CONNECT = {
   switchAppTo: (network: string) => `Switch the app to ${network}`,
   switchWalletTo: (network: string) => `Switch your wallet to ${network}`,
   otherChain: "another network",
-  notOnHederaYet: "No Hedera account yet · your first transaction makes it",
   switched: (account: string) => `Switched to ${account}`,
   connected: (account: string) => `Connected ${account}`,
   disconnected: "Disconnected",
@@ -98,7 +97,6 @@ export const ACCOUNT = {
   retry: "Retry",
   onHashScan: "View on HashScan",
   cantHold: "Can't hold USDC yet",
-  getTestHbar: "Get test HBAR",
   faucetHbar: "Test HBAR · Hedera faucet",
   faucetUsdc: "Test USDC · Circle faucet",
 } as const;

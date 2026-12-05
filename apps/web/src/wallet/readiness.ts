@@ -69,7 +69,7 @@ export function readiness(input: {
       id: "active",
       done: active,
       detail: null,
-      condition: active ? null : condition("account-not-active", network),
+      condition: active ? null : condition(snapshot ? "account-not-active" : "account-not-created", network),
     },
     {
       id: "fees",
