@@ -4,6 +4,7 @@ export * from "./listen";
 export * from "./queries/activity";
 export * from "./queries/chain";
 export * from "./queries/market";
+export * from "./queries/positions";
 export * from "./queries/prices";
 export * from "./queries/test-accounts";
 export * as schema from "./schema";
