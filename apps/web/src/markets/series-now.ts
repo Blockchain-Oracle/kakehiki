@@ -83,6 +83,11 @@ export function freshStatus(board: Board, view: LiveView): LiveStatus | null {
 export const streaming = (board: Board, view: LiveView) =>
   view.net === board.net && view.connection === "live";
 
+/** The busiest live round leads; on a tie the first series (BTC 5 min) keeps the spot, so the hero doesn't flicker. */
+export function busiest<T extends { calls: number }>(all: readonly T[]): T | undefined {
+  return all.reduce<T | undefined>((best, s) => (!best || s.calls > best.calls ? s : best), undefined);
+}
+
 export function seriesNow(board: Board, series: BoardSeries, view: LiveView, nowMs: number): SeriesNow {
   const { asset, cadence } = series;
   const net: Network = board.net;

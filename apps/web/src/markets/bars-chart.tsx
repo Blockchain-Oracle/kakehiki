@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { cn } from "@/kit/cn";
+import { prefersReducedMotion } from "@/kit/use-media-query";
 import { liveStream } from "@/live/stream";
 import { pill, readPalette, withAlpha } from "./canvas";
 import { useFloatInside } from "./float-inside";
@@ -73,7 +74,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const stream = liveStream();
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     let palette = readPalette(wrap);
     let width = 0;
     let height = 0;

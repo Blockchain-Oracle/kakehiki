@@ -7,6 +7,7 @@ import { MARKETS } from "@/copy/web";
 import { hues } from "@/kit/account-avatar";
 import { cn } from "@/kit/cn";
 import { useHydrated } from "@/kit/use-hydrated";
+import { prefersReducedMotion } from "@/kit/use-media-query";
 import { liveStream } from "@/live/stream";
 import { formatPrice, formatSigned } from "@/markets/format";
 import { pill, readPalette, withAlpha } from "./canvas";
@@ -108,7 +109,7 @@ export function WindowChart({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const stream = liveStream();
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     let palette = readPalette(wrap);
     let width = 0;
     let height = 0;

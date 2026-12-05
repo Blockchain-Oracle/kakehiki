@@ -10,6 +10,7 @@ import { MARKETS, TICKET } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { Segmented } from "@/kit/segmented";
+import { motionBehavior } from "@/kit/use-media-query";
 import { useOnline } from "@/live/online";
 import { useShell } from "@/shell/shell-state";
 import { formatCents, formatPays, formatUsdc } from "./format";
@@ -74,7 +75,7 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
         label: TICKET.backToCall,
         run: () => {
           setResumed(true);
-          section.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          section.current?.scrollIntoView({ block: "nearest", behavior: motionBehavior() });
         },
       });
     else if (button.kind === "fix") fix.run(button.condition);

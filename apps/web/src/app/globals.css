@@ -387,6 +387,16 @@
 /* Surfaces shared by every menu, panel and sheet (Base UI parts carry the data attributes). */
 @layer components {
   /* What a first-run tour step names: a 2 px accent ring that follows the element's own corners. */
+  /* The funded card's countdown: a line along its foot running down over eight seconds. */
+  @keyframes funded-drain {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
+
   [data-tour-active] {
     outline: 2px solid var(--color-accent1);
     outline-offset: 4px;

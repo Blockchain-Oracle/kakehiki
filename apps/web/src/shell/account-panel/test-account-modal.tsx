@@ -1,9 +1,10 @@
 "use client";
 
-import { condition, TEST_ACCOUNT, TEST_FAUCETS } from "@kakehiki/core";
+import { condition, NETWORK_NAMES, TEST_ACCOUNT, TEST_FAUCETS } from "@kakehiki/core";
 import { Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { ACCOUNT, TEST_ACCOUNT_COPY } from "@/copy/web";
 import { formatHbar, formatUsdc } from "@/format";
 import { Button } from "@/kit/button";
@@ -11,7 +12,13 @@ import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { LOGO_DATA } from "@/kit/logo-data";
 import { Modal } from "@/kit/sheet";
+import { RetryNote } from "@/kit/states";
 import { TokenLogo } from "@/kit/token-logo";
+import { prefersReducedMotion } from "@/kit/use-media-query";
+import { useLive } from "@/live/stream";
+import { seriesHref } from "@/markets/model";
+import { busiest, seriesNow } from "@/markets/series-now";
+import { useBoard } from "@/markets/use-board";
 import { markFresh, setActiveSource, useAccountSnapshot } from "@/wallet/active-account";
 import { hashscanTx } from "@/wallet/sign";
 import {
@@ -32,7 +39,8 @@ const STEPS: readonly TestStepId[] = ["key", "account", "funds"];
 /**
  * The test account, in one modal that never closes between its steps (Testnet only, D6): the offer, then "Making your
  * key in this browser" → "Creating your Hedera account" → "Adding test HBAR and USDC", each ticking with its HashScan
- * link, then "You're funded" for eight seconds. A refusal names its reason and offers a wallet instead.
+ * link, then "You're funded" for eight seconds. A refusal names its reason and offers a wallet instead. Closed while it
+ * works, it says so with a toast once the account is ready, and the toast opens the funded card.
  */
 export function TestAccountModal() {
   const { testAccountOpen, setTestAccountOpen, openPanel, resume, clearResume } = useShell();
@@ -59,9 +67,32 @@ export function TestAccountModal() {
     if (!funded) return;
     setActiveSource("test");
     markFresh("test");
-    const timer = window.setTimeout(carryOn, FUNDED_MS);
-    return () => window.clearTimeout(timer);
-  }, [funded, carryOn]);
+  }, [funded]);
+
+  // Ready while the modal was closed: a toast says so and opens the card; let go unopened, the moment has passed.
+  const toasted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!funded || testAccountOpen || !state.accountId || toasted.current === state.accountId) return;
+    toasted.current = state.accountId;
+    let opened = false;
+    toast(`${NETWORK_NAMES.testnet} · ${TEST_ACCOUNT_COPY.fundedTitle}`, {
+      description: TEST_ACCOUNT_COPY.fundedToast(state.accountId),
+      icon: <Check className="text-success" />,
+      action: {
+        label: TEST_ACCOUNT_COPY.openFunded,
+        onClick: () => {
+          opened = true;
+          setTestAccountOpen(true);
+        },
+      },
+      onDismiss: () => {
+        if (!opened) acknowledgeFunded();
+      },
+      onAutoClose: () => {
+        if (!opened) acknowledgeFunded();
+      },
+    });
+  }, [funded, testAccountOpen, state.accountId, setTestAccountOpen]);
 
   const close = (open: boolean) => {
     if (open) return;
@@ -91,8 +122,9 @@ export function TestAccountModal() {
         <Funded
           usdcMissing={state.usdcMissing}
           next={resume?.label ?? TEST_ACCOUNT_COPY.callFirst}
-          onNext={() => {
-            if (!carryOn()) router.push("/");
+          onDone={carryOn}
+          onFirstRound={(href) => {
+            if (!carryOn()) router.push(href);
           }}
         />
       ) : state.status === "creating" || state.status === "failed" ? (
@@ -197,9 +229,48 @@ function Step({ id, state, txId }: { id: TestStepId; state: StepState; txId: str
   );
 }
 
-/** "You're funded": the new account, what it holds, and the way on: back to the call it was made for, or a first round. */
-function Funded({ usdcMissing, next, onNext }: { usdcMissing: boolean; next: string; onNext: () => void }) {
+/**
+ * "You're funded": the new account, what it holds, and the way on: back to the call it was made for, or a first round on
+ * the series Markets leads with. It goes on by itself after eight seconds, a line along its foot running down, paused
+ * while the pointer or the keyboard is on the card; for someone who asked for less motion it waits for the button.
+ */
+function Funded({
+  usdcMissing,
+  next,
+  onDone,
+  onFirstRound,
+}: {
+  usdcMissing: boolean;
+  next: string;
+  onDone: () => void;
+  onFirstRound: (href: string) => void;
+}) {
   const state = testAccountStore.getSnapshot();
+  const net = "testnet";
+  const { board } = useBoard(net, null);
+  const view = useLive(net);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [still] = useState(prefersReducedMotion);
+  const paused = hovered || focused;
+  const left = useRef(FUNDED_MS);
+
+  useEffect(() => {
+    if (paused || still) return;
+    const started = Date.now();
+    const timer = window.setTimeout(onDone, left.current);
+    return () => {
+      window.clearTimeout(timer);
+      left.current = Math.max(0, left.current - (Date.now() - started));
+    };
+  }, [paused, still, onDone]);
+
+  const unread = condition("readiness-unknown", net).copy;
+  const firstRound = () => {
+    const hero = board ? busiest(board.series.map((s) => seriesNow(board, s, view, Date.now()))) : undefined;
+    onFirstRound(hero ? seriesHref(hero.asset, hero.cadence) : seriesHref("BTC", "5m"));
+  };
+
   const snapshot = useAccountSnapshot(
     state.accountId
       ? {
@@ -213,21 +284,45 @@ function Funded({ usdcMissing, next, onNext }: { usdcMissing: boolean; next: str
       : null,
   );
   return (
-    <div>
-      <div className="rounded-16 bg-surface2 p-4">
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover and focus only pause the card's own countdown
+    <div
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
+      onBlur={() => setFocused(false)}
+    >
+      <div className="relative overflow-hidden rounded-16 bg-surface2 p-4">
         <p className="text-body-3 text-neutral2">{ACCOUNT.testBadge}</p>
-        <p className="text-heading-3 text-neutral1">{state.accountId}</p>
-        <div className="mt-3 flex gap-4">
-          <Amount
-            logo={LOGO_DATA.hbar}
-            text={snapshot.data ? `${formatHbar(snapshot.data.tinybars)} HBAR` : null}
-            invert
+        <p className="font-mono text-heading-3 text-neutral1">{state.accountId}</p>
+        {snapshot.isError && !snapshot.data ? (
+          <RetryNote
+            text={unread.split(" · ")[0] ?? unread}
+            onRetry={() => void snapshot.refetch()}
+            className="mt-3 p-0"
           />
-          <Amount
-            logo={LOGO_DATA.usdc}
-            text={snapshot.data?.usdc != null ? `${formatUsdc(snapshot.data.usdc)} USDC` : null}
+        ) : (
+          <div className="mt-3 flex gap-4">
+            <Amount
+              logo={LOGO_DATA.hbar}
+              text={snapshot.data ? `${formatHbar(snapshot.data.tinybars)} HBAR` : null}
+              invert
+            />
+            <Amount
+              logo={LOGO_DATA.usdc}
+              text={snapshot.data?.usdc != null ? `${formatUsdc(snapshot.data.usdc)} USDC` : null}
+            />
+          </div>
+        )}
+        {still ? null : (
+          <span
+            aria-hidden
+            className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-accent1"
+            style={{
+              animation: `funded-drain ${FUNDED_MS}ms linear forwards`,
+              animationPlayState: paused ? "paused" : "running",
+            }}
           />
-        </div>
+        )}
       </div>
       {usdcMissing ? (
         <p className="pt-3 text-body-3 text-neutral2">
@@ -237,7 +332,7 @@ function Funded({ usdcMissing, next, onNext }: { usdcMissing: boolean; next: str
           </a>
         </p>
       ) : null}
-      <Button variant="branded" fill className="mt-4" onClick={onNext}>
+      <Button variant="branded" fill className="mt-4" onClick={firstRound}>
         {next}
       </Button>
     </div>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { TOUR } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { useHydrated } from "@/kit/use-hydrated";
+import { motionBehavior } from "@/kit/use-media-query";
 import { useConnections } from "@/wallet/active-account";
 import { useShell } from "./shell-state";
 
@@ -24,7 +25,7 @@ interface TourStep {
   anchors: readonly string[];
 }
 
-/** In order. The tour starts only where the first one is (Markets): the rest point at what the page around it has. */
+/** In order. Each shows when its thing is on screen; one that isn't waits for a later visit. */
 const STEPS: readonly TourStep[] = [
   { id: "call", anchors: ['[data-tour="call"]'] },
   { id: "agents", anchors: ['[data-tour="agents"]', '[data-tour="menu"]'] },
@@ -36,10 +37,14 @@ const onScreen = (el: Element) => {
   return box.width > 0 && box.height > 0;
 };
 
-const anchorOf = (step: TourStep): HTMLElement | null => {
+/** The tour runs on Markets, once the hero has drawn (its call area is there whether or not it takes calls). */
+const MARKETS_PATH = "/";
+const SETTLED = '[data-tour-slot="call"]';
+
+const anchorOf = (step: TourStep): { anchor: HTMLElement; selector: string } | null => {
   for (const selector of step.anchors) {
     const el = document.querySelector<HTMLElement>(selector);
-    if (el && onScreen(el)) return el;
+    if (el && onScreen(el)) return { anchor: el, selector };
   }
   return null;
 };
@@ -70,14 +75,17 @@ const remember = (value: "skip" | readonly StepId[]) => {
 interface Shown {
   step: TourStep;
   anchor: HTMLElement;
+  /** Which of the step's anchors it found: the menu stands in for the Agents tab on phones. */
+  selector: string;
 }
 
 /**
  * The one-time tour for a visitor with nothing connected (web.md, "Visitor, nothing connected"): a card beside each
- * thing it names (Call a round, Agents compete here, Talk to it), with Skip on every step. It starts on Markets; a step
- * whose thing isn't on this screen waits for a visit where it is. Skip or Escape ends it for good; a click elsewhere
- * puts it away, keeping the steps not yet shown for next time; connecting anything ends it, since it's for someone
- * with nothing yet.
+ * thing it names (Call a round, Agents compete here, Talk to it), with Skip on every step. It runs on Markets; a step
+ * whose thing isn't on screen (Up and Down while no series takes calls) waits for a visit where it is, and steps aside
+ * while its thing does (the next lane closing before a round). Skip or Escape ends it for good; a click elsewhere puts
+ * it away, keeping the steps not yet shown for next time; connecting anything ends it with the steps seen so far
+ * remembered, since it's for someone with nothing yet.
  */
 export function FirstRunTour() {
   const hydrated = useHydrated();
@@ -89,46 +97,75 @@ export function FirstRunTour() {
   const popup = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const visitor = hydrated && !restoring && all.length === 0;
+  const connected = hydrated && !restoring && all.length > 0;
+  // The steps a card has actually been shown for: what connecting remembers.
+  const shown = useRef(new Set<StepId>());
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each page arrived at looks again for the first step's thing
   useEffect(() => {
-    if (!visitor || steps !== null) return;
+    if (!visitor || steps !== null || pathname !== MARKETS_PATH) return;
     let looks = 0;
     const timer = window.setInterval(() => {
       looks += 1;
       const memory = remembered();
-      const first = memory !== "skip" && anchorOf(STEPS[0]);
-      if (!first && memory !== "skip" && looks < LOOKS) return;
+      const settled = document.querySelector(SETTLED) !== null;
+      if (memory !== "skip" && !settled && looks < LOOKS) return;
       window.clearInterval(timer);
       if (memory === "skip") return setSteps([]);
-      if (!first) return;
+      if (!settled) return;
       setSteps(
         STEPS.flatMap((step) => {
-          const anchor = memory.has(step.id) ? null : anchorOf(step);
-          return anchor ? [{ step, anchor }] : [];
+          const found = memory.has(step.id) ? null : anchorOf(step);
+          return found ? [{ step, ...found }] : [];
         }),
       );
     }, LOOK_EVERY_MS);
     return () => window.clearInterval(timer);
   }, [visitor, steps, pathname]);
 
+  // Connecting ends the tour, remembering the steps it showed (the rest wait, but only a visitor sees them).
+  useEffect(() => {
+    if (!connected || !steps?.length) return;
+    remember([...shown.current]);
+    setSteps([]);
+  }, [connected, steps]);
+
   const current = steps?.[index] ?? null;
+
+  // A step's thing can stop being it without leaving the page: the hero's Up and Down turn into "entries closed" for
+  // the seconds before each round. The card steps aside until they're back.
+  const [anchorLive, setAnchorLive] = useState(true);
+  useEffect(() => {
+    if (!current) return;
+    const check = () => setAnchorLive(current.anchor.matches(current.selector));
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(current.anchor, { attributes: true, attributeFilter: ["data-tour"] });
+    return () => observer.disconnect();
+  }, [current]);
+
   // Out of the way while the panel, a modal or search is up, and gone once its page is left (what it points at left
   // with it; the steps not yet seen show on a later visit).
   const open =
-    current?.anchor.isConnected === true && visitor && !panelOpen && !testAccountOpen && !paletteOpen;
+    current?.anchor.isConnected === true &&
+    anchorLive &&
+    visitor &&
+    !panelOpen &&
+    !testAccountOpen &&
+    !paletteOpen;
 
   // The thing a step names wears a ring while the step is open.
   useEffect(() => {
     if (!open || !current) return;
+    shown.current.add(current.step.id);
     current.anchor.setAttribute("data-tour-active", "");
-    current.anchor.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    current.anchor.scrollIntoView({ block: "nearest", behavior: motionBehavior() });
     return () => current.anchor.removeAttribute("data-tour-active");
   }, [open, current]);
 
   if (!steps || !current) return null;
   const last = index === steps.length - 1;
   const copy = TOUR.steps[current.step.id];
+  const body = current.selector === '[data-tour="menu"]' && "menuBody" in copy ? copy.menuBody : copy.body;
   const shownSoFar = steps.slice(0, index + 1).map((s) => s.step.id);
   const finish = (value: "skip" | readonly StepId[]) => {
     remember(value);
@@ -148,14 +185,16 @@ export function FirstRunTour() {
           anchor={current.anchor}
           side="bottom"
           align="center"
-          sideOffset={12}
+          sideOffset={16}
           collisionPadding={16}
           className="z-(--z-dropdown)"
         >
           <Popover.Popup
             ref={popup}
             initialFocus={popup}
-            className="dropdown flex w-[min(320px,calc(100vw-32px))] flex-col gap-3 p-4 outline-none"
+            // A phone's card spans the screen less its 16 px margins, so no sliver of the cards behind shows at its
+            // sides; in dark it sits a step above the page's cards.
+            className="dropdown flex w-[calc(100vw-32px)] flex-col gap-3 p-4 outline-none md:w-80 dark:bg-surface2"
           >
             {steps.length > 1 ? (
               <span className="text-body-4 text-neutral2 tabular-nums">
@@ -164,10 +203,11 @@ export function FirstRunTour() {
             ) : null}
             <div className="flex flex-col gap-1">
               <Popover.Title className="text-subheading-2 text-neutral1">{copy.title}</Popover.Title>
-              <Popover.Description className="text-body-3 text-neutral2">{copy.body}</Popover.Description>
+              <Popover.Description className="text-body-3 text-neutral2">{body}</Popover.Description>
             </div>
             <div className="flex items-center justify-between gap-2 pt-1">
-              <Button emphasis="tertiary" size="small" onClick={() => finish("skip")}>
+              {/* Its label sits on the card's text edge: the button's own padding hangs outside it. */}
+              <Button emphasis="tertiary" size="small" className="-ms-3" onClick={() => finish("skip")}>
                 {TOUR.skip}
               </Button>
               <Button

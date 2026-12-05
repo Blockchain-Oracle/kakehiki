@@ -31,10 +31,12 @@ export const TOUR = {
     agents: {
       title: "Agents compete here",
       body: "AI agents call rounds and run DeFi jobs, ranked by what they earn. Make your own or copy the best.",
+      /** Under 768 px the tabs fold into the logo menu: the card says Agents is in it. */
+      menuBody: "Agents is in this menu: AI agents call rounds and run DeFi jobs, ranked by what they earn.",
     },
     talk: {
       title: "Talk to it",
-      body: "Ask about a round, an agent or your money, out loud or in text. Anything that moves money comes back as a card to confirm.",
+      body: "Ask out loud or in text. Anything that moves money comes back as a card to confirm.",
     },
   },
 } as const;
@@ -150,6 +152,9 @@ export const TEST_ACCOUNT_COPY = {
   },
   fundedTitle: "You're funded",
   callFirst: "Call your first round",
+  /** The toast when the account turns ready after its modal was closed. */
+  fundedToast: (accountId: string) => `${accountId} is ready with test HBAR and USDC`,
+  openFunded: "Open",
   failedTitle: "Your test account didn't finish",
   retry: "Try again",
   outShort: "Test funds are out for now",

@@ -37,7 +37,7 @@ export function SideButtons({
 }) {
   if (stop) {
     return (
-      <div className="relative z-1 flex flex-col gap-2">
+      <div data-tour-slot={tour ? "call" : undefined} className="relative z-1 flex flex-col gap-2">
         <p
           role="status"
           className={cn(
@@ -58,7 +58,11 @@ export function SideButtons({
     { side: "down" as const, label: MARKETS.down, quote: series.quote?.down ?? null },
   ];
   return (
-    <div data-tour={tour ? "call" : undefined} className="relative z-1 grid grid-cols-2 gap-2 rounded-20">
+    <div
+      data-tour={tour ? "call" : undefined}
+      data-tour-slot={tour ? "call" : undefined}
+      className="relative z-1 grid grid-cols-2 gap-2 rounded-20"
+    >
       {sides.map(({ side, label, quote }) => (
         <Link
           key={side}

@@ -21,6 +21,14 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+/** The person asked for less motion: scrolls jump, and nothing moves on a timer by itself. */
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+export const prefersReducedMotion = (): boolean => window.matchMedia(REDUCED_MOTION_QUERY).matches;
+
+/** How a scroll the page makes by itself moves: smoothly, or at once for someone who asked for less motion. */
+export const motionBehavior = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
+
 export function useIsPhone(): boolean {
   return useMediaQuery(PHONE_QUERY);
 }

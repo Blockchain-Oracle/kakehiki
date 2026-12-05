@@ -20,7 +20,7 @@ import { LatestCalls } from "./latest-calls";
 import { seriesHref } from "./model";
 import { AccountNeedsYou } from "./needs-you-strip";
 import { SeriesCard, SeriesCardSkeleton } from "./series-card";
-import { freshStatus, type SeriesNow, seriesNow } from "./series-now";
+import { busiest, freshStatus, seriesNow } from "./series-now";
 import { blocked, laneLine } from "./stop-copy";
 import { useBoard } from "./use-board";
 
@@ -28,14 +28,6 @@ type CadenceFilter = "all" | Cadence;
 
 /** No message from the stream for this long, and the page says it isn't updating. */
 const SILENT_MS = 60_000;
-
-/** The busiest live round leads; on a tie the first series (BTC 5 min) keeps the spot, so the hero doesn't flicker. */
-function busiest(all: SeriesNow[]): SeriesNow | undefined {
-  return all.reduce<SeriesNow | undefined>(
-    (best, s) => (!best || s.calls > best.calls ? s : best),
-    undefined,
-  );
-}
 
 /**
  * Markets: the busiest series as a live card, every series as a card under a round-length control, and the latest
