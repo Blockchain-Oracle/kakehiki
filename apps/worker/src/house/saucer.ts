@@ -18,7 +18,7 @@ import {
   type WhbarUsdcPool,
   whbarUsdcPoolKey,
 } from "@kakehiki/hedera";
-import { encodeFunctionData, erc20Abi, type Hex, maxUint128, zeroAddress } from "viem";
+import { encodeFunctionData, erc20Abi, type Hex, maxUint128, parseAbi } from "viem";
 
 const DEADLINE_S = 120;
 /** Liquidity taken out or put in must come within this of what the pool's price says it should be. */
@@ -238,6 +238,38 @@ export async function positionNft(network: Network): Promise<Hex> {
   return publicClient(network).readContract({ ...manager, functionName: "nft" });
 }
 
+const whbarHelperAbi = parseAbi(["function unwrapWhbar(uint256 wad)"]);
+/** `unwrapWhbar` used 808,166 gas on testnet (6 Dec), most of it the WHBAR contract's own token calls. */
+const UNWRAP_GAS = 900_000n;
+/** A standing WHBAR allowance to the helper (10 million HBAR in tinybars), so each unwrap needs no approve. */
+const WHBAR_STANDING_ALLOWANCE = 10n ** 15n;
+
+/** Turns all the WHBAR the signer holds back into HBAR through SaucerSwap's WHBAR helper; null when it holds none. */
+export async function unwrapHeldWhbar(signer: Sender): Promise<SendResult | null> {
+  const config = NETWORK_CONFIG[signer.network];
+  const whbar = { address: entityIdToEvmAddress(config.whbar), abi: erc20Abi } as const;
+  const helper = entityIdToEvmAddress(config.saucerswap.whbarHelper);
+  const client = publicClient(signer.network);
+  const held = await client.readContract({ ...whbar, functionName: "balanceOf", args: [signer.address] });
+  if (held === 0n) return null;
+  const allowance = await client.readContract({
+    ...whbar,
+    functionName: "allowance",
+    args: [signer.address, helper],
+  });
+  if (allowance < held) {
+    const approved = await signer.send(
+      { ...whbar, functionName: "approve", args: [helper, WHBAR_STANDING_ALLOWANCE] },
+      PRIORITY.admin,
+    );
+    if (approved.kind === "refused" || !approved.success) return approved;
+  }
+  return signer.send(
+    { address: helper, abi: whbarHelperAbi, functionName: "unwrapWhbar", args: [held], gas: UNWRAP_GAS },
+    PRIORITY.admin,
+  );
+}
+
 export interface RangeMove {
   removed: SendResult;
   minted: SendResult | null;
@@ -247,9 +279,9 @@ export interface RangeMove {
 
 /**
  * Moves the House's liquidity to a new range around `centreUsd`: takes the old position out (its tokens come back
- * to the House as HBAR and USDC; the empty NFT stays with it, since burning one needs an NFT allowance), then mints a
- * new position from what the House can spare, keeping `keepTinybars` for its float. Two transactions; the mint
- * waits for the first.
+ * to the House as WHBAR and USDC, and the WHBAR is unwrapped to HBAR; the empty NFT stays with it, since burning one
+ * needs an NFT allowance), then mints a new position from what the House can spare, keeping `keepTinybars` for its
+ * float. Three or four transactions, each waiting for the one before.
  */
 export async function moveRange(
   signer: Sender,
@@ -271,7 +303,6 @@ export async function moveRange(
     position.tickUpper,
     position.liquidity,
   );
-  const usdcAddress = key.whbarIsToken0 ? key.token1 : key.token0;
   const removed = await signer.send(
     {
       ...manager,
@@ -291,24 +322,20 @@ export async function moveRange(
               },
             ],
           }),
-          // To the manager itself (recipient zero), which unwraps the WHBAR and sweeps the USDC to the House.
+          // Straight to the House: the testnet manager isn't associated with Circle's USDC, so collecting to the
+          // manager (to unwrap and sweep from there) reverts with TOKEN_NOT_ASSOCIATED_TO_ACCOUNT (6 Dec). The
+          // WHBAR is unwrapped after, through SaucerSwap's helper.
           encodeFunctionData({
             abi: manager.abi,
             functionName: "collect",
             args: [
               {
                 tokenSN: position.serial,
-                recipient: zeroAddress,
+                recipient: signer.address,
                 amount0Max: maxUint128,
                 amount1Max: maxUint128,
               },
             ],
-          }),
-          encodeFunctionData({ abi: manager.abi, functionName: "unwrapWHBAR", args: [0n, signer.address] }),
-          encodeFunctionData({
-            abi: manager.abi,
-            functionName: "sweepToken",
-            args: [usdcAddress, 0n, signer.address],
           }),
         ],
       ],
@@ -322,6 +349,10 @@ export async function moveRange(
   });
   const { tickLower, tickUpper } = rangeTicks(centreUsd, rangeBps, spacing, key.whbarIsToken0);
   if (removed.kind === "refused" || !removed.success) return { removed, minted: null, tickLower, tickUpper };
+  const unwrapped = await unwrapHeldWhbar(signer);
+  if (unwrapped && (unwrapped.kind === "refused" || !unwrapped.success)) {
+    return { removed, minted: unwrapped, tickLower, tickUpper };
+  }
 
   const mintFee = await tinycentsToTinybars(
     network,
