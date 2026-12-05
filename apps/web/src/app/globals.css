@@ -231,6 +231,7 @@
   --animate-sheet-out-bottom: sheet-out-bottom 250ms var(--ease-panel) both;
   --animate-spin-slow: spin 2s linear infinite;
   --animate-pulse-head: pulse-head 1.6s ease-out infinite;
+  --animate-pulse-ring: pulse-ring 1.6s ease-out infinite;
 
   @keyframes blur-in {
     from {
@@ -301,6 +302,16 @@
     }
   }
   /* The live round's head: a ring that grows and fades. */
+  @keyframes pulse-ring {
+    from {
+      transform: scale(1);
+      opacity: 0.5;
+    }
+    to {
+      transform: scale(1.6);
+      opacity: 0;
+    }
+  }
   @keyframes pulse-head {
     from {
       transform: scale(1);

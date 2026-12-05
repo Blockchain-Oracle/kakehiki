@@ -11,6 +11,7 @@ export const NAV = {
   search: "Search",
   searchPlaceholder: "Search Kakehiki",
   getStarted: "Get started",
+  reconnecting: "Reconnecting your wallet…",
 } as const;
 
 export const MENU_SECTIONS = { app: "App", about: "Kakehiki" } as const;
@@ -34,6 +35,205 @@ export const NETWORK = {
   switchedCancelled: (name: string) => `Switched to ${name} · nothing was sent`,
 } as const;
 
+/** Connect (flows/money.md §1) and the connected account panel. */
+export const CONNECT = {
+  title: "Connect",
+  nativeHint: "QR or app",
+  detected: "Detected",
+  recent: "Recent",
+  install: "Install",
+  browserWallet: "Browser wallet",
+  anyWalletHint: "Any phone wallet · QR",
+  or: "or",
+  testAccount: "Use a test account",
+  testAccountName: "your test account",
+  testAccountHint: "No wallet needed",
+  /** `{terms}` and `{privacy}` become links. */
+  legal: "By connecting you agree to the {terms} and {privacy}",
+  terms: "Terms",
+  privacy: "Privacy",
+  scanTitle: (wallet: string) => `Open ${wallet} and scan`,
+  scanHint: (wallet: string) => `Or copy the link and paste it into ${wallet}`,
+  openApp: (wallet: string) => `Open ${wallet}`,
+  copyLink: "Copy link",
+  copied: "Copied",
+  waitingFor: (wallet: string) => `Waiting for ${wallet}…`,
+  approveIn: (wallet: string) => `Approve in ${wallet}`,
+  noAnswer: "No answer",
+  newCode: "Show a new code",
+  getApp: (wallet: string) => `Get ${wallet}`,
+  failedTitle: "Connection didn't finish",
+  failedBody: "Try again, following the steps in your wallet.",
+  tryAgain: "Try again",
+  isThisYou: "Is this you?",
+  walletOn: (network: string) => `Your wallet is on ${network}`,
+  switchAppTo: (network: string) => `Switch the app to ${network}`,
+  switchWalletTo: (network: string) => `Switch your wallet to ${network}`,
+  otherChain: "another network",
+  notOnHederaYet: "No Hedera account yet · your first transaction makes it",
+  switched: (account: string) => `Switched to ${account}`,
+  connected: (account: string) => `Connected ${account}`,
+  disconnected: "Disconnected",
+} as const;
+
+export const ACCOUNT = {
+  copyId: "Copy account ID",
+  copyAddress: "Copy EVM address",
+  copied: "Copied",
+  testBadge: "Test account",
+  totalValue: "Total value",
+  balances: "Balances",
+  receive: "Receive",
+  send: "Send",
+  getTestFunds: "Get test funds",
+  viewPortfolio: "View portfolio",
+  disconnect: "Disconnect",
+  switchWallet: "Switch wallet",
+  addWallet: "Add another wallet",
+  walletMenu: "Wallet",
+  spendingLimits: "Spending limits",
+  exportKey: "Export key",
+  useTestAccount: "Use your test account",
+  readFailed: "Couldn't read your balances · Retry",
+  retry: "Retry",
+  onHashScan: "View on HashScan",
+  cantHold: "Can't hold USDC yet",
+  getTestHbar: "Get test HBAR",
+  faucetHbar: "Test HBAR · Hedera faucet",
+  faucetUsdc: "Test USDC · Circle faucet",
+} as const;
+
+/** The test account (flows/money.md §2), Testnet only. */
+export const TEST_ACCOUNT_COPY = {
+  offerTitle: "Your own test account",
+  offerBody: (hbar: number, usdc: number) =>
+    `Hedera Testnet · ${hbar} test HBAR and ${usdc} test USDC · free. The key stays in this browser.`,
+  create: "Create",
+  connectInstead: "Connect a wallet instead",
+  creatingTitle: "Making your test account",
+  steps: {
+    key: "Making your key in this browser",
+    account: "Creating your Hedera account",
+    funds: "Adding test HBAR and USDC",
+  },
+  fundedTitle: "You're funded",
+  callFirst: "Call your first round",
+  failedTitle: "Your test account didn't finish",
+  retry: "Try again",
+  outShort: "Test funds are out for now",
+  usdcMissing: "Test USDC is out for now. Your account has HBAR; Circle's faucet gives test USDC.",
+  circleFaucet: "Get USDC from Circle",
+  keepTitle: (wallet: string) => `Move your test account's funds to ${wallet}?`,
+  keepBody:
+    "Your test HBAR and USDC go to the wallet you just connected. The test account stays in this browser.",
+  keepMove: "Move",
+  keepSeparate: "Keep separate",
+  moved: (wallet: string) => `Test funds moved to ${wallet}`,
+  usdcStayed: "USDC stayed: your wallet can't hold USDC yet",
+  moveFailed: "Test funds didn't move",
+  making: "Making your test account…",
+} as const;
+
+export const READINESS = {
+  title: "Ready to call",
+  ready: "Ready",
+  steps: {
+    active: "Account active",
+    fees: "HBAR for fees",
+    usdc: "Can hold USDC",
+    limit: "Spending limit",
+  },
+  done: {
+    active: "Account active",
+    usdc: "USDC allowed",
+  },
+  failed: (what: string) => `${what} didn't go through`,
+  reconnect: "Reconnect",
+} as const;
+
+export const TOP_UP = {
+  title: "Get test funds",
+  body: (hbar: number, usdc: number) => `${hbar} test HBAR and ${usdc} test USDC, once a day.`,
+  get: "Get test funds",
+  sending: "Sending…",
+  sent: "Test funds added",
+  notYet: "One top-up a day · come back later",
+  nextAt: (time: string) => `Next top-up at ${time}`,
+} as const;
+
+export const SEND = {
+  title: "Send",
+  token: "Token",
+  amount: "Amount",
+  max: "Max",
+  available: (amount: string, symbol: string) => `${amount} ${symbol} available`,
+  to: "To",
+  toPlaceholder: "0.0.1234 or 0x…",
+  checking: "Checking…",
+  badFormat: "An account ID (0.0.1234) or an EVM address (0x…)",
+  self: "That's this account",
+  noAccount: "No Hedera account there yet · HBAR sent there creates it",
+  noAccountUsdc: "No Hedera account there yet · send HBAR first",
+  cantHoldUsdc: "That account can't hold USDC yet",
+  found: "Hedera account found",
+  unknown: "Couldn't check that account · Retry",
+  tooMuch: "More than you have",
+  review: "Review",
+  reviewTitle: "Review",
+  sending: (amount: string, symbol: string) => `${amount} ${symbol}`,
+  toLine: (to: string) => `To ${to}`,
+  fee: "Network fee: under $0.01, in HBAR",
+  confirm: "Send",
+  back: "Back",
+  sent: (amount: string, symbol: string, to: string) => `Sent ${amount} ${symbol} to ${to}`,
+  done: "Done",
+  failed: "Send didn't go through",
+} as const;
+
+export const RECEIVE = {
+  title: "Receive",
+  accountId: "Account ID",
+  evmAddress: "EVM address",
+  only: (network: string) => `Send only on Hedera ${network}`,
+} as const;
+
+export const EXPORT_KEY = {
+  title: "Export key",
+  warning: "Testnet only · anyone with this key controls the account",
+  toHashPack: "Take it to HashPack",
+  hashPackSteps: [
+    "In HashPack, choose Import account",
+    "Pick Private key, then ECDSA",
+    "Paste the key below",
+  ],
+  showOnce: "Show key once",
+  hide: "Hide key",
+  copyKey: "Copy key",
+  derLabel: "Private key (DER)",
+  rawLabel: "Private key (hex, for MetaMask too)",
+  missing: "This browser no longer has the key",
+} as const;
+
+export const SPENDING = {
+  title: "Spending limits",
+  vault: "The Kakehiki vault",
+  vaultHint: "Takes your stake when you call a round",
+  current: (amount: string) => `Up to ${amount} USDC`,
+  none: "No limit set",
+  change: "Change",
+  set: "Set limit",
+  revoke: "Revoke",
+  custom: "Custom",
+  confirm: (amount: string) => `Allow ${amount} USDC`,
+  revokeConfirm: "Revoke in wallet",
+  signIn: (wallet: string) => `Confirm in ${wallet}`,
+  done: (amount: string) => `Spending limit set to ${amount} USDC`,
+  revoked: "Spending limit revoked",
+  failed: "The spending limit didn't change",
+  cancel: "Cancel",
+  agentsLater: "Each agent's budget shows here once you make one.",
+} as const;
+
 export const BELL = {
   label: "Notifications",
   labelUnread: (n: number) => `Notifications, ${n} unread`,
@@ -50,7 +250,6 @@ export const BELL = {
 
 export const PANEL = {
   title: "Account",
-  getStarted: "Get started",
   settings: "Settings",
   back: "Back",
   close: "Close",
@@ -66,6 +265,9 @@ export const SETTINGS = {
   sounds: "Sounds",
   soundsHint: "A win plays a sound",
   network: "Network",
+  account: "Account",
+  logOut: "Log out",
+  logOutHint: "Disconnects this wallet; your settings stay",
 } as const;
 
 export const PALETTE = {

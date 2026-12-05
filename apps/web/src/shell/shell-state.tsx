@@ -2,11 +2,33 @@
 
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
 
-/** The account panel's pages. Sub-pages slide in inside the panel; closing it returns to the main page. */
-export type PanelPage = "main" | "settings" | "network";
+/**
+ * The account panel's pages. Sub-pages slide in inside the panel; closing it returns to the main page (Connect when
+ * nothing is connected, your account when something is).
+ */
+export type PanelPage =
+  | "main"
+  | "settings"
+  | "network"
+  | "pairing"
+  | "wallets"
+  | "receive"
+  | "send"
+  | "export"
+  | "spending";
 
 /** How deep each page sits, so a move deeper slides in from the right and a move back from the left. */
-export const PAGE_DEPTH: Record<PanelPage, number> = { main: 0, settings: 1, network: 2 };
+export const PAGE_DEPTH: Record<PanelPage, number> = {
+  main: 0,
+  settings: 1,
+  network: 2,
+  pairing: 1,
+  wallets: 1,
+  receive: 1,
+  send: 1,
+  export: 1,
+  spending: 2,
+};
 const PAGE_RESET_MS = 250;
 
 interface ShellState {
@@ -16,38 +38,46 @@ interface ShellState {
   panelPage: PanelPage;
   /** How the current page arrived: deeper (`forward`), back (`back`), or with the panel itself (`none`). */
   panelDirection: "forward" | "back" | "none";
+  /** The page this one was opened from, for a back arrow that returns there (Spending limits from Settings). */
+  panelPrevious: PanelPage;
   /** Opens the account panel, on a sub-page if given (a condition's fix, the badge's "Network settings"). */
   openPanel: (page?: PanelPage) => void;
   closePanel: () => void;
   setPanelPage: (page: PanelPage) => void;
+  /** The test-account modal: the offer, its three steps, then "You're funded". */
+  testAccountOpen: boolean;
+  setTestAccountOpen: (open: boolean) => void;
 }
 
 const ShellContext = createContext<ShellState | null>(null);
 
 export function ShellStateProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [testAccountOpen, setTestAccountOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [panel, setPanel] = useState<{ page: PanelPage; direction: ShellState["panelDirection"] }>({
-    page: "main",
-    direction: "none",
-  });
+  const [panel, setPanel] = useState<{
+    page: PanelPage;
+    direction: ShellState["panelDirection"];
+    previous: PanelPage;
+  }>({ page: "main", direction: "none", previous: "main" });
   const setPanelPage = useCallback((next: PanelPage) => {
     setPanel((now) => ({
       page: next,
       direction: PAGE_DEPTH[next] > PAGE_DEPTH[now.page] ? "forward" : "back",
+      previous: now.page,
     }));
   }, []);
   const resetTimer = useRef<number | undefined>(undefined);
   const openPanel = useCallback((page: PanelPage = "main") => {
     window.clearTimeout(resetTimer.current);
-    setPanel({ page, direction: "none" });
+    setPanel({ page, direction: "none", previous: "main" });
     setPanelOpen(true);
   }, []);
   // Back to the main page once the closing slide has finished, as the reference panel does.
   const closePanel = useCallback(() => {
     setPanelOpen(false);
     resetTimer.current = window.setTimeout(
-      () => setPanel({ page: "main", direction: "none" }),
+      () => setPanel({ page: "main", direction: "none", previous: "main" }),
       PAGE_RESET_MS,
     );
   }, []);
@@ -58,11 +88,14 @@ export function ShellStateProvider({ children }: { children: ReactNode }) {
       panelOpen,
       panelPage: panel.page,
       panelDirection: panel.direction,
+      panelPrevious: panel.previous,
       openPanel,
       closePanel,
       setPanelPage,
+      testAccountOpen,
+      setTestAccountOpen,
     }),
-    [paletteOpen, panelOpen, panel, openPanel, closePanel, setPanelPage],
+    [paletteOpen, panelOpen, panel, openPanel, closePanel, setPanelPage, testAccountOpen],
   );
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
 }

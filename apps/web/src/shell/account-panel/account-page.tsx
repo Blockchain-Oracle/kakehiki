@@ -1,0 +1,415 @@
+"use client";
+
+import { HBAR_DECIMALS, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDownLeft, ArrowUpRight, Droplet, KeyRound, Power, Settings } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { switchChain } from "wagmi/actions";
+import { ACCOUNT, CONNECT, PANEL, SYSTEM, TEST_ACCOUNT_COPY, TOP_UP } from "@/copy/web";
+import { formatHbar, formatTime, formatUsd, formatUsdc, HIDDEN, shortAddress, USDC_DECIMALS } from "@/format";
+import { AccountAvatar } from "@/kit/account-avatar";
+import { Button } from "@/kit/button";
+import { cn } from "@/kit/cn";
+import { CopyButton } from "@/kit/copy-button";
+import { IconButton } from "@/kit/icon-button";
+import { useOnline } from "@/live/online";
+import { useDeviceSettings } from "@/settings/store";
+import { getTestFunds, nextTopUp } from "@/wallet/account-actions";
+import {
+  type ActiveAccount,
+  markFresh,
+  useAccountSnapshot,
+  useFreshKey,
+  useHbarUsd,
+} from "@/wallet/active-account";
+import { disconnectAccount, networkName } from "@/wallet/connect";
+import { hashscanAccount, hashscanTx } from "@/wallet/sign";
+import { wagmiConfig } from "@/wallet/wagmi-config";
+import { useNetworkSwitch } from "../network-switch";
+import { useShell } from "../shell-state";
+import { ReadinessCard } from "./readiness-card";
+
+const CHAIN_ID = { testnet: 296, mainnet: 295 } as const;
+const HBAR_UNIT = 10 ** HBAR_DECIMALS;
+const USDC_UNIT = 10 ** USDC_DECIMALS;
+
+/**
+ * Your account, once something is connected: who it is (asked "Is this you?" right after connecting), the network its
+ * wallet is on, what it holds and is worth, Receive / Send / Get test funds, and whether it's ready to call a round.
+ * The power button switches wallet or disconnects; Settings is a tap away as before.
+ */
+export function AccountPage({ account }: { account: ActiveAccount }) {
+  const { setPanelPage } = useShell();
+  const { network, hideAmounts } = useDeviceSettings();
+  const fresh = useFreshKey();
+  const snapshot = useAccountSnapshot(account);
+  const price = useHbarUsd();
+  const [powerOpen, setPowerOpen] = useState(false);
+  const accountId = snapshot.data?.accountId ?? account.accountId;
+  const test = account.source === "test";
+
+  // "Is this you?" asks once, right after connecting; it goes when the panel closes.
+  useEffect(() => () => markFresh(null), []);
+
+  const hbar = snapshot.data ? Number(snapshot.data.tinybars) / HBAR_UNIT : null;
+  const usdc = snapshot.data?.usdc != null ? Number(snapshot.data.usdc) / USDC_UNIT : 0;
+  const total = hbar !== null && price.data !== undefined ? usdc + hbar * price.data : null;
+  const money = (text: string) => (hideAmounts ? HIDDEN : text);
+
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-3">
+        <AccountAvatar
+          seed={accountId ?? account.evmAddress ?? account.key}
+          size={48}
+          badge={account.wallet.logo || undefined}
+        />
+        <div className="flex items-center gap-1">
+          <IconButton label={PANEL.settings} size="small" onClick={() => setPanelPage("settings")}>
+            <Settings />
+          </IconButton>
+          <IconButton
+            label={ACCOUNT.walletMenu}
+            size="small"
+            aria-expanded={powerOpen}
+            onClick={() => setPowerOpen((open) => !open)}
+          >
+            <Power />
+          </IconButton>
+        </div>
+      </div>
+      {powerOpen ? (
+        <div className="mt-3 flex gap-2">
+          <Button emphasis="secondary" size="small" fill onClick={() => setPanelPage("wallets")}>
+            {ACCOUNT.switchWallet}
+          </Button>
+          <Button
+            variant="critical"
+            emphasis="secondary"
+            size="small"
+            fill
+            onClick={() => void disconnectAccount(account)}
+          >
+            {ACCOUNT.disconnect}
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="mt-3">
+        {fresh === account.key ? <p className="text-body-3 text-accent1">{CONNECT.isThisYou}</p> : null}
+        <div className="flex items-center gap-1">
+          <h2 className="truncate text-heading-3 text-neutral1">
+            {accountId ?? shortAddress(account.evmAddress ?? "")}
+          </h2>
+          <CopyButton
+            value={accountId ?? account.evmAddress ?? ""}
+            label={ACCOUNT.copyId}
+            copiedLabel={ACCOUNT.copied}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-1 text-body-3 text-neutral2">
+          {account.evmAddress && accountId ? (
+            <CopyButton
+              value={account.evmAddress}
+              label={ACCOUNT.copyAddress}
+              copiedLabel={ACCOUNT.copied}
+              className="-ml-1.5"
+            >
+              {shortAddress(account.evmAddress)}
+            </CopyButton>
+          ) : null}
+          <span>
+            {test ? ACCOUNT.testBadge : account.wallet.name} · {networkName(account.walletNetwork)}
+          </span>
+          {accountId ? (
+            <a
+              href={hashscanAccount(network, accountId)}
+              target="_blank"
+              rel="noopener"
+              className="rounded-8 px-1.5 py-1 hover:bg-surface2 hover:text-neutral1"
+            >
+              {ACCOUNT.onHashScan}
+            </a>
+          ) : null}
+        </div>
+      </div>
+
+      <WrongNetwork account={account} />
+
+      <div className="mt-5">
+        <p className="text-body-3 text-neutral2">{ACCOUNT.totalValue}</p>
+        {snapshot.isError ? (
+          <button
+            type="button"
+            onClick={() => void snapshot.refetch()}
+            className="text-body-2 text-critical underline-offset-2 hover:underline"
+          >
+            {ACCOUNT.readFailed}
+          </button>
+        ) : total !== null ? (
+          <p className="text-heading-2 text-neutral1 tabular-nums">{money(formatUsd(total))}</p>
+        ) : snapshot.data === null ? (
+          <p className="text-body-2 text-neutral2">{CONNECT.notOnHederaYet}</p>
+        ) : (
+          <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
+        )}
+      </div>
+
+      <Actions account={account} accountId={accountId} />
+
+      <section className="mt-5">
+        <h3 className="pb-2 text-body-3 text-neutral2">{ACCOUNT.balances}</h3>
+        <BalanceRow
+          logo="/logos/hbar.svg"
+          symbol="HBAR"
+          amount={snapshot.data ? money(formatHbar(snapshot.data.tinybars)) : null}
+          value={hbar !== null && price.data !== undefined ? money(formatUsd(hbar * price.data)) : null}
+          logoClass="dark:invert"
+        />
+        <BalanceRow
+          logo="/logos/usdc.svg"
+          symbol="USDC"
+          amount={
+            snapshot.data
+              ? snapshot.data.usdc === null
+                ? null
+                : money(formatUsdc(snapshot.data.usdc))
+              : null
+          }
+          value={snapshot.data?.usdc != null ? money(formatUsd(usdc)) : null}
+          missing={snapshot.data ? snapshot.data.usdc === null : false}
+        />
+      </section>
+
+      {accountId ? <ReadinessCard account={account} snapshot={snapshot.data} /> : null}
+
+      {!test && network === "testnet" ? (
+        <div className="mt-4 flex flex-col gap-1 text-body-3">
+          <ExternalRow href={TEST_FAUCETS.hbar} icon={<Droplet />}>
+            {ACCOUNT.faucetHbar}
+          </ExternalRow>
+          <ExternalRow href={TEST_FAUCETS.usdc} icon={<Droplet />}>
+            {ACCOUNT.faucetUsdc}
+          </ExternalRow>
+        </div>
+      ) : null}
+      {test ? (
+        <button
+          type="button"
+          onClick={() => setPanelPage("export")}
+          className="-mx-2 mt-4 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-12 px-2 text-left text-body-2 text-neutral1 hover:bg-surface2 [&_svg]:size-5 [&_svg]:text-neutral2"
+        >
+          <KeyRound />
+          {ACCOUNT.exportKey}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The wallet reports a network other than the app's: one line, one button. */
+function WrongNetwork({ account }: { account: ActiveAccount }) {
+  const { network } = useDeviceSettings();
+  const { requestSwitch } = useNetworkSwitch();
+  const [busy, setBusy] = useState(false);
+  if (account.source === "test" || account.walletNetwork === network) return null;
+  const walletNetwork = account.walletNetwork;
+  return (
+    <div className="mt-4 flex flex-col gap-2 rounded-16 bg-warning-secondary p-3">
+      <p className="text-body-3 text-neutral1">{CONNECT.walletOn(networkName(walletNetwork))}</p>
+      {walletNetwork === "other" ? (
+        <Button
+          variant="warning"
+          emphasis="primary"
+          size="small"
+          loading={busy}
+          onClick={() => {
+            if (!account.connector) return;
+            setBusy(true);
+            void switchChain(wagmiConfig(), { chainId: CHAIN_ID[network], connector: account.connector })
+              .catch(() => undefined)
+              .finally(() => setBusy(false));
+          }}
+        >
+          {CONNECT.switchWalletTo(NETWORK_NAMES[network])}
+        </Button>
+      ) : (
+        <Button
+          variant="warning"
+          emphasis="primary"
+          size="small"
+          onClick={() => requestSwitch(walletNetwork)}
+        >
+          {CONNECT.switchAppTo(NETWORK_NAMES[walletNetwork])}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Receive for everyone; Send and the day's test funds for the test account, whose key is in this browser. */
+function Actions({ account, accountId }: { account: ActiveAccount; accountId: string | null }) {
+  const { setPanelPage } = useShell();
+  const online = useOnline();
+  const test = account.source === "test";
+  return (
+    <div className={cn("mt-4 grid gap-2", test ? "grid-cols-3" : "grid-cols-1")}>
+      <ActionTile icon={<ArrowDownLeft />} label={ACCOUNT.receive} onClick={() => setPanelPage("receive")} />
+      {test ? (
+        <>
+          <ActionTile
+            icon={<ArrowUpRight />}
+            label={online ? ACCOUNT.send : SYSTEM.offlineAction(ACCOUNT.send)}
+            disabled={!online}
+            onClick={() => setPanelPage("send")}
+          />
+          {accountId ? <TopUpTile accountId={accountId} /> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function ActionTile({
+  icon,
+  label,
+  hint,
+  onClick,
+  disabled,
+  loading,
+}: {
+  icon: ReactNode;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className="flex min-h-20 flex-col items-start justify-between gap-2 rounded-16 bg-surface2 p-3 text-left transition-colors hover:bg-surface3 disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-5 [&_svg]:text-accent1"
+    >
+      {loading ? (
+        <span
+          aria-hidden
+          className="size-5 animate-spin rounded-full border-2 border-accent1 border-r-transparent"
+        />
+      ) : (
+        icon
+      )}
+      <span>
+        <span className="block text-button-3 text-neutral1">{label}</span>
+        {hint ? <span className="block text-body-4 text-neutral2">{hint}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+/** "Get test funds": once a day; when it isn't time yet it says when, and when stock is out it says so. */
+function TopUpTile({ accountId }: { accountId: string }) {
+  const { network } = useDeviceSettings();
+  const online = useOnline();
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const next = useQuery({
+    queryKey: ["top-up-next", accountId],
+    queryFn: () => nextTopUp(accountId as `0.0.${number}`),
+    staleTime: 30_000,
+  });
+  const waitUntil = next.data?.nextAt ?? null;
+  const out = next.data ? !next.data.open : false;
+  const hint = waitUntil
+    ? TOP_UP.nextAt(formatTime(waitUntil))
+    : out
+      ? TEST_ACCOUNT_COPY.outShort
+      : undefined;
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      const answer = await getTestFunds(accountId as `0.0.${number}`);
+      const txId = answer.topUp?.txId;
+      if (answer.topUp?.state === "sent" && txId) {
+        toast(TOP_UP.sent, {
+          action: {
+            label: ACCOUNT.onHashScan,
+            onClick: () => window.open(hashscanTx(network, txId), "_blank"),
+          },
+        });
+      } else {
+        toast.error(answer.condition === "test-funds-wait" ? TOP_UP.notYet : TEST_ACCOUNT_COPY.outShort);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+      void queryClient.invalidateQueries({ queryKey: ["top-up-next", accountId] });
+      void queryClient.invalidateQueries({ queryKey: ["account", network] });
+    }
+  };
+
+  return (
+    <ActionTile
+      icon={<Droplet />}
+      label={online ? ACCOUNT.getTestFunds : SYSTEM.offlineAction(ACCOUNT.getTestFunds)}
+      hint={hint}
+      disabled={!online || Boolean(waitUntil) || out}
+      loading={busy}
+      onClick={() => void run()}
+    />
+  );
+}
+
+function BalanceRow({
+  logo,
+  symbol,
+  amount,
+  value,
+  missing = false,
+  logoClass,
+}: {
+  logo: string;
+  symbol: string;
+  amount: string | null;
+  value: string | null;
+  missing?: boolean;
+  logoClass?: string;
+}) {
+  return (
+    <div className="flex min-h-14 items-center gap-3">
+      {/* biome-ignore lint/performance/noImgElement: small static token logos */}
+      <img src={logo} alt="" width={32} height={32} className={cn("size-8 rounded-full", logoClass)} />
+      <span className="flex-1 text-body-2 text-neutral1">{symbol}</span>
+      {missing ? (
+        <span className="text-body-3 text-neutral2">{ACCOUNT.cantHold}</span>
+      ) : amount === null ? (
+        <span aria-hidden className="h-5 w-20 animate-pulse rounded-8 bg-surface2" />
+      ) : (
+        <span className="text-right">
+          <span className="block text-body-2 text-neutral1 tabular-nums">{amount}</span>
+          {value ? <span className="block text-body-4 text-neutral2 tabular-nums">{value}</span> : null}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ExternalRow({ href, icon, children }: { href: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener"
+      className="-mx-2 flex min-h-10 items-center gap-2 rounded-12 px-2 text-neutral1 hover:bg-surface2 [&_svg]:size-4 [&_svg]:text-neutral2"
+    >
+      {icon}
+      <span className="flex-1">{children}</span>
+      <ArrowUpRight />
+    </a>
+  );
+}
