@@ -4,6 +4,10 @@
    Up and Down as success and critical. Light is :root; dark is the `dark` class on <html>, set before
    first paint by the theme script in the layout. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* Set on <html> by the head script and the settings store (src/settings): the network shown, and hidden amounts. */
+@custom-variant testnet (&:where([data-network="testnet"], [data-network="testnet"] *));
+@custom-variant mainnet (&:where([data-network="mainnet"], [data-network="mainnet"] *));
+@custom-variant amounts-hidden (&:where([data-hide-amounts], [data-hide-amounts] *));
 
 :root {
   color-scheme: light;
@@ -352,6 +356,146 @@
   @media (min-width: 48rem) {
     html {
       overflow-x: hidden;
+    }
+  }
+}
+
+/* Surfaces shared by every menu, panel and sheet (Base UI parts carry the data attributes). */
+@layer components {
+  /* A nav dropdown or menu: radius 16, 1 px border; scales from 0.95 and fades in 100 ms. */
+  .dropdown {
+    background: var(--surface1);
+    border: 1px solid var(--surface3);
+    border-radius: 16px;
+    box-shadow: var(--shadow-large-value);
+    transform-origin: var(--transform-origin);
+    transition:
+      transform 100ms var(--ease-fast),
+      opacity 100ms var(--ease-fast);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+  /* The account panel: 368 px under the nav at the right, radius 20; slides 20 px and fades over 120 ms. */
+  .panel {
+    width: 368px;
+    max-height: calc(100dvh - var(--nav-height) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--surface1);
+    border: 1px solid var(--surface3);
+    border-radius: 20px;
+    box-shadow: var(--shadow-large-value);
+    outline: none;
+    transition:
+      transform 120ms var(--ease-fast),
+      opacity 120ms var(--ease-fast);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateY(-20px);
+    }
+  }
+  /* A sub-page sliding in inside a panel: from the right going deeper, from the left coming back. */
+  .page-forward {
+    animation: page-in 100ms var(--ease-fast) both;
+    --page-from: 20px;
+  }
+  .page-back {
+    animation: page-in 100ms var(--ease-fast) both;
+    --page-from: -20px;
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--page-from));
+    }
+  }
+  /* A bottom sheet on phones: slides up, follows the finger, closes on a downward flick. */
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop);
+    background: var(--scrim);
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+    transition: opacity 350ms var(--ease-panel);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+    &[data-swiping] {
+      transition-duration: 0ms;
+    }
+  }
+  .sheet-viewport {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .sheet {
+    width: 100%;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--surface1);
+    border-top: 1px solid var(--surface3);
+    border-radius: 24px 24px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    outline: none;
+    transform: translateY(var(--drawer-swipe-movement-y, 0px));
+    transition: transform 350ms var(--ease-panel);
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: translateY(100%);
+    }
+    &[data-ending-style] {
+      transition-duration: calc(var(--drawer-swipe-strength, 1) * 250ms);
+    }
+    &[data-swiping] {
+      transition-duration: 0ms;
+      user-select: none;
+    }
+  }
+  /* A modal on wider screens: 420 px, radius 16; rises 4 px out of a blur. */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop);
+    background: var(--scrim);
+    transition: opacity 200ms var(--ease-panel);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+  }
+  .modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: var(--z-modal);
+    width: min(420px, calc(100vw - 32px));
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto;
+    translate: -50% -50%;
+    background: var(--surface1);
+    border: 1px solid var(--surface3);
+    border-radius: 16px;
+    box-shadow: var(--shadow-large-value);
+    outline: none;
+    transition:
+      opacity 200ms var(--ease-quick),
+      transform 200ms var(--ease-quick),
+      filter 200ms var(--ease-quick);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateY(4px);
+      filter: blur(4px);
     }
   }
 }

@@ -9,6 +9,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@hashgraph/hedera-wallet-connect": "catalog:",
     "@hiero-ledger/proto": "catalog:",
     "@hiero-ledger/sdk": "catalog:",
@@ -19,9 +20,11 @@
     "@tanstack/react-query": "catalog:",
     "@walletconnect/modal": "catalog:",
     "ethers": "catalog:",
+    "lucide-react": "1.87.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sonner": "2.0.8",
     "viem": "catalog:",
     "wagmi": "catalog:"
   },
