@@ -378,7 +378,8 @@ function floatIntent(view: HouseView): Intent | null {
     };
   }
   const wantHbar = rules.targetHbar - view.hbar;
-  const usdcNeeded = BigInt(Math.ceil(wantHbar * view.usdPerHbar * 1e6));
+  // Rounded to a thousandth of a unit first, so float noise (30 × 0.04331 = 1.2993000000000002) can't add one.
+  const usdcNeeded = BigInt(Math.ceil(Math.round(wantHbar * view.usdPerHbar * 1e9) / 1e3));
   const usdcIn = usdcNeeded < view.usdc ? usdcNeeded : view.usdc;
   const hbarOut = Number(usdcIn) / 1e6 / view.usdPerHbar;
   const minHbar = hbarOut * (1 - rules.slippageBps / 10_000);
