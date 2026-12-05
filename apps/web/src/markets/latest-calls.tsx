@@ -61,54 +61,75 @@ export function LatestCalls({
           </Link>
         </div>
       ) : (
-        <ul className="grid gap-x-2 md:grid-cols-2 xxl:grid-cols-1">
-          {calls.map((call) => {
-            const you = mine.includes(call.owner);
-            const byHouse = call.lane === "live" && house !== null && call.filler === house;
-            const pays = Number(call.payout) / Math.max(1, Number(call.stake));
-            return (
-              <li key={call.positionId}>
-                <Link
-                  href={seriesHref(call.asset, call.cadence)}
-                  prefetch={false}
-                  className="flex items-center gap-3 rounded-16 px-2 py-2 outline-none hover:bg-surface2 focus-visible:bg-surface2"
-                >
-                  <span className="relative shrink-0">
-                    <AccountAvatar seed={call.owner} size={32} />
-                    {byHouse ? (
-                      // biome-ignore lint/performance/noImgElement: a data URI drawn on the server
-                      <img
-                        src={houseFace}
-                        alt={MARKETS.filledByHouse}
-                        title={MARKETS.filledByHouse}
-                        className="absolute -right-1 -bottom-1 size-4 rounded-full ring-2 ring-surface1"
-                      />
-                    ) : null}
-                  </span>
-                  <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-3">
-                    <span className="truncate text-body-3 text-neutral1 tabular-nums">
-                      <span className={call.side === "up" ? "text-up" : "text-down"}>
-                        {call.side === "up" ? MARKETS.up : MARKETS.down}
-                      </span>
-                      {` · ${MARKETS.callRound(call.asset, MARKETS.cadence[call.cadence], formatClock(call.startMs))}`}
-                    </span>
-                    <span className="text-right text-body-3 text-neutral1 tabular-nums">
-                      {formatUsdc(call.stake)}
-                    </span>
-                    <span className="truncate text-body-4 text-neutral2">
-                      {you ? MARKETS.you : ownerName(call.owner)} · {MARKETS.lane[call.lane]}
-                      {byHouse ? ` · ${MARKETS.filledByHouse}` : ""} · {formatAgo(call.enteredAtMs, nowMs)}
-                    </span>
-                    <span className="text-right text-body-4 text-neutral2 tabular-nums">
-                      {MARKETS.pays(formatPays(pays))}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <CallList calls={calls} house={house} houseFace={houseFace} mine={mine} nowMs={nowMs} />
       )}
     </section>
+  );
+}
+
+/** Calls as rows: who, which side, how much, which round, and the House's face on the live calls it filled. */
+export function CallList({
+  calls,
+  house,
+  houseFace,
+  mine,
+  nowMs,
+  className,
+}: {
+  calls: readonly CallRow[];
+  house: string | null;
+  houseFace: string;
+  mine: readonly string[];
+  nowMs: number;
+  className?: string;
+}) {
+  return (
+    <ul className={cn("grid gap-x-2", className ?? "md:grid-cols-2 xxl:grid-cols-1")}>
+      {calls.map((call) => {
+        const you = mine.includes(call.owner);
+        const byHouse = call.lane === "live" && house !== null && call.filler === house;
+        const pays = Number(call.payout) / Math.max(1, Number(call.stake));
+        return (
+          <li key={call.positionId}>
+            <Link
+              href={seriesHref(call.asset, call.cadence)}
+              prefetch={false}
+              className="flex items-center gap-3 rounded-16 px-2 py-2 outline-none hover:bg-surface2 focus-visible:bg-surface2"
+            >
+              <span className="relative shrink-0">
+                <AccountAvatar seed={call.owner} size={32} />
+                {byHouse ? (
+                  // biome-ignore lint/performance/noImgElement: a data URI drawn on the server
+                  <img
+                    src={houseFace}
+                    alt={MARKETS.filledByHouse}
+                    title={MARKETS.filledByHouse}
+                    className="absolute -right-1 -bottom-1 size-4 rounded-full ring-2 ring-surface1"
+                  />
+                ) : null}
+              </span>
+              <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+                <span className="truncate text-body-3 text-neutral1 tabular-nums">
+                  <span className={call.side === "up" ? "text-up" : "text-down"}>
+                    {call.side === "up" ? MARKETS.up : MARKETS.down}
+                  </span>
+                  {` · ${MARKETS.callRound(call.asset, MARKETS.cadence[call.cadence], formatClock(call.startMs))}`}
+                </span>
+                <span className="text-right text-body-3 text-neutral1 tabular-nums">
+                  {formatUsdc(call.stake)}
+                </span>
+                <span className="truncate text-body-4 text-neutral2">
+                  {you ? MARKETS.you : ownerName(call.owner)} · {MARKETS.lane[call.lane]}
+                  {byHouse ? ` · ${MARKETS.filledByHouse}` : ""} · {formatAgo(call.enteredAtMs, nowMs)}
+                </span>
+                <span className="text-right text-body-4 text-neutral2 tabular-nums">
+                  {MARKETS.pays(formatPays(pays))}
+                </span>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
