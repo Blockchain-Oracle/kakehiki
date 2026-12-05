@@ -98,12 +98,21 @@ describe("House ledger", () => {
         counterparty: WHBAR,
       }),
     ]);
-    assert.deepEqual(day.bought, { count: 1, tinybar: "400000000", usd: 0.2 });
+    const { rows, ...bought } = day.bought;
+    assert.deepEqual(bought, { count: 1, tinybar: "400000000", usd: 0.2 });
+    assert.deepEqual(
+      rows.map((r) => r.tinybar),
+      ["400000000"],
+    );
     assert.deepEqual(
       day.sent.map((s) => [s.to, s.kind, s.tinybar]),
       [[WHBAR, "swaps", "1045693398"]],
     );
     assert.equal(day.costs.tinybar, String(90_000_000 + 41_148_400));
+    assert.deepEqual(day.costTxs.map((t) => [t.kind, t.tinybar]).sort(), [
+      ["swaps", "41148400"],
+      ["swaps", "90000000"],
+    ]);
   });
 
   it("counts a paid query's payment to its node as a fee, not HBAR sent", () => {

@@ -161,6 +161,22 @@ export interface LedgerCost {
   usd: number;
 }
 
+/** One transaction's fee, for the list under its kind: the mirror's name for it says what an "other" one was. */
+export interface LedgerCostTx {
+  kind: CostKind;
+  name: string;
+  tinybar: string;
+  tx: string;
+  atMs: number;
+}
+
+/** One swap of the House's USDC for HBAR. */
+export interface LedgerBuy {
+  tinybar: string;
+  tx: string;
+  atMs: number;
+}
+
 export interface LedgerTopUp {
   from: EntityId | null;
   funding: Funding;
@@ -195,8 +211,10 @@ export interface LedgerDay {
   revenue: { ours: string; outside: string; total: string };
   fees: { total: string; rows: LedgerFee[] };
   costs: { kinds: LedgerCost[]; tinybar: string; usd: number };
+  /** Each fee the House agent paid, newest first: hundreds a day, so the page asks for one kind's at a time. */
+  costTxs: LedgerCostTx[];
   /** HBAR the House bought with its own USDC through swaps (its float refilled from its earnings, not a top-up). */
-  bought: { count: number; tinybar: string; usd: number };
+  bought: { count: number; tinybar: string; usd: number; rows: LedgerBuy[] };
   sent: LedgerSent[];
   topUps: LedgerTopUp[];
   thinking: LedgerThinking;
@@ -268,7 +286,8 @@ export function buildLedgerDay(input: {
   const kinds = new Map<CostKind, { count: number; tinybar: bigint; usd: number }>();
   const topUps: LedgerTopUp[] = [];
   const sent: LedgerSent[] = [];
-  const bought = { count: 0, tinybar: zero, usd: 0 };
+  const costTxs: LedgerCostTx[] = [];
+  const bought = { count: 0, tinybar: zero, usd: 0, rows: [] as LedgerBuy[] };
   let spent = zero;
   let spentUsd = 0;
   for (const tx of input.txs) {
@@ -287,6 +306,7 @@ export function buildLedgerDay(input: {
       sum.tinybar += fee;
       sum.usd += usd(fee);
       kinds.set(kind, sum);
+      costTxs.push({ kind, name: tx.name, tinybar: fee.toString(), tx: tx.id, atMs: tx.atMs });
       spent += fee;
       spentUsd += usd(fee);
     }
@@ -294,6 +314,7 @@ export function buildLedgerDay(input: {
       bought.count += 1;
       bought.tinybar += flow;
       bought.usd += usd(flow);
+      bought.rows.push({ tinybar: flow.toString(), tx: tx.id, atMs: tx.atMs });
     } else if (flow > zero) {
       topUps.push({
         from: tx.counterparty,
@@ -333,7 +354,13 @@ export function buildLedgerDay(input: {
       tinybar: spent.toString(),
       usd: costUsd,
     },
-    bought: { count: bought.count, tinybar: bought.tinybar.toString(), usd: bought.usd },
+    costTxs: costTxs.sort((a, b) => b.atMs - a.atMs),
+    bought: {
+      count: bought.count,
+      tinybar: bought.tinybar.toString(),
+      usd: bought.usd,
+      rows: bought.rows.sort((a, b) => b.atMs - a.atMs),
+    },
     sent,
     topUps,
     thinking: input.thinking,
