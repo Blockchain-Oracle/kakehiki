@@ -39,7 +39,10 @@ contract RoundBook {
     uint256 public constant BASE_SPREAD = 0.025e18;
     /// @notice The widest spread the House can set, per share.
     uint256 public constant MAX_SPREAD = 0.1e18;
-    uint256 public constant MAX_SKEW = 0.05e18;
+    /// @notice Each asset's skew ceiling starts here and the House can't set it lower.
+    uint256 public constant BASE_SKEW = 0.05e18;
+    /// @notice The steepest skew ceiling the House can set: the premium on a side at its full exposure cap, per share.
+    uint256 public constant MAX_SKEW = 0.1e18;
     uint256 public constant LAG_S = 2;
     uint256 public constant MIN_SIGMA_BPS = 3_000;
     uint256 public constant MAX_SIGMA_BPS = 30_000;
@@ -118,6 +121,9 @@ contract RoundBook {
         address agent;
         /// @notice The House's spread when the request landed: the fill prices with it, as it does with `sigmaBps`.
         uint64 spread;
+        /// @notice The House's skew ceiling when the request landed, in millionths of a share (WAD / 1e12): a change
+        /// after it never reprices it, so the House can't steepen against an order it sees waiting.
+        uint32 skewMicro;
     }
 
     /// @notice One storage slot.
@@ -181,6 +187,9 @@ contract RoundBook {
     /// @notice Added to the fair price to buy and taken off to sell, on both lanes; the House widens it as its own
     /// balance falls (A9), within [BASE_SPREAD, MAX_SPREAD].
     mapping(uint8 asset => uint64) public houseSpread;
+    /// @notice The skew ceiling per asset: what a side pays on top when its win would cost the House its whole side
+    /// cap (a share of it below that); the House steepens it as its balance falls (A9), within [BASE_SKEW, MAX_SKEW].
+    mapping(uint8 asset => uint64) public houseSkew;
 
     mapping(bytes32 id => uint32) public roundIndex;
     mapping(uint32 index => Round) internal _rounds;
@@ -199,6 +208,7 @@ contract RoundBook {
     event HalfStepSet(uint8 indexed asset, uint256 halfStep);
     event TiltSet(uint8 indexed asset, uint256 indexed cadence, uint256 tilt);
     event SpreadSet(uint8 indexed asset, uint256 spread);
+    event SkewSet(uint8 indexed asset, uint256 skew);
     event RoundOpened(uint32 indexed round, bytes32 indexed id, uint8 asset, uint256 cadence, uint256 startTs);
     event Entered(
         uint64 indexed position,
@@ -220,7 +230,8 @@ contract RoundBook {
         uint256 maxPrice,
         uint256 reserved,
         uint256 sigmaBps,
-        uint256 spread
+        uint256 spread,
+        uint256 skew
     );
     event EntryFilled(
         uint64 indexed request,
@@ -304,6 +315,9 @@ contract RoundBook {
             // forge-lint: disable-next-line(unsafe-typecast)
             houseSpread[a] = uint64(BASE_SPREAD); // 0.025e18 fits 64 bits
             emit SpreadSet(a, BASE_SPREAD);
+            // forge-lint: disable-next-line(unsafe-typecast)
+            houseSkew[a] = uint64(BASE_SKEW); // 0.05e18 fits 64 bits
+            emit SkewSet(a, BASE_SKEW);
         }
     }
 
@@ -415,12 +429,27 @@ contract RoundBook {
         q.maxPriceMicro = uint32(c.limit / 1e12);
         q.sigmaBps = sigmaBps[c.asset];
         q.spread = houseSpread[c.asset];
+        // casting to 'uint32' is safe because the skew is at most MAX_SKEW = 0.1e18, so skew / 1e12 <= 1e5.
+        // forge-lint: disable-next-line(unsafe-typecast)
+        q.skewMicro = uint32(houseSkew[c.asset] / 1e12);
         q.status = RequestStatus.Pending;
         q.up = c.up;
         if (c.agent != address(0)) q.agent = c.agent;
         VAULT.pull(c.owner, c.stake);
         _commit(r, before, c.stake.toInt256(), c.asset);
-        emit EntryRequested(id, idx, c.owner, c.agent, c.up, c.stake, c.limit, reserve, q.sigmaBps, q.spread);
+        emit EntryRequested(
+            id,
+            idx,
+            c.owner,
+            c.agent,
+            c.up,
+            c.stake,
+            c.limit,
+            reserve,
+            q.sigmaBps,
+            q.spread,
+            uint256(q.skewMicro) * 1e12
+        );
     }
 
     /// @notice Fills a live request at the oracle price 1–3 s after it landed. Anyone may call it (D37).
@@ -435,7 +464,7 @@ contract RoundBook {
         Risk memory before = _risk(r);
         if (q.up) r.pendUp -= q.maxPayout;
         else r.pendDown -= q.maxPayout;
-        uint256 price = _liveAsk(r, q.up, m.fairUp, m.spread);
+        uint256 price = _liveAsk(r, q.up, m.fairUp, m.spread, uint256(q.skewMicro) * 1e12);
         if (m.diverged || price > uint256(q.maxPriceMicro) * 1e12) {
             q.status = RequestStatus.NotFilled;
             _commit(r, before, -uint256(q.stake).toInt256(), NOT_NEW_RISK);
@@ -642,6 +671,14 @@ contract RoundBook {
         emit SpreadSet(asset, value);
     }
 
+    /// @notice The skew ceiling per asset, in WAD; whole millionths, since a request keeps it in that unit.
+    function setSkew(uint8 asset, uint64 value) external onlyHouse {
+        if (asset >= ASSETS) revert BadSeries();
+        if (value < BASE_SKEW || value > MAX_SKEW || value % 1e12 != 0) revert OutOfBounds();
+        houseSkew[asset] = value;
+        emit SkewSet(asset, value);
+    }
+
     // ───────────────────────────── views ─────────────────────────────
 
     function roundId(uint8 asset, uint256 cadence, uint256 startTs) external pure returns (bytes32) {
@@ -801,13 +838,17 @@ contract RoundBook {
         // casting to 'uint16' is safe: cadence was checked to be 300 or 900.
         // forge-lint: disable-next-line(unsafe-typecast)
         uint256 fairUp = WAD / 2 + tilt[asset][uint16(cadence)];
-        (uint256 premium, uint256 discount) = _skew(r, up, perSide);
+        (uint256 premium, uint256 discount) = _skew(r, up, perSide, houseSkew[asset]);
         return
             QuoteMath.ask(up ? fairUp : WAD - fairUp, houseSpread[asset], premium, discount, FLOOR_PRICE, CEILING_PRICE);
     }
 
-    function _liveAsk(Round storage r, bool up, uint256 fairUp, uint256 spread) internal view returns (uint256) {
-        (uint256 premium, uint256 discount) = _skew(r, up, _limits().perSide);
+    function _liveAsk(Round storage r, bool up, uint256 fairUp, uint256 spread, uint256 maxSkew)
+        internal
+        view
+        returns (uint256)
+    {
+        (uint256 premium, uint256 discount) = _skew(r, up, _limits().perSide, maxSkew);
         return QuoteMath.ask(up ? fairUp : WAD - fairUp, spread, premium, discount, FLOOR_PRICE, CEILING_PRICE);
     }
 
@@ -841,15 +882,19 @@ contract RoundBook {
     }
 
     /// @dev Skew from outcome liabilities: the premium falls on the side whose win would cost the house.
-    function _skew(Round storage r, bool up, uint256 perSide) internal view returns (uint256, uint256) {
+    function _skew(Round storage r, bool up, uint256 perSide, uint256 maxSkew)
+        internal
+        view
+        returns (uint256, uint256)
+    {
         uint256 cashIn = r.stakesIn;
         uint256 upCost = uint256(r.payUp) + r.pendUp + r.paidOut;
         uint256 downCost = uint256(r.payDown) + r.pendDown + r.paidOut;
         uint256 upExposure = upCost > cashIn ? upCost - cashIn : 0;
         uint256 downExposure = downCost > cashIn ? downCost - cashIn : 0;
         return up
-            ? QuoteMath.skew(upExposure, downExposure, perSide, MAX_SKEW)
-            : QuoteMath.skew(downExposure, upExposure, perSide, MAX_SKEW);
+            ? QuoteMath.skew(upExposure, downExposure, perSide, maxSkew)
+            : QuoteMath.skew(downExposure, upExposure, perSide, maxSkew);
     }
 
     /// @dev How much more net exposure the side can take: perSide − (payouts + pending + paid out − cash in).

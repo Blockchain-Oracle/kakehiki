@@ -38,8 +38,13 @@ export const MARKET = {
    */
   baseSpread: 0.025,
   maxSpread: 0.1,
-  /** Most the house adds for a lopsided book, per share (MAX_SKEW). */
-  maxSkew: 0.05,
+  /**
+   * What the house adds for a lopsided book, per share, at a side's full exposure cap: each asset's ceiling starts at
+   * the base (BASE_SKEW) and the House can steepen it up to the most (MAX_SKEW) as its balance falls (A9); the live
+   * value is `RoundBook.houseSkew(asset)`.
+   */
+  baseSkew: 0.05,
+  maxSkew: 0.1,
   /** The oracle lag the live lane's spread prices in (LAG_S). */
   lagS: 2,
   /** Bounds on the House's settings: σ per asset, the next lane's tie tilt, the tie half step against the strike. */

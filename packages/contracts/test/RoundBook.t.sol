@@ -712,6 +712,64 @@ contract RoundBookTest is KakehikiTest {
         _assertSolvent();
     }
 
+    function test_houseSteepensTheSkewPerAssetInsideItsBounds() public {
+        assertEq(book.houseSkew(BTC), 0.05e18, "starts at the base");
+        vm.startPrank(house);
+        vm.expectRevert(RoundBook.OutOfBounds.selector);
+        book.setSkew(BTC, 0.05e18 - 1e12);
+        vm.expectRevert(RoundBook.OutOfBounds.selector);
+        book.setSkew(BTC, 0.1e18 + 1e12);
+        vm.expectRevert(RoundBook.OutOfBounds.selector);
+        book.setSkew(BTC, 0.06e18 + 1); // not a whole millionth: a request couldn't keep it exactly
+        vm.expectRevert(RoundBook.BadSeries.selector);
+        book.setSkew(3, 0.06e18);
+        book.setSkew(BTC, 0.1e18);
+        vm.stopPrank();
+        vm.prank(alice);
+        vm.expectRevert(RoundBook.NotHouse.selector);
+        book.setSkew(ETH, 0.1e18);
+
+        // The same $1 Up entry as test_next_skewChargesTheSideThatCostsTheHouse, at twice the ceiling: twice the
+        // premium on Up and twice the discount on Down; ETH keeps the base.
+        _enter(alice, BTC, 300, true, 1e6);
+        _enter(alice, ETH, 300, true, 1e6);
+        assertEq(book.quoteNext(BTC, 300, true), 0.525e18 + 2 * 22_619_025e9);
+        assertEq(book.quoteNext(BTC, 300, false), 0.525e18 - 2 * 11_309_512_500_000_000);
+        assertEq(book.quoteNext(ETH, 300, true), 0.525e18 + 22_619_025e9, "only that asset");
+        _assertSolvent();
+    }
+
+    function test_live_aSkewChangeAfterARequestLeavesItsFillAlone() public {
+        _openLive(T);
+        // A first Up fill leaves the round exposed on Up, and a smaller second Up request (its stake is cash in the
+        // round too) leaves it exposed still: so that request pays a skew premium.
+        uint64 first = _request(alice, HBAR, 300, T, true, 1e6, 0.95e18);
+        uint256 t = vm.getBlockTimestamp();
+        book.fill(first, _proof(_feed(PAIR_HBAR, P_HBAR, (t + 1) * 1000)));
+        vm.warp(t + 3);
+        uint256 snap = vm.snapshotState();
+
+        uint64 id = _request(bob, HBAR, 300, T, true, MIN_STAKE, 0.95e18);
+        t = vm.getBlockTimestamp();
+        book.fill(id, _proof(_feed(PAIR_HBAR, P_HBAR, (t + 1) * 1000)));
+        uint256 atBase = book.positions(2).payout;
+
+        vm.revertToState(snap);
+        id = _request(bob, HBAR, 300, T, true, MIN_STAKE, 0.95e18);
+        vm.prank(house);
+        book.setSkew(HBAR, 0.1e18);
+        book.fill(id, _proof(_feed(PAIR_HBAR, P_HBAR, (t + 1) * 1000)));
+        assertEq(book.positions(2).payout, atBase, "the request keeps the ceiling it landed with");
+
+        vm.revertToState(snap);
+        vm.prank(house);
+        book.setSkew(HBAR, 0.1e18);
+        id = _request(bob, HBAR, 300, T, true, MIN_STAKE, 0.95e18);
+        book.fill(id, _proof(_feed(PAIR_HBAR, P_HBAR, (t + 1) * 1000)));
+        assertLt(book.positions(2).payout, atBase, "a request after the change pays the steeper skew");
+        _assertSolvent();
+    }
+
     function test_aHouseHoldTakesNoNewRiskButStillPays() public {
         uint64 id = _enter(alice, BTC, 300, true, 1e6);
         vm.prank(house);

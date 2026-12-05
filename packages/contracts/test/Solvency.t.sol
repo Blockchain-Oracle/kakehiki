@@ -246,11 +246,15 @@ contract BookHandler is CommonBase, StdUtils {
         }
     }
 
-    /// @dev The House moves an asset's spread anywhere in its bounds, and one time in four holds new risk (A9).
-    function houseMove(uint256 spreadSeed, uint8 assetSeed, uint8 holdSeed) external recorded {
+    /// @dev The House moves an asset's spread and skew ceiling anywhere in their bounds, and one time in four holds
+    ///      new risk (A9).
+    function houseMove(uint256 spreadSeed, uint256 skewSeed, uint8 assetSeed, uint8 holdSeed) external recorded {
         vm.startPrank(HOUSE);
         // forge-lint: disable-next-line(unsafe-typecast)
         BOOK.setSpread(assetSeed % 3, uint64(bound(spreadSeed, BOOK.BASE_SPREAD(), BOOK.MAX_SPREAD()))); // <= 0.1e18
+        uint256 skewMicro = bound(skewSeed, BOOK.BASE_SKEW() / 1e12, BOOK.MAX_SKEW() / 1e12);
+        // forge-lint: disable-next-line(unsafe-typecast)
+        BOOK.setSkew(assetSeed % 3, uint64(skewMicro * 1e12)); // <= 0.1e18
         VAULT.setHouseHold(holdSeed % 4 == 0);
         vm.stopPrank();
     }
@@ -458,6 +462,7 @@ contract SolvencyInvariantTest is KakehikiTest {
         _total("made_claimable", handler.claimablesMade());
         _total("swept", handler.seen(RoundBook.Swept.selector));
         _total("spread_set", handler.seen(RoundBook.SpreadSet.selector));
+        _total("skew_set", handler.seen(RoundBook.SkewSet.selector));
         _total("house_holds", handler.houseHolds());
     }
 

@@ -57,6 +57,19 @@ export const roundBookAbi = [
   },
   {
     "type": "function",
+    "name": "BASE_SKEW",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "BASE_SPREAD",
     "inputs": [],
     "outputs": [
@@ -555,6 +568,25 @@ export const roundBookAbi = [
   },
   {
     "type": "function",
+    "name": "houseSkew",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "houseSpread",
     "inputs": [
       {
@@ -913,6 +945,11 @@ export const roundBookAbi = [
             "name": "spread",
             "type": "uint64",
             "internalType": "uint64"
+          },
+          {
+            "name": "skewMicro",
+            "type": "uint32",
+            "internalType": "uint32"
           }
         ]
       }
@@ -1184,6 +1221,24 @@ export const roundBookAbi = [
         "name": "bps",
         "type": "uint16",
         "internalType": "uint16"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setSkew",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "value",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "outputs": [],
@@ -1496,6 +1551,12 @@ export const roundBookAbi = [
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "skew",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -1773,6 +1834,25 @@ export const roundBookAbi = [
       },
       {
         "name": "sigmaBps",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "SkewSet",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint8",
+        "indexed": true,
+        "internalType": "uint8"
+      },
+      {
+        "name": "skew",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"

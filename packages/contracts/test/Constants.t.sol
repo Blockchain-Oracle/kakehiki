@@ -29,6 +29,7 @@ contract ConstantsTest is KakehikiTest {
         _is(".book.CEILING_PRICE", book.CEILING_PRICE());
         _is(".book.BASE_SPREAD", book.BASE_SPREAD());
         _is(".book.MAX_SPREAD", book.MAX_SPREAD());
+        _is(".book.BASE_SKEW", book.BASE_SKEW());
         _is(".book.MAX_SKEW", book.MAX_SKEW());
         _is(".book.LAG_S", book.LAG_S());
         _is(".book.MIN_SIGMA_BPS", book.MIN_SIGMA_BPS());
