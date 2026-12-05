@@ -112,6 +112,61 @@ export function executionRecord(f: ExecutionFields, prev: Sha256 | null): string
   });
 }
 
+/**
+ * A finished day of the House's books (R58), on the House agent's own topic in the same chain as its decisions: the
+ * calls' results split by who funded the caller, the fees it earned, what it spent by kind, the top-ups it received
+ * and its thinking. `rows` is the SHA-256 of the day's call rows (`ledgerRows`), so the page's table can be checked.
+ */
+export interface LedgerFields {
+  agent: EntityId;
+  day: string;
+  ts: number;
+  calls: number;
+  /** The vault's result from callers we fund and from outside, USDC base units, signed. */
+  ours: string;
+  outside: string;
+  /** Settlement fees the vault paid the agent, USDC base units, and how many. */
+  fees: string;
+  feeCount: number;
+  /** What the agent spent, tinybars, in all and by kind; and in dollars at each hour's network rate. */
+  spent: string;
+  spentUsd: string;
+  kinds: Record<string, string>;
+  /** HBAR it received, tinybars: in all, and the part from accounts we fund. */
+  toppedUp: string;
+  toppedUpOurs: string;
+  thinking: { decisions: number; model: number; usd: string; tx: string | null };
+  rows: Sha256;
+}
+
+export function ledgerRecord(f: LedgerFields, prev: Sha256 | null): string {
+  return fit({
+    v: RECORD_VERSION,
+    t: "ledger",
+    agent: f.agent,
+    day: f.day,
+    ts: f.ts,
+    calls: f.calls,
+    ours: f.ours,
+    outside: f.outside,
+    fees: f.fees,
+    feeCount: f.feeCount,
+    spent: f.spent,
+    spentUsd: f.spentUsd,
+    kinds: f.kinds,
+    toppedUp: f.toppedUp,
+    toppedUpOurs: f.toppedUpOurs,
+    thinking: {
+      decisions: f.thinking.decisions,
+      model: f.thinking.model,
+      usd: f.thinking.usd,
+      tx: f.thinking.tx,
+    },
+    rows: f.rows,
+    prev,
+  });
+}
+
 function fit(record: object): string {
   const body = JSON.stringify(record);
   const bytes = new TextEncoder().encode(body).length;
