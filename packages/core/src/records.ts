@@ -1,0 +1,154 @@
+/// <reference path="./web-globals.d.ts" />
+import type { EntityId } from "./ids";
+
+/**
+ * The records every agent writes to its own HCS topic (PLAN F14, `flows/agents.md` §2): a decision record before it
+ * acts (also when it holds or is blocked), and an execution record after. Keys are always in the order written
+ * here, so the same record gives the same bytes in the worker and in a browser re-checking the chain; `prev` is the
+ * SHA-256 of the previous record's bytes on the same topic, so a gap or an edit breaks the chain (A4).
+ */
+export const RECORD_VERSION = 1;
+
+/** HCS accepts 1,024 bytes per chunk; a record is one chunk, so it keeps one transaction id across retries. */
+export const MAX_RECORD_BYTES = 1024;
+
+/** The rationale's length on the topic; the full reasoning, when longer, lives in the agent's memory. */
+export const MAX_WHY_CHARS = 200;
+
+export type Sha256 = `0x${string}`;
+
+export type DecisionOutcome = "act" | "hold" | "blocked" | "asked";
+
+/** One guardrail as the agent weighed it: its limit, the value it saw, and whether it passed. */
+export interface Check {
+  name: string;
+  limit: string;
+  value: string;
+  pass: boolean;
+}
+
+/** One price the decision read, with the oracle's own second. */
+export interface Feed {
+  /** Supra pair id, or the pool's id for a pool price. */
+  src: string;
+  price: string;
+  ms: number;
+}
+
+export interface DecisionFields {
+  /** The agent's Hedera account. */
+  agent: EntityId;
+  /** The agent's own decision counter, from 1. */
+  n: number;
+  ts: number;
+  outcome: DecisionOutcome;
+  /** What it does (or would have done): `set_sigma`, `set_spread`, `hold_new_risk`, `swap`, `call_up`… */
+  action: string;
+  /** Where: an asset, a series, a pool. */
+  market: string | null;
+  /** The new value or the amount, as text so nothing rounds. */
+  size: string | null;
+  /** The value it replaces, or the price it acts at. */
+  px: string | null;
+  why: string;
+  checks: Check[];
+  feeds: Feed[];
+  /** SHA-256 of the exact inputs it decided on (kept in the database, shown on the decision page). */
+  inputs: Sha256;
+  /** The model and version, or null when a rule decided without one. */
+  model: string | null;
+}
+
+export type ExecutionStatus = "done" | "failed" | "refused" | "skipped";
+
+export interface ExecutionFields {
+  agent: EntityId;
+  /** The decision's `n`. */
+  ref: number;
+  ts: number;
+  status: ExecutionStatus;
+  /** The transaction's hash or Hedera id, or null when nothing was sent. */
+  tx: string | null;
+  /** What the network charged, in HBAR, as text. */
+  fee: string | null;
+  /** What it got: the amount out, the value now on chain, or the contract's refusal. */
+  fill: string | null;
+}
+
+/** The decision record's bytes, keys in their fixed order. Throws when it would not fit one HCS chunk. */
+export function decisionRecord(f: DecisionFields, prev: Sha256 | null): string {
+  return fit({
+    v: RECORD_VERSION,
+    t: "decision",
+    agent: f.agent,
+    n: f.n,
+    ts: f.ts,
+    outcome: f.outcome,
+    action: f.action,
+    market: f.market,
+    size: f.size,
+    px: f.px,
+    why: f.why.length > MAX_WHY_CHARS ? `${f.why.slice(0, MAX_WHY_CHARS - 1)}…` : f.why,
+    checks: f.checks.map((c) => ({ name: c.name, limit: c.limit, value: c.value, pass: c.pass })),
+    feeds: f.feeds.map((x) => ({ src: x.src, price: x.price, ms: x.ms })),
+    inputs: f.inputs,
+    model: f.model,
+    prev,
+  });
+}
+
+export function executionRecord(f: ExecutionFields, prev: Sha256 | null): string {
+  return fit({
+    v: RECORD_VERSION,
+    t: "execution",
+    agent: f.agent,
+    ref: f.ref,
+    ts: f.ts,
+    status: f.status,
+    tx: f.tx,
+    fee: f.fee,
+    fill: f.fill,
+    prev,
+  });
+}
+
+function fit(record: object): string {
+  const body = JSON.stringify(record);
+  const bytes = new TextEncoder().encode(body).length;
+  if (bytes > MAX_RECORD_BYTES)
+    throw new Error(`A record is ${bytes} bytes; one HCS chunk holds ${MAX_RECORD_BYTES}`);
+  return body;
+}
+
+/** SHA-256 of a record's bytes (or of any text, such as a decision's inputs): what the next record's `prev` holds. */
+export async function sha256(text: string): Promise<Sha256> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return `0x${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** JSON with object keys sorted at every depth and bigints as text: the bytes a decision's `inputs` hash is over. */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => {
+    if (typeof v === "bigint") return v.toString();
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)),
+      );
+    }
+    return v;
+  });
+}
+
+/**
+ * Checks a topic's records in sequence order: each `prev` is the hash of the record before it, and the first has
+ * none. Returns the index of the first record that breaks the chain, or null when it is whole.
+ */
+export async function brokenAt(records: readonly string[]): Promise<number | null> {
+  let prev: Sha256 | null = null;
+  for (const [i, body] of records.entries()) {
+    const parsed = JSON.parse(body) as { prev?: unknown };
+    if (parsed.prev !== prev) return i;
+    prev = await sha256(body);
+  }
+  return null;
+}
