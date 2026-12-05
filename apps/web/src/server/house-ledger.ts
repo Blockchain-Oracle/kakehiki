@@ -133,7 +133,6 @@ async function read(
     day,
     nowMs,
     settleMs: SETTLE_MS,
-    house,
     calls,
     ours: oursEvm,
     ourIds: new Set(ourAll),

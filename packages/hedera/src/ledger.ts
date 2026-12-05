@@ -44,6 +44,31 @@ function counterpartyOf(
   return (pick[0]?.account ?? null) as EntityId | null;
 }
 
+/**
+ * The part of a transaction's network fee `account` paid. It all falls on the payer; but a relayed EVM transaction
+ * names the relay as payer while the signer pays its gas, and the relay pays only what the signer's gas price falls
+ * short of. So for a transaction someone else paid, the account's share is what it lost less any value it sent to other
+ * user accounts (a swap's HBAR, a payment), never more than the fee itself.
+ */
+function feeShare(
+  transfers: readonly { account: string; amount: number }[],
+  account: EntityId,
+  payer: string,
+  own: bigint,
+  charged: bigint,
+): bigint {
+  if (payer === account) return charged;
+  const value = transfers
+    .filter(
+      (x) =>
+        x.account !== account && x.account !== payer && Number(x.account.split(".")[2]) >= FIRST_USER_ACCOUNT,
+    )
+    .reduce((sum, x) => sum + BigInt(x.amount), 0n);
+  const share = -own - value;
+  if (share <= 0n) return 0n;
+  return share < charged ? share : charged;
+}
+
 const tsMs = (consensus: string) => Math.floor(Number(consensus) * 1000);
 const tsArg = (ms: number) => `${Math.floor(ms / 1000)}.${String((ms % 1000) * 1_000_000).padStart(9, "0")}`;
 
@@ -68,14 +93,14 @@ export async function agentTransactions(
       const own = t.transfers
         .filter((x) => x.account === account)
         .reduce((sum, x) => sum + BigInt(x.amount), 0n);
+      const payer = t.transaction_id.split("-")[0] as EntityId;
       out.push({
         id: t.transaction_id,
         atMs: tsMs(t.consensus_timestamp),
         name: t.name,
         entityId: (t.entity_id ?? null) as EntityId | null,
         hbar: own,
-        fee: BigInt(t.charged_tx_fee),
-        payer: t.transaction_id.split("-")[0] as EntityId,
+        fee: feeShare(t.transfers, account, payer, own, BigInt(t.charged_tx_fee)),
         counterparty: counterpartyOf(t.transfers, account, own),
         ok: t.result === "SUCCESS",
       });

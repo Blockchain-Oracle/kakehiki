@@ -100,9 +100,9 @@ export const COST_KINDS: readonly CostKind[] = [
 
 /**
  * One transaction on the House agent's account, as the mirror node lists it. `hbar` is the account's own net change in
- * tinybars and `fee` what the network charged the sender. A relayed EVM transaction names the relay as its payer but is
- * charged to the account that signed it, so a House EVM transaction is told by its effect: HBAR leaving the House, or a
- * swap it made.
+ * tinybars and `fee` the part of the network's fee it paid: all of it when it paid, its gas when it signed an EVM
+ * transaction a relay sent (the relay covers only what the gas price falls short of), nothing when someone else's
+ * transaction moved HBAR to it.
  */
 export interface AgentTx {
   id: string;
@@ -113,8 +113,6 @@ export interface AgentTx {
   entityId: EntityId | null;
   hbar: bigint;
   fee: bigint;
-  /** The account in the transaction id. */
-  payer: EntityId;
   /** The other side of the House's HBAR: the account that gave the most, or took the most (fee accounts aside). */
   counterparty: EntityId | null;
   ok: boolean;
@@ -220,8 +218,6 @@ export function buildLedgerDay(input: {
   nowMs: number;
   /** How long after midnight the mirror node is trusted to hold the whole day. */
   settleMs: number;
-  /** The House agent's account. */
-  house: EntityId;
   calls: readonly LedgerCallIn[];
   /** Lower-case EVM addresses (aliases and long-zero) of every account we fund. */
   ours: ReadonlySet<string>;
@@ -273,9 +269,8 @@ export function buildLedgerDay(input: {
     const usd = (tinybar: bigint) => (Number(tinybar) / TINYBARS) * input.usdPerHbar(hourOf(tx.atMs));
     const kind = costKindOf(tx, input.costMap);
     const swap = tx.entityId !== null && input.costMap.swaps.includes(tx.entityId);
-    // The House bore the fee when it paid, or when its own EVM transaction moved its HBAR or swapped.
-    const bore = tx.payer === input.house || (tx.name === "ETHEREUMTRANSACTION" && (tx.hbar < zero || swap));
-    const fee = bore ? tx.fee : zero;
+    const fee = tx.fee;
+    // HBAR that moved besides the House's fee: a swap's proceeds, a top-up, or a payment it sent.
     const flow = tx.hbar + fee;
     if (fee > zero) {
       const sum = kinds.get(kind) ?? { count: 0, tinybar: zero, usd: 0 };
