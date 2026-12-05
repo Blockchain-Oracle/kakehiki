@@ -115,6 +115,25 @@ const HBAR_STEPS: Record<NavRange, { stepMs: number; count: number }> = {
   "1W": { stepMs: 6 * HOUR_MS, count: 28 },
   All: { stepMs: DAY_MS, count: 60 },
 };
+/** At most this many balance reads draw a young account's whole life. */
+const MAX_HBAR_POINTS = 60;
+
+/**
+ * The steps for a range. An account younger than the range is drawn over its own life instead, at the finest step that
+ * does it in 60 points: All samples a day apart, so an account a day old would be one straight line from its creation to
+ * now; it takes hourly points, and shows where its HBAR went in its first hours.
+ */
+function hbarSteps(range: NavRange, ageMs: number | null): { stepMs: number; count: number } {
+  const full = HBAR_STEPS[range];
+  if (ageMs === null || ageMs > full.stepMs * (full.count - 1)) return full;
+  for (const r of NAV_RANGES) {
+    const { stepMs } = HBAR_STEPS[r];
+    const count = Math.ceil(ageMs / stepMs) + 1;
+    if (count <= MAX_HBAR_POINTS) return { stepMs, count };
+  }
+  return full;
+}
+
 /** A point older than this has its snapshot for good, so it is kept; newer ones are read again. */
 const SETTLED_MS = 30 * 60_000;
 const hbarSeen = new Map<string, HbarPoint | null>();
@@ -135,7 +154,8 @@ export async function readHouseHbar(
   range: NavRange,
   nowMs = Date.now(),
 ): Promise<HbarPoint[]> {
-  const { stepMs, count } = HBAR_STEPS[range];
+  const createdMs = await accountCreatedMs(net, account).catch(() => null);
+  const { stepMs, count } = hbarSteps(range, createdMs === null ? null : nowMs - createdMs);
   const last = Math.floor(nowMs / stepMs) * stepMs;
   const instants = Array.from({ length: count }, (_, i) => last - (count - 1 - i) * stepMs);
   const [created, ...points] = await Promise.all([

@@ -26,14 +26,42 @@ import { AssetLogo } from "@/markets/asset-logo";
 import { seriesHref } from "@/markets/model";
 import type { HouseBooks } from "@/server/house-ledger";
 import { hashscanAccount, hashscanTopic, hashscanTx } from "@/wallet/sign";
-import { dollars, FIRST_BOOKS_DAY, formatSignedUsd, shiftDay, signedTone, utcDayOf } from "./model";
+import { dollars, FIRST_BOOKS_DAY, formatSignedUsd, shareOut, shiftDay, signedTone, utcDayOf } from "./model";
 import { useBooks, useCostTxs } from "./use-house";
 
-const TINYBARS = 1e8;
 const ROWS_PAGE = 20;
-const hbar = (tinybar: string | number) => (Number(tinybar) / TINYBARS).toFixed(2);
+/**
+ * Every figure as the page shows it, cut toward zero like every amount in the app (a balance never shows more than is
+ * held): dollars in whole cents, HBAR in hundredths. A total on the statement is added from these, so what a reader
+ * adds up is what the total says; where the exact amounts differ from that by a fraction, its note says so.
+ */
+const hundredthsOf = (tinybar: string | number) => Math.trunc(Number(tinybar) / 1e6);
+const centsOf = (usd: number) => Math.trunc(Math.round(usd * 1e6) / 1e4);
+const hbar = (tinybar: string | number) => (hundredthsOf(tinybar) / 100).toFixed(2);
 const hbarText = (tinybar: string | number) => `${hbar(tinybar)}\u00a0HBAR`;
 const signedHbar = (tinybar: number) => `${tinybar < 0 ? "−" : "+"}${hbarText(Math.abs(tinybar))}`;
+const signedHundredths = (h: number) => `${h < 0 ? "−" : "+"}${(Math.abs(h) / 100).toFixed(2)}\u00a0HBAR`;
+/** The network fees as their kinds show them, so the row adds up from the kinds it opens to. */
+/** The network fees row: the day's fees cut like every figure, in cents and in hundredths of an HBAR. */
+const feeCents = (ledger: HouseBooks["ledger"]) => centsOf(ledger.costs.kinds.reduce((n, k) => n + k.usd, 0));
+const feeHundredths = (ledger: HouseBooks["ledger"]) =>
+  hundredthsOf(ledger.costs.kinds.reduce((n, k) => n + Number(k.tinybar), 0));
+/** Each kind under the fees row as it shows, so the kinds add up to the row exactly (`shareOut`). */
+const kindsShown = (ledger: HouseBooks["ledger"]) => {
+  const kinds = ledger.costs.kinds;
+  const cents = shareOut(
+    kinds.map((k) => Math.round(k.usd * 1e6) / 1e4),
+    feeCents(ledger),
+  );
+  const hundredths = shareOut(
+    kinds.map((k) => Number(k.tinybar) / 1e6),
+    feeHundredths(ledger),
+  );
+  return kinds.map((k, i) => ({ cost: k, cents: cents[i] ?? 0, hundredths: hundredths[i] ?? 0 }));
+};
+/** Rounds ran if prices were recorded or rounds kept up that day; other fees (a topic, an association) don't say so. */
+const roundsRan = (ledger: HouseBooks["ledger"]) =>
+  ledger.costs.kinds.some((k) => (k.kind === "prices" || k.kind === "rounds") && k.count > 0);
 /** Under half a hundredth of an HBAR shows as 0.00: a difference that small isn't one. */
 const HBAR_SLACK = 500_000;
 /** A vault reading this close to midnight stands for the balance at midnight (the vault is read once a minute). */
@@ -133,11 +161,7 @@ export function Books({ net }: { net: Network }) {
           className={cn("flex flex-col gap-6 transition-opacity", query.isPlaceholderData && "opacity-60")}
         >
           <Statement net={net} books={shown} />
-          <Calls
-            net={net}
-            calls={shown.ledger.calls}
-            roundsRan={BigInt(shown.ledger.costs.tinybar) > BigInt(0)}
-          />
+          <Calls net={net} calls={shown.ledger.calls} roundsRan={roundsRan(shown.ledger)} />
         </div>
       )}
     </div>
@@ -330,11 +354,12 @@ function readNote(clock: ReturnType<typeof useClock>, readMs: number | null, atM
   return atMs - readMs <= READ_SLACK_MS ? at : HOUSE.books.vaultRead(clock.clock(readMs));
 }
 
-function AddsUp({ rounded }: { rounded?: boolean }) {
+/** "Adds up", and when the figures on screen are a fraction off the exact amounts, which fraction each row drops. */
+function AddsUp({ rounded, unit = "usd" }: { rounded?: boolean; unit?: "usd" | "hbar" }) {
   return (
     <span className="inline-flex items-center gap-1">
       <Check aria-hidden className="size-3.5 shrink-0 text-success" />
-      {rounded ? HOUSE.books.addsUpRounded : HOUSE.books.addsUp}
+      {rounded ? HOUSE.books.addsUpRounded[unit] : HOUSE.books.addsUp}
     </span>
   );
 }
@@ -393,7 +418,8 @@ function Closing({ books }: { books: HouseBooks }) {
     const changeBase = BigInt(capital.close.nav) - BigInt(capital.open.nav);
     const depositedBase = BigInt(balances.deposited);
     const restBase = changeBase - (BigInt(ledger.revenue.total) - BigInt(ledger.fees.total) + depositedBase);
-    const change = dollars(changeBase);
+    const changeCents = centsShown(capital.close.nav) - centsShown(capital.open.nav);
+    const change = Number(changeCents) / 100;
     const deposited = dollars(depositedBase);
     // The rows show whole cents: say so when the cents on screen are a cent off the change though the amounts close.
     const shown =
@@ -403,7 +429,7 @@ function Closing({ books }: { books: HouseBooks }) {
       centsShown(depositedBase);
     capitalNote =
       absBig(restBase) < HALF_CENT ? (
-        <AddsUp rounded={shown !== centsShown(changeBase)} />
+        <AddsUp rounded={shown !== changeCents} />
       ) : (
         HOUSE.books.openCalls(formatSignedUsd(dollars(restBase)))
       );
@@ -423,13 +449,19 @@ function Closing({ books }: { books: HouseBooks }) {
       sumTinybar(ledger.sent) -
       Number(ledger.costs.tinybar);
     const gap = change - rows;
+    const changeShown = hundredthsOf(hbar.close) - hundredthsOf(hbar.open);
+    const rowsShown =
+      hundredthsOf(sumTinybar(ledger.topUps)) +
+      hundredthsOf(ledger.bought.tinybar) -
+      hundredthsOf(sumTinybar(ledger.sent)) -
+      feeHundredths(ledger);
     hbarNote =
       Math.abs(gap) < HBAR_SLACK ? (
-        <AddsUp />
+        <AddsUp rounded={rowsShown !== changeShown} unit="hbar" />
       ) : (
         HOUSE.books.notInRows(signedHbar(gap).replace("\u00a0HBAR", ""))
       );
-    hbarSub = signedHbar(change);
+    hbarSub = signedHundredths(changeShown);
   }
 
   // The agent's USDC: settlement fees in (to the unit, from the vault's events), and what each swap moved.
@@ -442,13 +474,14 @@ function Closing({ books }: { books: HouseBooks }) {
     // The rows show whole cents (fees, then the USDC each kind of swap moved): a cent off says so, like the vault's.
     const shown =
       centsShown(ledger.fees.total) + centsShown(boughtUsdc(ledger)) + centsShown(soldUsdc(ledger));
+    const changeShown = centsShown(usdc.close) - centsShown(usdc.open);
     usdcNote =
       gap === BigInt(0) ? (
-        <AddsUp rounded={shown !== centsShown(change)} />
+        <AddsUp rounded={shown !== changeShown} />
       ) : (
         HOUSE.books.usdcNotInRows(formatSignedUsd(dollars(gap)))
       );
-    usdcSub = formatSignedUsd(dollars(change));
+    usdcSub = formatSignedUsd(Number(changeShown) / 100);
   }
 
   return (
@@ -490,7 +523,12 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
   const outside = dollars(ledger.revenue.outside);
   const ours = dollars(ledger.revenue.ours);
   const thinking = ledger.thinking;
-  const fees = ledger.costs.usd - thinking.usd;
+  const fees = feeCents(ledger) / 100;
+  const thinkingShown = centsOf(thinking.usd);
+  // The net and its outside-only line, added from the rows above as they show.
+  const costsShown = feeCents(ledger) + thinkingShown;
+  const netShown = Number(centsShown(ledger.revenue.outside) + centsShown(ledger.revenue.ours)) - costsShown;
+  const outsideShown = Number(centsShown(ledger.revenue.outside)) - costsShown;
   const feeCount = ledger.costs.kinds.reduce((n, k) => n + k.count, 0);
   const topUps = sumTinybar(ledger.topUps);
   const sold = sumTinybar(ledger.sent);
@@ -653,13 +691,20 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
             label={HOUSE.books.fees}
             note={HOUSE.books.times(feeCount)}
             value={formatSignedUsd(-fees)}
-            sub={hbarText(ledger.costs.tinybar)}
+            sub={`${(feeHundredths(ledger) / 100).toFixed(2)}\u00a0HBAR`}
             tone={signedTone(-fees)}
           >
             {() => (
               <div className="flex flex-col divide-y divide-surface3">
-                {ledger.costs.kinds.map((k) => (
-                  <KindRow key={k.kind} net={net} day={ledger.day} cost={k} />
+                {kindsShown(ledger).map(({ cost, cents, hundredths }) => (
+                  <KindRow
+                    key={cost.kind}
+                    net={net}
+                    day={ledger.day}
+                    cost={cost}
+                    cents={cents}
+                    hundredths={hundredths}
+                  />
                 ))}
               </div>
             )}
@@ -684,8 +729,8 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
               </>
             )
           }
-          value={formatSignedUsd(-thinking.usd)}
-          tone={signedTone(-thinking.usd)}
+          value={formatSignedUsd(-thinkingShown / 100)}
+          tone={signedTone(-thinkingShown / 100)}
         />
       </Group>
 
@@ -693,9 +738,9 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
         <Line
           label={HOUSE.books.net}
           note={HOUSE.books.netNote}
-          value={formatSignedUsd(ledger.netUsd)}
-          sub={HOUSE.books.netOutside(formatSignedUsd(outside - ledger.costs.usd))}
-          tone={signedTone(ledger.netUsd)}
+          value={formatSignedUsd(netShown / 100)}
+          sub={HOUSE.books.netOutside(formatSignedUsd(outsideShown / 100))}
+          tone={signedTone(netShown / 100)}
           strong
         />
       </div>
@@ -727,7 +772,20 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
 /** A transaction's kind in words: "Token association", or the mirror's own name in lower case. */
 const txName = (name: string) => HOUSE.books.txNames[name] ?? name.toLowerCase();
 
-function KindRow({ net, day, cost }: { net: Network; day: string; cost: LedgerCost }) {
+function KindRow({
+  net,
+  day,
+  cost,
+  cents,
+  hundredths,
+}: {
+  net: Network;
+  day: string;
+  cost: LedgerCost;
+  /** What it shows, shared out so the kinds add up to the fees row. */
+  cents: number;
+  hundredths: number;
+}) {
   const [open, setOpen] = useState(false);
   const query = useCostTxs(net, day, cost.kind as CostKind, open);
   return (
@@ -753,8 +811,8 @@ function KindRow({ net, day, cost }: { net: Network; day: string; cost: LedgerCo
           </span>
         </span>
         <span className="flex flex-col items-end">
-          <span className="text-neutral1">{formatUsd(cost.usd)}</span>
-          <span className="text-body-4 text-neutral2">{hbarText(cost.tinybar)}</span>
+          <span className="text-neutral1">{formatUsd(cents / 100)}</span>
+          <span className="text-body-4 text-neutral2">{`${(hundredths / 100).toFixed(2)}\u00a0HBAR`}</span>
         </span>
       </button>
       {open ? (

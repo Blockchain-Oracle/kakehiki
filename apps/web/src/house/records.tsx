@@ -99,13 +99,66 @@ function RoundName({ round, logo }: { round: FinishedRound; logo?: string }) {
   );
 }
 
+function SettlementsHead({ zone }: { zone: string }) {
+  return (
+    <thead className="text-body-4 whitespace-nowrap text-neutral2">
+      <tr>
+        <th className="py-2 pr-3 font-normal">{HOUSE.settlements.round}</th>
+        <th className="py-2 pr-3 text-right font-normal">{HOUSE.settlements.calls}</th>
+        <th className="py-2 pr-3 font-normal">{HOUSE.settlements.result}</th>
+        <th className="py-2 pr-3 text-right font-normal">{HOUSE.settlements.forHouse}</th>
+        <th className="py-2 pr-3 font-normal">{`${HOUSE.settlements.settled} · ${zone}`}</th>
+        <th className="py-2 text-right font-normal">
+          <span className="sr-only">{HOUSE.settlements.proof}</span>
+        </th>
+      </tr>
+    </thead>
+  );
+}
+
+/**
+ * Decisions while the House read is on its way, shaped like theirs: what it did with its outcome chip and the time, the
+ * reason under it, then the record's link.
+ */
+function DecisionsSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div role="status" aria-busy className="flex flex-col">
+      <span className="sr-only">{HOUSE.decisions.loading}</span>
+      {Array.from({ length: count }, (_, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders, never reordered
+          key={i}
+          className="flex flex-col gap-2.5 border-t border-surface3 py-3.5 first:border-t-0"
+        >
+          <span className="flex items-center gap-2">
+            <span className="h-4 w-36 animate-pulse rounded-8 bg-skeleton" />
+            <span className="h-4 w-12 animate-pulse rounded-8 bg-skeleton" />
+            <span className="ml-auto h-3 w-10 animate-pulse rounded-8 bg-skeleton" />
+          </span>
+          <span className="h-3.5 w-full max-w-md animate-pulse rounded-8 bg-skeleton" />
+          <span className="h-3 w-28 animate-pulse rounded-8 bg-skeleton" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Rounds the House settled with calls on them, with what each left it and its proof; 20 a page. */
 function Settlements({ net }: { net: Network }) {
   const clock = useClock();
   const query = useSettlements(net);
   const [proof, setProof] = useState<FinishedRound | null>(null);
   const rounds = query.data?.pages.flatMap((p) => p.rounds) ?? [];
-  if (query.isPending) return <RowsSkeleton label={HOUSE.settlements.loading} />;
+  // The table's header shows while its rows load, so nothing moves when they land.
+  if (query.isPending)
+    return (
+      <div className="flex flex-col gap-3">
+        <table className="hidden w-full text-left text-body-3 lg:table">
+          <SettlementsHead zone={clock.zoneName} />
+        </table>
+        <RowsSkeleton label={HOUSE.settlements.loading} />
+      </div>
+    );
   if (query.isError && rounds.length === 0)
     return <RetryNote text={HOUSE.settlements.failed} onRetry={() => void query.refetch()} />;
   if (rounds.length === 0)
@@ -113,18 +166,7 @@ function Settlements({ net }: { net: Network }) {
   return (
     <div className="flex flex-col gap-3">
       <table className="hidden w-full text-left text-body-3 tabular-nums lg:table">
-        <thead className="text-body-4 whitespace-nowrap text-neutral2">
-          <tr>
-            <th className="py-2 pr-3 font-normal">{HOUSE.settlements.round}</th>
-            <th className="py-2 pr-3 text-right font-normal">{HOUSE.settlements.calls}</th>
-            <th className="py-2 pr-3 font-normal">{HOUSE.settlements.result}</th>
-            <th className="py-2 pr-3 text-right font-normal">{HOUSE.settlements.forHouse}</th>
-            <th className="py-2 pr-3 font-normal">{`${HOUSE.settlements.settled} · ${clock.zoneName}`}</th>
-            <th className="py-2 text-right font-normal">
-              <span className="sr-only">{HOUSE.settlements.proof}</span>
-            </th>
-          </tr>
-        </thead>
+        <SettlementsHead zone={clock.zoneName} />
         <tbody>
           {rounds.map((r) => {
             const result = RESULT[resultOf(r)];
@@ -281,7 +323,7 @@ function Decisions({
   if (!agent) {
     if (state.isError)
       return <RetryNote text={HOUSE.decisions.failed} onRetry={() => void state.refetch()} />;
-    return <RowsSkeleton label={HOUSE.decisions.loading} />;
+    return <DecisionsSkeleton />;
   }
   if (agent.decisions === null)
     return <RetryNote text={HOUSE.decisions.failed} onRetry={() => void state.refetch()} />;

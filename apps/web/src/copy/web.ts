@@ -3,6 +3,9 @@
  * not here: they come from the availability graph (`condition()` in `@kakehiki/core`), so every surface says them the
  * same way. Places' names and blurbs live with their routes in `src/shell/places.ts`.
  */
+/** Basis points, one or many: "1 bp", "37 bps". */
+const bpsText = (bps: number) => `${bps}\u00a0${bps === 1 ? "bp" : "bps"}`;
+
 export const NAV = {
   skip: "Skip to content",
   home: "Kakehiki home",
@@ -299,7 +302,7 @@ export const PORTFOLIO = {
   rangeLabel: "Time range",
   over: { "1D": "past 24 h", "1W": "past week", All: "since it started" },
   chartLabel: (span: string, from: string, to: string) => `Total value ${span}: from ${from} to ${to}`,
-  chartFailed: "Couldn't read your value over time · try again",
+  chartFailed: "Couldn't read your value over time",
   chartYoung: "Your value over time shows here once the account is an hour old",
   /** Said to screen readers before the change, which shows its direction as a caret. */
   rose: "Up",
@@ -689,7 +692,7 @@ export const PROOF = {
   hcsPending: "Going to HCS",
   chainlink: "Chainlink then",
   chainlinkLine: (round: string, price: string, bps: number | null) =>
-    `#${round} · ${price}${bps === null ? "" : ` · ${bps}\u00a0bps apart`}`,
+    `#${round} · ${price}${bps === null ? "" : ` · ${bpsText(bps)} apart`}`,
   chainlinkMissing: "Couldn't read",
   missing: "Not recorded",
   settle: "Settle transaction",
@@ -996,7 +999,7 @@ export const HOUSE = {
   ranges: { "1D": "1D", "1W": "1W", All: "All" } as const,
   rangeLabel: "Chart span",
   chartLabel: (over: string, from: string, to: string) => `House capital ${over}: from ${from} to ${to}`,
-  chartFailed: "The chart didn't load · Retry",
+  chartFailed: "Couldn't read the capital's history from our index",
   chartYoung: "The chart fills in as the vault is read, about every 6 minutes",
   readAt: (ago: string) => `Read from the vault ${ago}`,
   stale: (time: string) => `Not updating · last read ${time}`,
@@ -1035,8 +1038,8 @@ export const HOUSE = {
     oracleUnknown: (asset: string) => `${asset} not read yet`,
     prices: "Prices",
     vault: "Vault",
-    chainlinkNear: (bps: number) => `${bps}\u00a0bps from Chainlink`,
-    chainlinkFar: (bps: number) => `${bps}\u00a0bps from Chainlink: its calls paused`,
+    chainlinkNear: (bps: number) => `${bpsText(bps)} from Chainlink`,
+    chainlinkFar: (bps: number) => `${bpsText(bps)} from Chainlink: its calls paused`,
     chainlinkUnknown: "Chainlink not read yet",
     assetPaused: (asset: string) => `${asset} paused by the guardian`,
     drawdownOk: "Capital down less than 20% in 24 h",
@@ -1176,7 +1179,10 @@ export const HOUSE = {
     beforeVault: "Before this vault opened",
     beforeAgent: "Before this account opened",
     addsUp: "Adds up with the rows above",
-    addsUpRounded: "Adds up · each row above drops its fraction of a cent",
+    addsUpRounded: {
+      usd: "Adds up · each row above drops its fraction of a cent",
+      hbar: "Adds up · each row above drops its fraction of a hundredth",
+    },
     openCalls: (amount: string) => `${amount} sits in calls open at either end`,
     deposited: (amount: string) => `with ${amount} deposited`,
     notInRows: (amount: string) => `${amount} HBAR isn't in these rows`,

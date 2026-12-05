@@ -11,6 +11,7 @@ import { formatHbar, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Amount } from "@/kit/amount";
 import { SpanTabs } from "@/kit/span-tabs";
+import { RetryNote } from "@/kit/states";
 import { TokenLogo } from "@/kit/token-logo";
 import { useHydrated } from "@/kit/use-hydrated";
 import { AccountNeedsYou } from "@/markets/needs-you-strip";
@@ -199,13 +200,7 @@ function ValueOverTime({
     <div className="mt-4 flex flex-col gap-3">
       <div className="h-44">
         {history.isError && line.length < 2 ? (
-          <button
-            type="button"
-            onClick={() => void history.refetch()}
-            className="flex size-full items-center justify-center rounded-16 bg-surface2 text-body-3 text-critical"
-          >
-            {PORTFOLIO.chartFailed}
-          </button>
+          <RetryNote fill text={PORTFOLIO.chartFailed} onRetry={() => void history.refetch()} />
         ) : history.data === undefined ? (
           <div
             role="status"

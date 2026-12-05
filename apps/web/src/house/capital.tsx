@@ -11,6 +11,7 @@ import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { SpanTabs } from "@/kit/span-tabs";
+import { RetryNote } from "@/kit/states";
 import { Tooltip } from "@/kit/tooltip";
 import { useOnline } from "@/live/online";
 import { withNow } from "@/portfolio/use-value-history";
@@ -34,6 +35,7 @@ export function Capital({
   net,
   vault,
   house,
+  held,
   range,
   onRange,
   nowMs,
@@ -43,6 +45,8 @@ export function Capital({
   net: Network;
   vault: VaultStatus;
   house: UseQueryResult<HouseAnswer>;
+  /** The last read that answered, kept while another range fails: the seed's deposit stays linked. */
+  held: HouseAnswer | null;
   range: NavRange;
   onRange: (range: NavRange) => void;
   nowMs: number;
@@ -63,7 +67,7 @@ export function Capital({
   const over = overLabel(range, first?.ms ?? null, vault.readAtMs, clock);
   // Offline, the last reading is all there is: it reads as stale at once, its age counting from then.
   const stale = !online || nowMs - vault.readAtMs > STALE_MS;
-  const deposits = house.data?.deposits ?? null;
+  const deposits = held?.deposits ?? null;
   const seed = deposits?.length === 1 ? deposits[0] : null;
 
   return (
@@ -104,13 +108,7 @@ export function Capital({
 
       <div className="h-44 md:h-56">
         {(house.isError || house.data?.nav === null) && line.length < 2 ? (
-          <button
-            type="button"
-            onClick={() => void house.refetch()}
-            className="flex size-full items-center justify-center rounded-16 bg-surface2 text-body-3 text-critical"
-          >
-            {HOUSE.chartFailed}
-          </button>
+          <RetryNote fill text={HOUSE.chartFailed} onRetry={() => void house.refetch()} />
         ) : house.data === undefined ? (
           <div
             role="status"

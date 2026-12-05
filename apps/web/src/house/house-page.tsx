@@ -25,7 +25,7 @@ import { Capital, CapitalSkeleton } from "./capital";
 import { type HouseState, houseState } from "./model";
 import { HouseRail } from "./rail";
 import { HouseRecords } from "./records";
-import { useHouse, useHouseRefresh } from "./use-house";
+import { useHeldHouse, useHouse, useHouseRefresh } from "./use-house";
 
 const DAY_MS = 86_400_000;
 
@@ -57,7 +57,8 @@ export function HousePage({
   const status = board ? freshStatus(board, view) : null;
   const vault = status?.vault ?? null;
   const state = houseState(live, vault);
-  const agent = house.data?.agent ?? null;
+  const held = useHeldHouse(house, net);
+  const agent = held?.agent ?? null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -87,6 +88,7 @@ export function HousePage({
               net={net}
               vault={vault}
               house={house}
+              held={held}
               range={range}
               onRange={setRange}
               nowMs={nowMs}
@@ -114,6 +116,7 @@ export function HousePage({
             status={status}
             agent={agent}
             agentState={house}
+            held={held}
             nowMs={nowMs}
             vaultFailed={boardFailed && !vault}
             className="xxl:col-start-2 xxl:row-span-2 xxl:row-start-1"

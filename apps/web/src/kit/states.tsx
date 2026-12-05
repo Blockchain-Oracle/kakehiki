@@ -51,16 +51,23 @@ export function EmptyNote({ title, body, className }: { title: string; body?: st
 export function RetryNote({
   text,
   onRetry,
+  fill,
   className,
 }: {
   text: string;
   onRetry: () => void;
+  /** Fills the box it stands in for (a chart's), its words over the button. */
+  fill?: boolean;
   className?: string;
 }) {
   return (
     <div
       role="alert"
-      className={cn("flex items-center justify-between gap-3 rounded-16 bg-surface2 p-4", className)}
+      className={cn(
+        "flex gap-3 rounded-16 bg-surface2 p-4",
+        fill ? "size-full flex-col items-center justify-center text-center" : "items-center justify-between",
+        className,
+      )}
     >
       <p className="text-body-3 text-neutral1">{text}</p>
       <Button size="xsmall" emphasis="secondary" onClick={onRetry}>

@@ -4,7 +4,7 @@ import type { CostKind, LedgerCostTx, Network } from "@kakehiki/core";
 import type { FinishedRound } from "@kakehiki/db";
 import type { TopicDecision } from "@kakehiki/hedera";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type ChainEvent, useChainEvents } from "@/live/stream";
 import type { HouseAnswer, NavRange } from "@/server/house";
 import type { HouseBooks } from "@/server/house-ledger";
@@ -36,6 +36,18 @@ export function useHouse(net: Network, range: NavRange, initial: HouseAnswer | n
     staleTime: 30_000,
     refetchInterval: HOUSE_REFETCH_MS,
   });
+}
+
+/**
+ * The House read for the range on screen or, while that one fails, the last one that answered on this network: a range
+ * that won't load costs its chart, not the House agent, the hold's link or the seed's deposit, which every range carries.
+ */
+export function useHeldHouse(house: { data?: HouseAnswer }, net: Network): HouseAnswer | null {
+  const [held, setHeld] = useState<{ net: Network; answer: HouseAnswer } | null>(null);
+  useEffect(() => {
+    if (house.data) setHeld({ net, answer: house.data });
+  }, [house.data, net]);
+  return house.data ?? (held?.net === net ? held.answer : null);
 }
 
 /** Rounds the House settled with calls on them, 20 a page, newest first. */

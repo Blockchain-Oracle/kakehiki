@@ -34,6 +34,7 @@ export function HouseRail({
   status,
   agent,
   agentState,
+  held,
   nowMs,
   vaultFailed,
   className,
@@ -43,6 +44,8 @@ export function HouseRail({
   status: LiveStatus | null;
   agent: HouseAgent | null;
   agentState: UseQueryResult<HouseAnswer>;
+  /** The last read that answered, kept while another range fails (`useHeldHouse`). */
+  held: HouseAnswer | null;
   nowMs: number;
   /** The vault couldn't be read: the cards that read it step aside (the page says why) rather than load forever. */
   vaultFailed: boolean;
@@ -65,14 +68,14 @@ export function HouseRail({
       {vault ? <Limits vault={vault} /> : waiting(HOUSE.limits.title, 4)}
       {board && status ? <Exposure board={board} /> : waiting(HOUSE.exposure.title, 3)}
       {status ? (
-        <SafetyChecks net={net} status={status} nowMs={nowMs} deposits={agentState.data?.deposits ?? null} />
+        <SafetyChecks net={net} status={status} nowMs={nowMs} deposits={held?.deposits ?? null} />
       ) : (
         waiting(HOUSE.checks.title, 5)
       )}
       <AgentCard
         net={net}
         agent={agent}
-        history={agentState.data ?? null}
+        history={held}
         dim={agentState.isPlaceholderData}
         failed={agentState.isError && !agent}
         onRetry={() => void agentState.refetch()}

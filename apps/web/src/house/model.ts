@@ -51,6 +51,23 @@ export function houseState(live: boolean, vault: VaultStatus | null): HouseState
 const USDC = 1e6;
 export const dollars = (base: string | bigint) => Number(base) / USDC;
 
+/**
+ * Whole units for parts that must add up to their total as shown (largest remainder): each part is cut to a whole
+ * unit, then the units the cutting lost go one each to the parts that lost most, until they reach `total`. Every part
+ * stays within one unit of its exact value. `exact` are non-negative amounts in the unit (cents, hundredths).
+ */
+export function shareOut(exact: readonly number[], total: number): number[] {
+  const whole = exact.map((x) => Math.floor(x + 1e-9));
+  let left = total - whole.reduce((n, w) => n + w, 0);
+  const byLoss = exact.map((x, i) => ({ i, loss: x - (whole[i] ?? 0) })).sort((a, b) => b.loss - a.loss);
+  for (const { i } of byLoss) {
+    if (left <= 0) break;
+    whole[i] = (whole[i] ?? 0) + 1;
+    left -= 1;
+  }
+  return whole;
+}
+
 /** "+$0.30" · "−$0.27" · "$0.00". */
 export function formatSignedUsd(value: number): string {
   if (Math.abs(value) < 0.005) return formatUsd(0);

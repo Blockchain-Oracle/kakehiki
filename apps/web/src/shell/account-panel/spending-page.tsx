@@ -1,6 +1,7 @@
 "use client";
 
 import { condition, SPENDING_LIMIT } from "@kakehiki/core";
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { ACCOUNT, SPENDING } from "@/copy/web";
 import { FlowStatus } from "@/flow/flow-status";
@@ -101,9 +102,10 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
           <p className="text-body-4 text-neutral2">{SPENDING.vaultHint}</p>
         </div>
         {limit.isError ? (
-          <button type="button" onClick={() => void limit.refetch()} className="text-body-3 text-critical">
+          <Button size="xsmall" emphasis="secondary" onClick={() => void limit.refetch()}>
+            <RefreshCw aria-hidden />
             {ACCOUNT.retry}
-          </button>
+          </Button>
         ) : current === undefined ? (
           <span aria-hidden className="h-5 w-24 animate-pulse rounded-8 bg-skeleton" />
         ) : (
