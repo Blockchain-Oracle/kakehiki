@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { HOUSE_RULES } from "@kakehiki/core";
+import { HOUSE_RULES, liveAnchorNav } from "@kakehiki/core";
 import { decide, type HouseView, lean, skewFor, spreadFor, tiltFor } from "./policy";
 import { decidePool } from "./pool";
 
@@ -112,6 +112,20 @@ describe("House levers", () => {
   it("holds on a 15% fall in 24 h even with principal intact", () => {
     const hold = decide(view({ anchorNav: 34n * USDC })).find((i) => i.kind === "hold");
     assert.ok(hold?.kind === "hold" && hold.held);
+  });
+
+  it("lets a 24 h hold go once its anchor is a day old, though nothing rolled the anchor while held", () => {
+    // Held on a fall from 34 to 28 (17.6% in 24 h); the vault only rolls its anchor on new risk, which a hold stops.
+    const anchorAt = 1_800_000_000n;
+    const nav = 28n * USDC;
+    const at = (hoursLater: number) => {
+      const nowS = Number(anchorAt) + hoursLater * 3_600;
+      const anchorNav = liveAnchorNav(nav, 34n * USDC, anchorAt, nowS);
+      return decide(view({ nav, anchorNav, houseHold: true })).find((i) => i.kind === "hold");
+    };
+    assert.equal(at(23.99), undefined, "still inside the day: stays held");
+    const resume = at(24);
+    assert.ok(resume?.kind === "hold" && resume.held === false);
   });
 
   it("refills its float from USDC, and says why when it can't", () => {

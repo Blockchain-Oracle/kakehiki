@@ -6,6 +6,7 @@ import {
   type Feed,
   HOUSE_RULES,
   houseVaultAbi,
+  liveAnchorNav,
   PRICE_RULES,
   roundBookAbi,
   SUPRA_PAIRS,
@@ -164,6 +165,7 @@ export class HouseAgent {
       nav,
       principal,
       anchorNav,
+      anchorAt,
       houseHold,
       sigmaBps,
       spread,
@@ -179,6 +181,7 @@ export class HouseAgent {
       client.readContract({ ...this.vault, functionName: "nav" }),
       client.readContract({ ...this.vault, functionName: "principal" }),
       client.readContract({ ...this.vault, functionName: "anchorNav" }),
+      client.readContract({ ...this.vault, functionName: "anchorAt" }),
       client.readContract({ ...this.vault, functionName: "houseHold" }),
       Promise.all(
         ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "sigmaBps", args: [i] })),
@@ -222,7 +225,8 @@ export class HouseAgent {
       nowMs: now,
       nav,
       principal,
-      anchorNav,
+      // The anchor the vault will hold at its next new-risk call, so a hold can end once a loss leaves the window.
+      anchorNav: liveAnchorNav(nav, anchorNav, anchorAt, nowS),
       houseHold,
       sigmaBps: sigmaBps.map(Number),
       spread,

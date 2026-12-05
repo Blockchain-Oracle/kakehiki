@@ -123,6 +123,18 @@ export const BREAKERS = {
   floorOfPrincipalBps: 7_000,
 } as const;
 
+/** How long the vault keeps its drawdown anchor before rolling it to the NAV (HouseVault `DAY`). */
+export const ANCHOR_LIFE_S = 86_400;
+
+/**
+ * The drawdown anchor the vault will use at its next new-risk call: the stored one while it is younger than a day,
+ * otherwise the NAV itself, since that call rolls it first. While the House holds new risk nothing rolls the stored
+ * anchor, so judging against it would keep a market stopped after the loss has left the 24-hour window.
+ */
+export function liveAnchorNav(nav: bigint, anchorNav: bigint, anchorAtS: bigint, nowS: number): bigint {
+  return BigInt(nowS) >= anchorAtS + BigInt(ANCHOR_LIFE_S) ? nav : anchorNav;
+}
+
 /** Mainnet seed is Abu's $50 (asks.md, 4 Dec 2026). Testnet's is set when the test vault is funded. */
 export const HOUSE_SEED: Record<Network, bigint | null> = {
   mainnet: usd(50),
