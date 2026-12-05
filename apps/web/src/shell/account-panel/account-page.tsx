@@ -22,6 +22,7 @@ import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
 import { formatAgo, formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
+import { Amount } from "@/kit/amount";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { CopyButton } from "@/kit/copy-button";
@@ -110,9 +111,9 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
       ) : null}
 
       <div className="mt-3">
-        {fresh === account.key ? <p className="text-body-3 text-accent1-ink">{CONNECT.isThisYou}</p> : null}
+        {fresh === account.key ? <p className="text-body-3 text-neutral2">{CONNECT.isThisYou}</p> : null}
         <div className="flex items-center gap-1">
-          <h2 className="truncate text-heading-3 text-neutral1">
+          <h2 className="truncate font-mono text-heading-3 text-neutral1">
             {accountId ?? shortAddress(account.evmAddress ?? "")}
           </h2>
           <CopyButton
@@ -164,7 +165,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           </button>
         ) : snapshot.data === null || total !== null ? (
           // No account at the address yet holds nothing: $0.00 here, and why in the readiness steps below.
-          <p className="text-heading-2 text-neutral1 tabular-nums">{money(formatUsd(total ?? 0))}</p>
+          <Amount value={money(formatUsd(total ?? 0))} className="block text-heading-2 text-neutral1" />
         ) : (
           <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
         )}

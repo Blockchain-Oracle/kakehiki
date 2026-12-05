@@ -48,6 +48,7 @@ export function ReadinessCard({
   });
   const next = result.steps.find((step) => !step.done);
   const doneCount = result.steps.filter((step) => step.done).length;
+  const stepCount = result.steps.length + (result.blocker ? 1 : 0);
   const online = useOnline();
 
   // Offline, or a read that failed: what's cached may be out of date, so readiness is unknown, never a stale "Ready".
@@ -77,7 +78,7 @@ export function ReadinessCard({
             result.ready ? "bg-success/12 text-success" : "bg-surface2 text-neutral2",
           )}
         >
-          {result.ready ? READINESS.ready : `${doneCount}/${result.steps.length}`}
+          {result.ready ? READINESS.ready : READINESS.progress(doneCount, stepCount)}
         </span>
       </div>
       {result.blocker && result.blocker.id === "hashpack-reconnect" ? (

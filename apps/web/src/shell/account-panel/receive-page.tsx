@@ -1,6 +1,7 @@
 "use client";
 
 import { NETWORK_NAMES } from "@kakehiki/core";
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { ACCOUNT, RECEIVE } from "@/copy/web";
 import { CopyButton } from "@/kit/copy-button";
@@ -48,7 +49,8 @@ export function ReceivePage({ account }: { account: ActiveAccount }) {
             copiedLabel={ACCOUNT.copied}
           />
         </div>
-        <p className="rounded-12 bg-warning-secondary px-3 py-2 text-center text-body-3 text-warning">
+        <p className="flex items-center justify-center gap-2 rounded-12 bg-warning-secondary px-3 py-2 text-body-3 text-neutral1">
+          <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning" />
           {RECEIVE.only(NETWORK_NAMES[network])}
         </p>
       </div>

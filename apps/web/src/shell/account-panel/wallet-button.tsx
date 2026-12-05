@@ -57,7 +57,7 @@ export function WalletButton({
             <span className="sr-only"> · {id}</span>
           </span>
         ) : (
-          <span className="truncate tabular-nums">{id}</span>
+          <span className="truncate font-mono">{id}</span>
         )}
       </button>
     );

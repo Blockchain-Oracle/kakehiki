@@ -2,7 +2,7 @@
 
 import { condition, HBAR_DECIMALS, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck } from "lucide-react";
+import { Check, CircleCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ACCOUNT, SEND } from "@/copy/web";
 import { FlowStatus } from "@/flow/flow-status";
@@ -53,6 +53,10 @@ export function SendPage({ account }: { account: ActiveAccount }) {
     return () => window.clearTimeout(timer);
   }, [to]);
 
+  // WHBAR only when there is some to send; everyone can send HBAR and USDC.
+  const offered = TOKENS.filter(
+    (symbol) => symbol !== "WHBAR" || (snapshot.data?.whbar ?? BigInt(0)) > BigInt(0),
+  );
   // WHBAR is HBAR wrapped by SaucerSwap: the same 8 decimals.
   const decimals = token === "USDC" ? USDC_DECIMALS : HBAR_DECIMALS;
   const format = (units: bigint) => (token === "USDC" ? formatUsdc(units) : formatHbar(units));
@@ -70,7 +74,7 @@ export function SendPage({ account }: { account: ActiveAccount }) {
     staleTime: 10_000,
   });
   const target = destination.data;
-  let toHint: { text: string; ok: boolean } | null = null;
+  let toHint: { text: string; ok: boolean; confirmed?: boolean } | null = null;
   if (debounced && !wellFormed) toHint = { text: SEND.badFormat, ok: false };
   else if (self) toHint = { text: SEND.self, ok: false };
   else if (wellFormed && destination.isPending) toHint = { text: SEND.checking, ok: true };
@@ -78,7 +82,7 @@ export function SendPage({ account }: { account: ActiveAccount }) {
   else if (wellFormed && target === null)
     toHint = { text: token === "HBAR" ? SEND.noAccount : SEND.noAccountToken, ok: token === "HBAR" };
   else if (target && !canReceive(target, token)) toHint = { text: SEND.cantHold(token), ok: false };
-  else if (target) toHint = { text: SEND.found, ok: true };
+  else if (target) toHint = { text: SEND.found(token), ok: true, confirmed: true };
 
   // The main button names what's missing until the send is ready (the graph's rule: every "can't" says why).
   let reason: string | null = null;
@@ -207,7 +211,7 @@ export function SendPage({ account }: { account: ActiveAccount }) {
           label={SEND.token}
           value={token}
           onValueChange={setToken}
-          options={TOKENS.map((symbol) => ({
+          options={offered.map((symbol) => ({
             value: symbol,
             label: symbol,
             icon: <TokenLogo symbol={symbol} />,
@@ -254,9 +258,13 @@ export function SendPage({ account }: { account: ActiveAccount }) {
           />
           {toHint ? (
             <span
-              className={cn("text-body-4", toHint.ok ? "text-neutral2" : "text-critical")}
+              className={cn(
+                "flex items-center gap-1 text-body-4",
+                toHint.confirmed ? "text-success" : toHint.ok ? "text-neutral2" : "text-critical",
+              )}
               aria-live="polite"
             >
+              {toHint.confirmed ? <Check aria-hidden className="size-3.5 shrink-0" /> : null}
               {toHint.text}
             </span>
           ) : null}

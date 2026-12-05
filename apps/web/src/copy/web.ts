@@ -149,6 +149,7 @@ export const READINESS = {
   offline: "You're offline · readiness shows again when you're back",
   title: "Ready to call",
   ready: "Ready",
+  progress: (done: number, of: number) => `${done} of ${of}`,
   steps: {
     active: "Account active",
     fees: "HBAR for fees",
@@ -188,7 +189,8 @@ export const SEND = {
   noAccountToken: "No Hedera account there yet · send HBAR first",
   cantHold: (token: string) =>
     `That account can't hold ${token} yet · its owner allows ${token} in their wallet first`,
-  found: "Hedera account found",
+  found: (token: string) =>
+    token === "HBAR" ? "Hedera account found" : `Hedera account · can receive ${token}`,
   unknown: "Couldn't check that account · Retry",
   tooMuch: "More than you have",
   enterAmount: "Enter an amount",

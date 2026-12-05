@@ -7,6 +7,7 @@ import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
 import { formatHbar, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
+import { Amount } from "@/kit/amount";
 import { TokenLogo } from "@/kit/token-logo";
 import { useHydrated } from "@/kit/use-hydrated";
 import { useDeviceSettings } from "@/settings/store";
@@ -75,7 +76,7 @@ function Overview({ account }: { account: ActiveAccount }) {
       <section>
         <div className="flex items-center gap-3">
           <AccountAvatar seed={accountId ?? account.evmAddress ?? account.key} size={40} />
-          <span className="min-w-0 truncate text-subheading-1 text-neutral1">
+          <span className="min-w-0 truncate font-mono text-subheading-1 text-neutral1">
             {accountId ?? shortAddress(account.evmAddress ?? "")}
           </span>
         </div>
@@ -90,11 +91,11 @@ function Overview({ account }: { account: ActiveAccount }) {
           </button>
         ) : data === null ? (
           <>
-            <p className="text-heading-1 text-neutral1 tabular-nums">{money(formatUsd(0))}</p>
+            <Amount value={money(formatUsd(0))} className="block text-heading-1 text-neutral1" />
             <p className="text-body-3 text-neutral2">{PORTFOLIO.noAccount}</p>
           </>
         ) : total !== null ? (
-          <p className="text-heading-1 text-neutral1 tabular-nums">{money(formatUsd(total))}</p>
+          <Amount value={money(formatUsd(total))} className="block text-heading-1 text-neutral1" />
         ) : (
           <span aria-hidden className="mt-1 block h-14 w-48 animate-pulse rounded-16 bg-surface2" />
         )}

@@ -40,7 +40,8 @@ export function formatHbar(tinybars: bigint): string {
   return fromUnits(tinybars, HBAR_DECIMALS, places);
 }
 
-const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+// Cut to the cent like every token amount (3.589 USDC reads 3.58 and $3.58): a total never shows more than is held.
+const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", roundingMode: "trunc" });
 export function formatUsd(dollars: number): string {
   return USD.format(dollars);
 }

@@ -40,7 +40,7 @@ export function WalletsPage() {
                   setPanelPage("main");
                 }}
                 className={cn(
-                  "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-12 px-2 text-left hover:bg-surface2",
+                  "flex min-h-14 w-full items-center gap-3 rounded-16 px-4 text-left hover:bg-surface2",
                   chosen && "bg-surface2",
                 )}
               >
@@ -50,7 +50,7 @@ export function WalletsPage() {
                   badge={account.wallet.logo || undefined}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body-2 text-neutral1">{id}</span>
+                  <span className="block truncate font-mono text-body-2 text-neutral1">{id}</span>
                   <span className="block text-body-4 text-neutral2">
                     {account.source === "test" ? ACCOUNT.testBadge : account.wallet.name} ·{" "}
                     {networkName(account.walletNetwork)}
