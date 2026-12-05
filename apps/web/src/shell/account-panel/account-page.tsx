@@ -1,13 +1,25 @@
 "use client";
 
-import { condition, HBAR_DECIMALS, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
+import { condition, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownLeft, ArrowUpRight, Droplet, ExternalLink, KeyRound, Power, Settings } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Droplet,
+  ExternalLink,
+  KeyRound,
+  Power,
+  Settings,
+} from "lucide-react";
+import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { switchChain } from "wagmi/actions";
-import { ACCOUNT, CONNECT, PANEL, SYSTEM, TEST_ACCOUNT_COPY, TOP_UP } from "@/copy/web";
-import { formatHbar, formatTime, formatUsd, formatUsdc, HIDDEN, shortAddress, USDC_DECIMALS } from "@/format";
+import { ACCOUNT, ACTIVITY, CONNECT, PANEL, SYSTEM, TEST_ACCOUNT_COPY, TOP_UP } from "@/copy/web";
+import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
+import { useActivity } from "@/flow/use-money-action";
+import { formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -15,9 +27,11 @@ import { CopyButton } from "@/kit/copy-button";
 import { IconButton } from "@/kit/icon-button";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
+import { useMoney } from "@/settings/use-money";
 import { getTestFunds, nextTopUp } from "@/wallet/account-actions";
 import {
   type ActiveAccount,
+  accountValue,
   markFresh,
   useAccountSnapshot,
   useFreshKey,
@@ -31,8 +45,6 @@ import { useShell } from "../shell-state";
 import { ReadinessCard } from "./readiness-card";
 
 const CHAIN_ID = { testnet: 296, mainnet: 295 } as const;
-const HBAR_UNIT = 10 ** HBAR_DECIMALS;
-const USDC_UNIT = 10 ** USDC_DECIMALS;
 
 /**
  * Your account, once something is connected: who it is (asked "Is this you?" right after connecting), the network its
@@ -41,7 +53,7 @@ const USDC_UNIT = 10 ** USDC_DECIMALS;
  */
 export function AccountPage({ account }: { account: ActiveAccount }) {
   const { setPanelPage } = useShell();
-  const { network, hideAmounts } = useDeviceSettings();
+  const { network } = useDeviceSettings();
   const fresh = useFreshKey();
   const snapshot = useAccountSnapshot(account);
   const price = useHbarUsd();
@@ -52,12 +64,8 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
   // "Is this you?" asks once, right after connecting; it goes when the panel closes.
   useEffect(() => () => markFresh(null), []);
 
-  const hbar = snapshot.data ? Number(snapshot.data.tinybars) / HBAR_UNIT : null;
-  const usdc = snapshot.data?.usdc != null ? Number(snapshot.data.usdc) / USDC_UNIT : 0;
-  // WHBAR is HBAR wrapped by SaucerSwap, one for one, so it is valued at HBAR's price.
-  const whbar = snapshot.data?.whbar ? Number(snapshot.data.whbar) / HBAR_UNIT : 0;
-  const total = hbar !== null && price.data !== undefined ? usdc + (hbar + whbar) * price.data : null;
-  const money = (text: string) => (hideAmounts ? HIDDEN : text);
+  const { hbar, usdc, whbar, total } = accountValue(snapshot.data, price.data);
+  const money = useMoney();
 
   return (
     <div>
@@ -208,6 +216,8 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
         <ReadinessCard account={account} snapshot={snapshot.data} />
       ) : null}
 
+      {accountId ? <LatestActivity accountId={accountId} /> : null}
+
       {!test && network === "testnet" ? (
         <div className="mt-4 flex flex-col gap-1 text-body-3">
           <ExternalRow href={TEST_FAUCETS.hbar} icon={<Droplet />}>
@@ -229,6 +239,52 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
         </button>
       ) : null}
     </div>
+  );
+}
+
+const LATEST = 3;
+
+/** The three latest actions, spinning while one is open, and the way to the whole list (Portfolio). */
+function LatestActivity({ accountId }: { accountId: string }) {
+  const { network } = useDeviceSettings();
+  const { closePanel } = useShell();
+  const activity = useActivity(network, accountId, LATEST);
+  const rows = activity.data?.activity;
+  const pending = activity.data?.pending ?? 0;
+  return (
+    <section className="mt-5" aria-busy={pending > 0 || undefined}>
+      <h3 className="pb-1 text-body-3 text-neutral2">
+        {ACTIVITY.latest}
+        {pending > 0 ? <span className="text-accent1"> · {ACTIVITY.pending(pending)}</span> : null}
+      </h3>
+      {activity.isError ? (
+        <button
+          type="button"
+          onClick={() => void activity.refetch()}
+          className="min-h-10 text-body-3 text-critical underline-offset-2 hover:underline"
+        >
+          {ACTIVITY.loadFailed} · {ACTIVITY.retry}
+        </button>
+      ) : rows === undefined ? (
+        <ActivitySkeleton count={LATEST} />
+      ) : rows.length === 0 ? (
+        <p className="py-2 text-body-3 text-neutral2">{ACTIVITY.emptyBody}</p>
+      ) : (
+        <div className="flex flex-col">
+          {rows.map((row) => (
+            <ActivityItem key={row.clientRef} row={row} network={network} />
+          ))}
+        </div>
+      )}
+      <Link
+        href="/portfolio"
+        onClick={closePanel}
+        className="-mx-2 mt-1 flex min-h-10 items-center gap-2 rounded-12 px-2 text-body-3 text-neutral1 hover:bg-surface2 [&_svg]:size-4 [&_svg]:text-neutral2"
+      >
+        <span className="flex-1">{ACTIVITY.viewPortfolio}</span>
+        <ArrowRight />
+      </Link>
+    </section>
   );
 }
 

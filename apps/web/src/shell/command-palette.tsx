@@ -28,7 +28,7 @@ import { useOnline } from "@/live/online";
 import type { ThemeChoice } from "@/settings/device";
 import { deviceSettings, useDeviceSettings } from "@/settings/store";
 import { useNetworkSwitch } from "./network-switch";
-import { MENU_LINKS, TABS } from "./places";
+import { MENU_LINKS, TABS, YOUR_PLACES } from "./places";
 import { useShell } from "./shell-state";
 
 /**
@@ -201,7 +201,7 @@ function useCommands(): Group[] {
 
   return useMemo(() => {
     const other: Network = settings.network === "testnet" ? "mainnet" : "testnet";
-    const places: Command[] = [...TABS, ...MENU_LINKS].map((place) => ({
+    const places: Command[] = [...TABS, ...YOUR_PLACES, ...MENU_LINKS].map((place) => ({
       id: `go:${place.href}`,
       label: place.label,
       hint: place.blurb,

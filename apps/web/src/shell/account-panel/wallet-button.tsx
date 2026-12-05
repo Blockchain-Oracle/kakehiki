@@ -2,18 +2,20 @@
 
 import type { ComponentProps } from "react";
 import { useSyncExternalStore } from "react";
-import { NAV, TEST_ACCOUNT_COPY } from "@/copy/web";
+import { ACTIVITY, NAV, TEST_ACCOUNT_COPY } from "@/copy/web";
+import { useActivity } from "@/flow/use-money-action";
 import { shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { buttonClass } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { useDeviceSettings } from "@/settings/store";
 import type { ActiveAccount } from "@/wallet/active-account";
 import { testAccountStore } from "@/wallet/test-account";
 
 /**
  * The nav's wallet button, which opens the account panel: "Get started" (pink) with nothing connected, your avatar and
- * `0.0.x` once something is, and "Reconnecting your wallet…" while a saved wallet comes back after a reload (never an
- * error). It takes the trigger props the panel hands it, so it opens the popover or the phone sheet.
+ * `0.0.x` once something is ("1 pending", spinning, while an action is unsettled), and "Reconnecting your wallet…"
+ * while a saved wallet comes back after a reload (never an error). It takes the trigger props the panel hands it, so it opens the popover or the phone sheet.
  */
 export function WalletButton({
   active,
@@ -26,6 +28,10 @@ export function WalletButton({
     testAccountStore.getSnapshot,
     testAccountStore.getServerSnapshot,
   );
+  const { network } = useDeviceSettings();
+  // The same query as the panel's latest rows, so opening the panel costs no second read.
+  const activity = useActivity(network, active?.accountId ?? null, 3);
+  const pending = activity.data?.pending ?? 0;
 
   if (active) {
     const id = active.accountId ?? shortAddress(active.evmAddress ?? "");
@@ -41,7 +47,18 @@ export function WalletButton({
         <span className="shrink-0">
           <AccountAvatar seed={active.accountId ?? active.evmAddress ?? active.key} size={28} />
         </span>
-        <span className="truncate tabular-nums">{id}</span>
+        {pending > 0 ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-accent1">
+            <span
+              aria-hidden
+              className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent1 border-r-transparent"
+            />
+            <span className="truncate">{ACTIVITY.pending(pending)}</span>
+            <span className="sr-only"> · {id}</span>
+          </span>
+        ) : (
+          <span className="truncate tabular-nums">{id}</span>
+        )}
       </button>
     );
   }

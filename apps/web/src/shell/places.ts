@@ -3,15 +3,16 @@ import {
   ChartNoAxesCombined,
   FileText,
   HandCoins,
+  History,
   type LucideIcon,
   ShieldCheck,
   Vault,
+  WalletCards,
 } from "lucide-react";
 
 /**
  * The places the app has, in one list for the nav, the product menu, the phone sheet and the palette. A place joins
- * here in the commit that builds it, so nothing links to a page that isn't there: House, Portfolio and Activity (later
- * in S02), Docs, Demo and Status (S10), the X account once it exists and GitHub once the repo is public (S11). Agents, Borrow and Treasury are tabs from the start and say what they will do
+ * here in the commit that builds it, so nothing links to a page that isn't there: House (later in S02), Docs, Demo and Status (S10), the X account once it exists and GitHub once the repo is public (S11). Agents, Borrow and Treasury are tabs from the start and say what they will do
  * until S03, S05 and S06 build them.
  */
 export interface Place {
@@ -42,6 +43,17 @@ export const TABS: readonly Place[] = [
     label: "Treasury",
     blurb: "Shared money that needs its owners' signatures",
     icon: Vault,
+  },
+];
+
+/** Your own places, opened from the account panel (as a wallet app does) and the palette. */
+export const YOUR_PLACES: readonly Place[] = [
+  { href: "/portfolio", label: "Portfolio", blurb: "What you hold, and what you did", icon: WalletCards },
+  {
+    href: "/portfolio/activity",
+    label: "Activity",
+    blurb: "Everything you sent, allowed and called, with HashScan links",
+    icon: History,
   },
 ];
 
