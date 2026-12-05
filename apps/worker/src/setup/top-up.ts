@@ -5,7 +5,7 @@
  * Abu's to move.
  *
  *   set -a; . ~/.secrets/kakehiki/hedera-testnet.env; . ~/.secrets/kakehiki/roles-testnet.env; set +a
- *   pnpm --filter @kakehiki/worker top-up --account 0.0.x --hbar 30 [--from operator|trader|archiver]
+ *   pnpm --filter @kakehiki/worker top-up --account 0.0.x --hbar 30 [--from operator|trader|archiver|house]
  */
 import { parseArgs } from "node:util";
 import { AccountId, Hbar, TransferTransaction } from "@hiero-ledger/sdk";
@@ -18,6 +18,8 @@ const SOURCES = {
   trader: { id: "KAKEHIKI_TRADER_TESTNET_ACCOUNT", key: "KAKEHIKI_TRADER_TESTNET_KEY" },
   /** Native transfers only: they leave the archiver's EVM nonce (its fills and expiries) untouched. */
   archiver: { id: "KAKEHIKI_ARCHIVER_TESTNET_ACCOUNT", key: "KAKEHIKI_ARCHIVER_TESTNET_KEY" },
+  /** Native too, so the keeper's queued EVM transactions on the House's key never race it. */
+  house: { id: "KAKEHIKI_HOUSE_TESTNET_ACCOUNT", key: "KAKEHIKI_HOUSE_TESTNET_KEY" },
 } as const;
 
 const { values } = parseArgs({
