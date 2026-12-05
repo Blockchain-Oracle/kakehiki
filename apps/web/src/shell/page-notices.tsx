@@ -1,17 +1,18 @@
 "use client";
 
 import { condition, type Network } from "@kakehiki/core";
-import { Globe, WifiOff } from "lucide-react";
+import { Clock, Globe, Pause, WifiOff } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { Button } from "@/kit/button";
+import { usePageStatus } from "@/live/page-status";
 import { useDeviceSettings } from "@/settings/store";
 import { useNetworkSwitch } from "./network-switch";
 
 /**
  * Lines under the nav about the page as a whole, worded by the availability graph: you're offline (prices paused,
- * actions read "Offline"), or the link you opened is for the other network. Maintenance and rate limits arrive with
- * the data layer, which is what knows about them.
+ * actions read "Offline"), markets are paused for an update, our API asked us to slow down, or the link you opened is
+ * for the other network. The data layer tells the page-status store about the middle two.
  */
 export function OfflineNotice() {
   const online = useSyncExternalStore(
@@ -29,6 +30,26 @@ export function OfflineNotice() {
   const { network } = useDeviceSettings();
   if (online) return null;
   return <Notice icon={<WifiOff />} tone="warning" text={condition("offline", network).copy} />;
+}
+
+/** Markets paused for an update (the contracts' paused flag), and a rate limit counting down to zero. */
+export function ServiceNotices() {
+  const { maintenance, retryIn } = usePageStatus();
+  const { network } = useDeviceSettings();
+  return (
+    <>
+      {maintenance ? (
+        <Notice icon={<Pause />} tone="neutral" text={condition("maintenance", network).copy} />
+      ) : null}
+      {retryIn > 0 ? (
+        <Notice
+          icon={<Clock />}
+          tone="warning"
+          text={condition("rate-limited", network, { s: retryIn }).copy}
+        />
+      ) : null}
+    </>
+  );
 }
 
 /** A shared link carries `?network=`; when it isn't the network you're on, say so and offer the switch. */

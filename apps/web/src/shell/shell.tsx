@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/kit/tooltip";
 import { CommandPalette } from "./command-palette";
 import { Nav } from "./nav";
 import { NetworkSwitchProvider } from "./network-switch";
-import { NetworkLinkNotice, OfflineNotice } from "./page-notices";
+import { NetworkLinkNotice, OfflineNotice, ServiceNotices } from "./page-notices";
 import { SettingsSync } from "./settings-sync";
 import { ShellStateProvider } from "./shell-state";
 import { Toaster } from "./toaster";
@@ -29,6 +29,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <NetworkLinkNotice />
           </Suspense>
           <OfflineNotice />
+          <ServiceNotices />
           <div id="content" tabIndex={-1} className="outline-none">
             {children}
           </div>
