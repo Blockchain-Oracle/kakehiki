@@ -1,5 +1,5 @@
 import type { Network } from "@kakehiki/core";
-import { NETWORK_CONFIG } from "@kakehiki/core";
+import { agentPolicyAbi, houseVaultAbi, NETWORK_CONFIG, priceGateAbi, roundBookAbi } from "@kakehiki/core";
 import {
   type Abi,
   BaseError,
@@ -16,6 +16,7 @@ import {
 } from "viem";
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts";
 import { EVM_CHAINS, MAX_TX_GAS, publicClient } from "./evm";
+import { mirrorRevertData } from "./mirror";
 
 /** D32: the estimate plus this margin, never a flat high limit (Hashio wants limit × price held up front). */
 export const GAS_MARGIN_PERCENT = 125n;
@@ -108,20 +109,25 @@ export class EvmSigner {
   async estimate<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
     call: Call<A, F>,
   ): Promise<{ gas: bigint } | { error: string; args?: readonly unknown[] }> {
+    const data = encodeFunctionData({
+      abi: call.abi,
+      functionName: call.functionName,
+      args: call.args,
+    } as never);
     try {
       const gas = await publicClient(this.network).estimateGas({
         account: this.account,
         to: call.address,
-        data: encodeFunctionData({
-          abi: call.abi,
-          functionName: call.functionName,
-          args: call.args,
-        } as never),
+        data,
         value: call.value,
       });
       return { gas };
     } catch (error) {
-      return decodeRevert(error, call.abi);
+      return explainRevert(this.network, error, call.abi, {
+        from: this.account.address,
+        to: call.address,
+        data,
+      });
     }
   }
 
@@ -208,6 +214,40 @@ export class EvmSigner {
       receipt,
     };
   }
+}
+
+/**
+ * Every market contract's errors: a refusal raised in AgentPolicy or the vault reaches the caller through RoundBook,
+ * whose own ABI doesn't name it.
+ */
+const MARKET_ERRORS = [...roundBookAbi, ...priceGateAbi, ...houseVaultAbi, ...agentPolicyAbi].filter(
+  (item) => item.type === "error",
+) as Abi;
+
+const isNamed = (abi: Abi, name: string) => abi.some((item) => item.type === "error" && item.name === name);
+
+/**
+ * `decodeRevert`, and when the relay dropped the revert data (it answers `CONTRACT_REVERT_EXECUTED`), the mirror
+ * node's own run of the same call, decoded against the contract's and every market contract's errors.
+ */
+export async function explainRevert(
+  network: Network,
+  error: unknown,
+  abi: Abi,
+  call: { from: Hex; to: Hex; data: Hex },
+): Promise<{ error: string; args?: readonly unknown[] }> {
+  const all = [...abi, ...MARKET_ERRORS] as Abi;
+  const decoded = decodeRevert(error, all);
+  if (isNamed(all, decoded.error)) return decoded;
+  const data = await mirrorRevertData(network, call).catch(() => null);
+  if (!data) return decoded;
+  try {
+    const named = new ContractFunctionRevertedError({ abi: all, data, functionName: "" });
+    if (named.data?.errorName) return { error: named.data.errorName, args: named.data.args };
+  } catch {
+    // Not one of the market's errors: keep the relay's message.
+  }
+  return decoded;
 }
 
 /** The contract error's name and arguments from a failed estimate or call, or the relay's message. */

@@ -21,6 +21,30 @@ export async function mirrorGet<S extends z.ZodType>(
 
 const entityId = z.string().regex(/^\d+\.\d+\.\d+$/) as unknown as z.ZodType<EntityId>;
 
+const callErrorSchema = z.object({
+  _status: z.object({ messages: z.array(z.object({ data: z.string().optional() })) }),
+});
+
+/**
+ * The revert data of a call as the mirror node's own EVM runs it, or null if it succeeds there. The relay's
+ * `eth_estimateGas` and `eth_call` answer a revert with `CONTRACT_REVERT_EXECUTED` and drop the data; this endpoint
+ * keeps it, so the contract's own error can be named.
+ */
+export async function mirrorRevertData(
+  network: Network,
+  call: { from: Hex; to: Hex; data: Hex },
+): Promise<Hex | null> {
+  const response = await fetch(`${NETWORK_CONFIG[network].mirrorUrl}/api/v1/contracts/call`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ ...call, estimate: false, block: "latest" }),
+  });
+  if (response.ok) return null;
+  const parsed = callErrorSchema.safeParse(await response.json().catch(() => null));
+  const data = parsed.success ? parsed.data._status.messages[0]?.data : undefined;
+  return data && /^0x[0-9a-fA-F]{8,}$/.test(data) ? (data as Hex) : null;
+}
+
 const contractSchema = z.object({ contract_id: entityId, evm_address: z.string() });
 
 /** The Hedera id (`0.0.x`) of the contract at an EVM address, or null while the mirror hasn't seen it. */
