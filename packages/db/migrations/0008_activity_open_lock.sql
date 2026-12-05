@@ -1,0 +1,2 @@
+ALTER TABLE "activity" ADD COLUMN "browser" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "activity_open_object_idx" ON "activity" USING btree ("net","account","object_ref","browser") WHERE state in ('sending', 'accepted', 'unknown');
