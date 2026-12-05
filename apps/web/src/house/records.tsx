@@ -296,7 +296,8 @@ function Decisions({
       return true;
     })
     .sort((a, b) => b.sequence - a.sequence);
-  const more = frozen === null ? agent.decisionsNext !== null : older.hasNextPage;
+  // Before its first older page arrives an infinite query has no next page yet: the button stays, spinning.
+  const more = frozen === null ? agent.decisionsNext !== null : older.isPending || older.hasNextPage;
   const latest = agent.decisions;
   const next = agent.decisionsNext;
   return (
