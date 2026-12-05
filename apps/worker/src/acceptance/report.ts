@@ -4,7 +4,14 @@
  * or Hedera's schedule service), and the trader's own transactions with their gas and fees.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { ASSETS, NETWORK_CONFIG, roundBookAbi, SUPRA_PAIRS } from "@kakehiki/core";
+import {
+  ASSETS,
+  type EntityId,
+  entityIdToEvmAddress,
+  NETWORK_CONFIG,
+  roundBookAbi,
+  SUPRA_PAIRS,
+} from "@kakehiki/core";
 import { publicClient } from "@kakehiki/hedera";
 import type { Hex } from "viem";
 import { privateKeyToAddress } from "viem/accounts";
@@ -88,10 +95,24 @@ export class Ledger {
   private readonly names = new Map<string, string>();
   private readonly senders = new Map<Hex, string>();
 
+  /**
+   * The mirror names a sender by its long-zero address (`0x…` of its account number), a contract by its EVM
+   * address; each role is known under both.
+   */
   constructor(private readonly desk: Desk) {
     this.names.set(desk.address.toLowerCase(), "trader");
-    const archiverKey = process.env[`KAKEHIKI_ARCHIVER_${desk.network.toUpperCase()}_KEY`];
+    this.names.set(entityIdToEvmAddress(desk.accountId).toLowerCase(), "trader");
+    const net = desk.network.toUpperCase();
+    const archiverKey = process.env[`KAKEHIKI_ARCHIVER_${net}_KEY`];
     if (archiverKey) this.names.set(privateKeyToAddress(archiverKey as Hex).toLowerCase(), "archiver");
+    for (const role of ["ARCHIVER", "HOUSE"] as const) {
+      const account = process.env[`KAKEHIKI_${role}_${net}_ACCOUNT`];
+      if (account)
+        this.names.set(
+          entityIdToEvmAddress(account as EntityId).toLowerCase(),
+          role === "HOUSE" ? "House" : "archiver",
+        );
+    }
   }
 
   /** Gives an address a name in the report (an agent's long-zero address, say). */

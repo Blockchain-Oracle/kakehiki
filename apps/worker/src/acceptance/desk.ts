@@ -22,8 +22,8 @@ import {
 } from "@kakehiki/core";
 import {
   type Call,
-  decodeRevert,
   EvmSigner,
+  explainRevert,
   fetchSupraProof,
   mirrorGet,
   observationToNumber,
@@ -197,19 +197,16 @@ export class Desk {
     call: Call<A, F>,
     from: Hex = this.address,
   ): Promise<string | null> {
+    const data = encodeFunctionData({
+      abi: call.abi,
+      functionName: call.functionName,
+      args: call.args,
+    } as never);
     try {
-      await publicClient(this.network).estimateGas({
-        account: from,
-        to: call.address,
-        data: encodeFunctionData({
-          abi: call.abi,
-          functionName: call.functionName,
-          args: call.args,
-        } as never),
-      });
+      await publicClient(this.network).estimateGas({ account: from, to: call.address, data });
       return null;
     } catch (error) {
-      return decodeRevert(error, call.abi).error;
+      return (await explainRevert(this.network, error, call.abi, { from, to: call.address, data })).error;
     }
   }
 
@@ -473,7 +470,8 @@ export class Desk {
     for (;;) {
       const q = (await this.read(this.book, roundBookAbi, "requests", [requestId])) as { status: number };
       const status = REQUEST_STATUS[q.status] ?? "none";
-      if (status !== "pending") return status;
+      // "none" is a request the relay's view (the mirror) hasn't caught up with yet: keep waiting.
+      if (status !== "pending" && status !== "none") return status;
       if (Date.now() > until) return status;
       await sleep(POLL_MS);
     }

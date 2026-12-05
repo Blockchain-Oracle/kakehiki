@@ -35,7 +35,7 @@ const stake = values.stake ? usd(Number(values.stake)) : limits.minStake;
 /** `--resume <boundary seconds>`: the next-lane entries for that boundary are on chain; carry on from them. */
 const resumeAt = values.resume ? Number(values.resume) : null;
 const startedMs = resumeAt ? (resumeAt - NEXT_LEAD_S - 30) * S : Date.now();
-const usdcBefore = await desk.usdcBalance();
+let usdcBefore = await desk.usdcBalance();
 const hbarBefore = await desk.hbarBalance();
 const need = 18n * stake;
 
@@ -67,6 +67,8 @@ if (resumeAt) {
   console.log(`resuming at ${utc(B * S)} UTC with ${held.length} next-lane positions already on chain`);
   for (const h of held) say(h);
   if (held.length !== 12) throw new Error(`Expected the 12 next-lane positions at ${utc(B * S)}`);
+  // The balance before the run is the balance now plus the stakes already entered.
+  usdcBefore += held.reduce((sum, h) => sum + h.stake, 0n);
 } else {
   if (B - nowS < 75) B += FIFTEEN;
   console.log(
