@@ -3,8 +3,10 @@
 import { condition, type Network } from "@kakehiki/core";
 import { Clock, Globe, Pause, WifiOff } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
+import { SYSTEM } from "@/copy/web";
 import { Button } from "@/kit/button";
+import { useOnline } from "@/live/online";
 import { usePageStatus } from "@/live/page-status";
 import { useDeviceSettings } from "@/settings/store";
 import { useNetworkSwitch } from "./network-switch";
@@ -15,18 +17,7 @@ import { useNetworkSwitch } from "./network-switch";
  * for the other network. The data layer tells the page-status store about the middle two.
  */
 export function OfflineNotice() {
-  const online = useSyncExternalStore(
-    (onChange) => {
-      window.addEventListener("online", onChange);
-      window.addEventListener("offline", onChange);
-      return () => {
-        window.removeEventListener("online", onChange);
-        window.removeEventListener("offline", onChange);
-      };
-    },
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnline();
   const { network } = useDeviceSettings();
   if (online) return null;
   return <Notice icon={<WifiOff />} tone="warning" text={condition("offline", network).copy} />;
@@ -57,6 +48,7 @@ export function NetworkLinkNotice() {
   const params = useSearchParams();
   const { network } = useDeviceSettings();
   const { requestSwitch } = useNetworkSwitch();
+  const online = useOnline();
   const linked = params.get("network");
   if ((linked !== "testnet" && linked !== "mainnet") || linked === network) return null;
   const notice = condition("link-other-network", network);
@@ -67,8 +59,13 @@ export function NetworkLinkNotice() {
       text={notice.copy}
       action={
         notice.fixCopy ? (
-          <Button size="xsmall" emphasis="secondary" onClick={() => requestSwitch(linked as Network)}>
-            {notice.fixCopy}
+          <Button
+            size="xsmall"
+            emphasis="secondary"
+            disabled={!online}
+            onClick={() => requestSwitch(linked as Network)}
+          >
+            {online ? notice.fixCopy : SYSTEM.offline}
           </Button>
         ) : null
       }
@@ -92,7 +89,7 @@ function Notice({
       role="status"
       className={
         tone === "warning"
-          ? "border-surface3 border-b bg-warning-secondary text-warning"
+          ? "border-surface3 border-b bg-warning-secondary text-neutral1 [&_svg]:text-warning"
           : "border-surface3 border-b bg-surface2 text-neutral1"
       }
     >

@@ -4,6 +4,7 @@ import { condition, marketLive, NETWORK_NAMES, type Network } from "@kakehiki/co
 import { Check } from "lucide-react";
 import { NETWORK } from "@/copy/web";
 import { cn } from "@/kit/cn";
+import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
 import { useNetworkSwitch } from "../network-switch";
 import { PageHeader } from "./page-header";
@@ -17,10 +18,12 @@ const NETWORKS: readonly { id: Network; blurb: string }[] = [
 export function NetworkPage() {
   const { network } = useDeviceSettings();
   const { requestSwitch } = useNetworkSwitch();
+  const online = useOnline();
 
   return (
     <div>
       <PageHeader title={NETWORK.pageTitle} back="settings" />
+      {online ? null : <p className="pb-3 text-body-3 text-neutral2">{condition("offline", network).copy}</p>}
       <div role="radiogroup" aria-label={NETWORK.current} className="flex flex-col gap-2">
         {NETWORKS.map(({ id, blurb }) => {
           const chosen = id === network;
@@ -32,10 +35,11 @@ export function NetworkPage() {
               type="button"
               role="radio"
               aria-checked={chosen}
+              disabled={!online && !chosen}
               onClick={() => requestSwitch(id)}
               className={cn(
-                "flex w-full items-start gap-3 rounded-16 border p-4 text-left",
-                chosen ? "border-neutral1" : "border-surface3 hover:bg-surface2",
+                "flex w-full items-start gap-3 rounded-16 border p-4 text-left disabled:opacity-50",
+                chosen ? "border-neutral1" : "border-surface3 enabled:hover:bg-surface2",
               )}
             >
               <span className="min-w-0 flex-1">

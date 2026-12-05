@@ -2,9 +2,10 @@
 
 import { Wrench } from "lucide-react";
 import { useState } from "react";
-import { NETWORK } from "@/copy/web";
+import { NETWORK, SYSTEM } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { Dropdown } from "@/kit/dropdown";
+import { useOnline } from "@/live/online";
 import { useNetworkSwitch } from "./network-switch";
 import { useShell } from "./shell-state";
 
@@ -18,6 +19,7 @@ export function TestnetBadge() {
   const [open, setOpen] = useState(false);
   const { requestSwitch } = useNetworkSwitch();
   const { openPanel } = useShell();
+  const online = useOnline();
 
   return (
     <Dropdown
@@ -31,9 +33,9 @@ export function TestnetBadge() {
           aria-label={NETWORK.badgeLabel}
           className="hidden h-12 items-center rounded-full px-1 transition-[transform,background-color] duration-100 ease-fast hover:bg-surface1-hovered active:scale-[0.98] data-popup-open:bg-surface2 testnet:inline-flex md:h-10 dark:hover:bg-surface2"
         >
-          <span className="flex h-7 items-center gap-1.5 rounded-8 border border-success border-dashed bg-success-secondary px-1.5 text-success [&_svg]:size-4">
+          <span className="flex h-7 items-center gap-1.5 rounded-8 border border-success border-dashed bg-success-secondary px-1.5 text-success-hovered dark:text-success [&_svg]:size-4">
             <Wrench />
-            <span className="hidden text-button-4 xxl:inline">{NETWORK.badge}</span>
+            <span className="hidden text-button-4 lg:inline">{NETWORK.badge}</span>
           </span>
         </button>
       }
@@ -53,12 +55,13 @@ export function TestnetBadge() {
             fill
             size="small"
             emphasis="secondary"
+            disabled={!online}
             onClick={() => {
               setOpen(false);
               requestSwitch("mainnet");
             }}
           >
-            {NETWORK.switchTo("Mainnet")}
+            {online ? NETWORK.switchTo("Mainnet") : SYSTEM.offline}
           </Button>
           <Button
             fill
