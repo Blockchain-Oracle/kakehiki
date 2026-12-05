@@ -3,10 +3,11 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { ACTIVITY, PORTFOLIO } from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
-import { formatDateTime, formatHbar, formatUsd, formatUsdc, shortAddress } from "@/format";
+import { formatHbar, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Amount } from "@/kit/amount";
 import { SpanTabs } from "@/kit/span-tabs";
@@ -49,6 +50,7 @@ export function PortfolioOverview() {
 }
 
 function Overview({ account }: { account: ActiveAccount }) {
+  const clock = useClock();
   const money = useMoney();
   const { network } = useDeviceSettings();
   const snapshot = useAccountSnapshot(account);
@@ -116,7 +118,7 @@ function Overview({ account }: { account: ActiveAccount }) {
               className="block text-heading-1 text-neutral1"
             />
             {hovered ? (
-              <p className="text-body-3 text-neutral2 tabular-nums">{formatDateTime(hovered.ms)}</p>
+              <p className="text-body-3 text-neutral2 tabular-nums">{clock.dateTime(hovered.ms)}</p>
             ) : (
               <ValueChange change={line.length > 1 ? change : null} over={PORTFOLIO.over[range]} />
             )}

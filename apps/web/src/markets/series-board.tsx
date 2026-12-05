@@ -4,6 +4,7 @@ import { type Asset, CADENCES, type Cadence, type EntityId, entityIdToEvmAddress
 import { ChevronRight, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS, SERIES, TICKET } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -17,7 +18,7 @@ import { useConnections } from "@/wallet/active-account";
 import { AssetLogo } from "./asset-logo";
 import { faces } from "./chart-faces";
 import { EndsIn } from "./ends-in";
-import { formatAgo, formatCents, formatClock, formatPrice, formatSigned, formatWindow } from "./format";
+import { formatCents, formatPrice, formatSigned } from "./format";
 import { seriesHref } from "./model";
 import { type ProofRound, ProofSheet } from "./proof-sheet";
 import { ReviewCall } from "./review-call";
@@ -98,8 +99,9 @@ function SeriesLive({
   extra: SeriesExtra | null;
   houseFace: string;
 }) {
+  const clock = useClock();
   const net = board.net;
-  const stop = blocked(series, net, status, nowMs);
+  const stop = blocked(series, net, status, nowMs, clock);
   const ticket = useTicket({ net, series, status, stop: series.stop ? stop : null, nowMs });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [proofOf, setProofOf] = useState<ProofRound | null>(null);
@@ -122,6 +124,7 @@ function SeriesLive({
     { asset: series.asset, cadence: series.cadence, startMs: series.live.startMs },
     board.house,
     mine,
+    clock,
   );
 
   return (
@@ -133,7 +136,7 @@ function SeriesLive({
         >
           <p className="text-body-3 text-warning">
             {MARKETS.notUpdating(
-              series.spotMs ? formatAgo(series.spotMs, nowMs).replace(" ago", "") : "a while",
+              series.spotMs ? clock.ago(series.spotMs, nowMs).replace(" ago", "") : "a while",
             )}
           </p>
           <Button variant="warning" emphasis="tertiary" size="xsmall" onClick={() => liveStream().retry()}>
@@ -223,6 +226,7 @@ function SeriesLive({
 }
 
 function Header({ series, nowMs }: { series: SeriesNow; nowMs: number }) {
+  const clock = useClock();
   const cadences = Object.keys(CADENCES) as Cadence[];
   return (
     <header className="flex flex-col gap-3">
@@ -242,7 +246,7 @@ function Header({ series, nowMs }: { series: SeriesNow; nowMs: number }) {
           <AssetLogo asset={series.asset} className="size-8 shrink-0 md:size-10" />
           <h1 className="min-w-0 text-subheading-1 text-neutral1 tabular-nums md:text-heading-3">
             {MARKETS.upOrDown(series.asset)}
-            <span className="text-neutral2"> · {formatWindow(series.live.startMs, series.live.endMs)}</span>
+            <span className="text-neutral2"> · {clock.window(series.live.startMs, series.live.endMs)}</span>
           </h1>
         </div>
         <div className="flex items-center gap-1 rounded-16 border border-surface3 p-1">
@@ -314,10 +318,11 @@ function RoundSummary({ series }: { series: SeriesNow }) {
  * or refunded. Untraded rounds read their result from the archived proof.
  */
 function LastRound({ series }: { series: SeriesNow }) {
+  const clock = useClock();
   const prev = series.previous;
   const open = prev.round?.strike?.price ?? prev.strike?.price ?? null;
   const close = prev.round?.close?.price ?? null;
-  const time = formatClock(prev.endMs, true);
+  const time = clock.clock(prev.endMs, true);
   let body: React.ReactNode;
   if (prev.round?.status === "voided") {
     body = (
@@ -346,7 +351,7 @@ function LastRound({ series }: { series: SeriesNow }) {
       className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-16 border border-surface3 px-4 py-3 text-body-3"
     >
       <span className="text-neutral2 tabular-nums">
-        {SERIES.previous} · {formatWindow(prev.startMs, prev.endMs)}
+        {SERIES.previous} · {clock.window(prev.startMs, prev.endMs)}
       </span>
       {body}
     </section>

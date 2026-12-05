@@ -4,6 +4,7 @@ import type { CostKind, Funding, LedgerCallRow, LedgerCost, Network } from "@kak
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { HOUSE, MARKETS } from "@/copy/web";
 import { formatUsd, shortAddress } from "@/format";
 import { Button } from "@/kit/button";
@@ -12,19 +13,10 @@ import { HashscanLink } from "@/kit/hashscan-link";
 import { IconButton } from "@/kit/icon-button";
 import { EmptyNote, RetryNote } from "@/kit/states";
 import { AssetLogo } from "@/markets/asset-logo";
-import { formatClock } from "@/markets/format";
 import { seriesHref } from "@/markets/model";
 import type { HouseBooks } from "@/server/house-ledger";
 import { hashscanAccount, hashscanTopic, hashscanTx } from "@/wallet/sign";
-import {
-  dollars,
-  FIRST_BOOKS_DAY,
-  formatDay,
-  formatSignedUsd,
-  shiftDay,
-  signedTone,
-  utcDayOf,
-} from "./model";
+import { dollars, FIRST_BOOKS_DAY, formatSignedUsd, shiftDay, signedTone, utcDayOf } from "./model";
 import { useBooks, useCostTxs } from "./use-house";
 
 const TINYBARS = 1e8;
@@ -45,6 +37,7 @@ const usdFine = (base: string) => {
  * on its topic (R58). Every row opens to its transactions on HashScan. Then every call that finished, with its caller.
  */
 export function Books({ net }: { net: Network }) {
+  const clock = useClock();
   const today = utcDayOf(Date.now());
   const [day, setDay] = useState(today);
   const query = useBooks(net, day);
@@ -68,7 +61,7 @@ export function Books({ net }: { net: Network }) {
             className="min-w-28 text-center text-subheading-2 text-neutral1 tabular-nums"
             aria-live="polite"
           >
-            {day === today ? HOUSE.books.today : formatDay(day)}
+            {day === today ? HOUSE.books.today : clock.utcDay(day)}
           </h3>
           <IconButton
             size="small"
@@ -231,11 +224,12 @@ function TxLine({
   beside?: ReactNode;
   amount: string;
 }) {
+  const clock = useClock();
   return (
     <li className="flex items-center justify-between gap-3 text-body-3 tabular-nums">
       <span className="flex min-w-0 items-center gap-2">
         <HashscanLink href={hashscanTx(net, tx)} quiet>
-          {formatClock(atMs, true)}
+          {clock.clock(atMs, true)}
           {what ? ` · ${what}` : null}
         </HashscanLink>
         {beside}
@@ -566,6 +560,7 @@ const END_TONE: Record<LedgerCallRow["end"], string> = {
 
 /** "ETH 5 min 18:15 Up", its name a link to its series. */
 function RoundName({ call, logo }: { call: LedgerCallRow; logo: string }) {
+  const clock = useClock();
   return (
     <span className="flex items-center gap-1.5 whitespace-nowrap text-neutral1">
       <AssetLogo asset={call.asset} className={logo} />
@@ -574,7 +569,7 @@ function RoundName({ call, logo }: { call: LedgerCallRow; logo: string }) {
         prefetch={false}
         className="underline-offset-2 hover:text-accent1-ink hover:underline"
       >
-        {call.asset} {MARKETS.cadence[call.cadence]} {formatClock(call.startMs)}
+        {call.asset} {MARKETS.cadence[call.cadence]} {clock.clock(call.startMs)}
       </Link>
       <span className={call.side === "up" ? "text-up" : "text-down"}>
         {call.side === "up" ? MARKETS.up : MARKETS.down}
@@ -585,6 +580,7 @@ function RoundName({ call, logo }: { call: LedgerCallRow; logo: string }) {
 
 /** Every call that finished that day: its caller and who funded them, how it ended, and what it left the House. */
 function Calls({ net, calls }: { net: Network; calls: LedgerCallRow[] }) {
+  const clock = useClock();
   const [count, setCount] = useState(ROWS_PAGE);
   const rows = [...calls].sort((a, b) => b.finishedAtMs - a.finishedAtMs);
   const shown = rows.slice(0, count);
@@ -617,10 +613,10 @@ function Calls({ net, calls }: { net: Network; calls: LedgerCallRow[] }) {
                     <td className="py-2.5 pr-3">
                       {c.finishedTx ? (
                         <HashscanLink href={hashscanTx(net, c.finishedTx)} quiet>
-                          {formatClock(c.finishedAtMs)}
+                          {clock.clock(c.finishedAtMs)}
                         </HashscanLink>
                       ) : (
-                        <span className="text-neutral1">{formatClock(c.finishedAtMs)}</span>
+                        <span className="text-neutral1">{clock.clock(c.finishedAtMs)}</span>
                       )}
                     </td>
                     <td className="py-2.5 pr-3">
@@ -664,10 +660,10 @@ function Calls({ net, calls }: { net: Network; calls: LedgerCallRow[] }) {
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-4 text-neutral2">
                       {c.finishedTx ? (
                         <HashscanLink href={hashscanTx(net, c.finishedTx)} quiet>
-                          {formatClock(c.finishedAtMs)}
+                          {clock.clock(c.finishedAtMs)}
                         </HashscanLink>
                       ) : (
-                        <span>{formatClock(c.finishedAtMs)}</span>
+                        <span>{clock.clock(c.finishedAtMs)}</span>
                       )}
                       <HashscanLink href={hashscanAccount(net, c.owner)} quiet className="font-mono">
                         {shortAddress(c.owner)}

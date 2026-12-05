@@ -5,8 +5,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { CALLS, MARKETS, PORTFOLIO } from "@/copy/web";
-import { formatAgo } from "@/format";
 import { Button, ButtonLink } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { useHydrated } from "@/kit/use-hydrated";
@@ -14,7 +14,7 @@ import { useNow } from "@/live/clock";
 import { AssetLogo } from "@/markets/asset-logo";
 import { callLine, strikeOf } from "@/markets/call-line";
 import { CollectTo } from "@/markets/collect-to";
-import { formatUsdc, formatWindow } from "@/markets/format";
+import { formatUsdc } from "@/markets/format";
 import { seriesHref } from "@/markets/model";
 import { NeedsYouStrip } from "@/markets/needs-you-strip";
 import { type PositionState, positionState } from "@/markets/position-model";
@@ -196,6 +196,7 @@ function CallRows({
   rows: { p: MyPosition; state: PositionState }[];
   nowMs: number;
 }) {
+  const clock = useClock();
   const money = useMoney();
   const collect = useCollect({ net, account, snapshot });
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -220,9 +221,9 @@ function CallRows({
       <ul className="flex flex-col">
         {rows.map(({ p, state }) => {
           const up = p.side === "up";
-          const said = callLine(p, state, { net, nowMs, money });
+          const said = callLine(p, state, { net, nowMs, clock, money });
           const busy = busyId === p.id;
-          const label = `${p.asset} ${formatWindow(p.startMs, p.endMs)}`;
+          const label = `${p.asset} ${clock.window(p.startMs, p.endMs)}`;
           let action: React.ReactNode = null;
           if (state.kind === "live" && said.sellable) {
             action = (
@@ -324,7 +325,7 @@ function CallRows({
                     {up ? MARKETS.up : MARKETS.down} · {money(formatUsdc(BigInt(p.stake)))}
                   </span>
                   <span className="block truncate text-body-3 text-neutral2 tabular-nums">
-                    {p.asset} · {MARKETS.cadence[p.cadence]} · {formatWindow(p.startMs, p.endMs)}
+                    {p.asset} · {MARKETS.cadence[p.cadence]} · {clock.window(p.startMs, p.endMs)}
                   </span>
                 </span>
               </Link>
@@ -342,7 +343,7 @@ function CallRows({
                 className="text-body-3 text-neutral2 max-md:hidden"
                 title={new Date(p.enteredAtMs).toString()}
               >
-                {formatAgo(p.enteredAtMs, nowMs)}
+                {clock.ago(p.enteredAtMs, nowMs)}
               </span>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {action}

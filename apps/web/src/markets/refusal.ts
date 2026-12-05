@@ -8,8 +8,9 @@ import {
   roundBookAbi,
 } from "@kakehiki/core";
 import { decodeErrorResult, type Hex } from "viem";
+import type { Clock } from "@/clock/clock";
 import { formatUsdc } from "@/format";
-import { formatCents, formatClock, formatCountdown } from "./format";
+import { formatCents, formatCountdown } from "./format";
 import { ASSET_SLUG } from "./model";
 import type { Lane, Side } from "./ticket-model";
 
@@ -57,6 +58,7 @@ export function refusalCondition(
     nowMs: number;
     /** When the vault's day began (its drawdown anchor), for "back at {time}". */
     anchorAtMs: number | null;
+    clock: Clock;
   },
 ): Condition | null {
   const refusal = decodeRefusal(revert);
@@ -69,8 +71,8 @@ export function refusalCondition(
     case "RoundNotNext":
     case "RoundNextClosed":
       return condition("round-next-closed", net, {
-        time: formatClock(ctx.startMs),
-        nextTime: formatClock(ctx.nextStartMs),
+        time: ctx.clock.clock(ctx.startMs),
+        nextTime: ctx.clock.clock(ctx.nextStartMs),
         ...slug,
       });
     case "RoundLiveNotOpen": {
@@ -83,7 +85,7 @@ export function refusalCondition(
     case "RoundClosed":
       return condition("round-live-closed", net, {
         mmss: formatCountdown(Math.max(0, ctx.endMs - ctx.nowMs)),
-        nextTime: formatClock(ctx.endMs),
+        nextTime: ctx.clock.clock(ctx.endMs),
         ...slug,
       });
     case "BelowMin":
@@ -112,7 +114,7 @@ export function refusalCondition(
     case "MarketsPaused":
     case "HouseDown":
       return condition("house-paused", net, {
-        time: ctx.anchorAtMs ? formatClock(ctx.anchorAtMs + DAY_MS) : "tomorrow",
+        time: ctx.anchorAtMs ? ctx.clock.clock(ctx.anchorAtMs + DAY_MS) : "tomorrow",
       });
     case "PullFailed":
       // The vault couldn't take the stake: the spending limit is short, or the USDC isn't there.

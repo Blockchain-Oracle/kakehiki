@@ -3,6 +3,8 @@
 import { type Condition, condition, type Network } from "@kakehiki/core";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import type { Clock } from "@/clock/clock";
+import { useClock } from "@/clock/use-clock";
 import { NAV, TICKET } from "@/copy/web";
 import type { LiveStatus } from "@/server/live-hub";
 import {
@@ -14,7 +16,7 @@ import {
 import type { AccountSnapshot } from "@/wallet/mirror";
 import { type Readiness, readiness } from "@/wallet/readiness";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
-import { formatClock, formatCountdown } from "./format";
+import { formatCountdown } from "./format";
 import { ASSET_SLUG, finalAt, type SeriesQuote, type SideQuote } from "./model";
 import type { SeriesNow } from "./series-now";
 import {
@@ -65,13 +67,19 @@ export interface TicketState {
 }
 
 /** Why the chosen lane can't take a call this second (the other lane may). */
-function closedOn(lane: Lane, series: SeriesNow, net: Network, nowMs: number): Condition | null {
+function closedOn(
+  lane: Lane,
+  series: SeriesNow,
+  net: Network,
+  nowMs: number,
+  clock: Clock,
+): Condition | null {
   const slug = { asset: ASSET_SLUG[series.asset], cadence: series.cadence };
   if (lane === "next") {
     if (series.lane.lane === "next" && nowMs >= series.lane.closesAtMs) {
       return condition("round-next-closed", net, {
-        time: formatClock(series.next.startMs),
-        nextTime: formatClock(series.next.endMs),
+        time: clock.clock(series.next.startMs),
+        nextTime: clock.clock(series.next.endMs),
         ...slug,
       });
     }
@@ -81,7 +89,7 @@ function closedOn(lane: Lane, series: SeriesNow, net: Network, nowMs: number): C
   if (series.lane.live === "closed") {
     return condition("round-live-closed", net, {
       mmss: formatCountdown(series.next.startMs - nowMs),
-      nextTime: formatClock(series.next.startMs),
+      nextTime: clock.clock(series.next.startMs),
       ...slug,
     });
   }
@@ -101,6 +109,7 @@ export function useTicket(input: {
   stop: Condition | null;
   nowMs: number;
 }): TicketState {
+  const clock = useClock();
   const { net, series, status, nowMs } = input;
   const params = useSearchParams();
   const [side, setSide] = useState<Side | null>(() => {
@@ -140,7 +149,7 @@ export function useTicket(input: {
   const balance = active && snapshot !== undefined ? Number(snapshot?.usdc ?? BigInt(0)) / 1e6 : null;
   const max = limits ? maxStake(balance, limits, room) : null;
   const check = side && limits ? amountCheck({ net, amount, side, limits, room, balance }) : null;
-  const closed = closedOn(lane, series, net, nowMs);
+  const closed = closedOn(lane, series, net, nowMs, clock);
 
   const button = ladder({
     labels: { ...TICKET.label, reconnecting: NAV.reconnectingShort, checking: TICKET.checking },

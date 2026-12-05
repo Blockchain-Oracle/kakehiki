@@ -1,7 +1,8 @@
 import { condition, type Network, PRICE_RULES } from "@kakehiki/core";
 import type { RecordedPrice } from "@kakehiki/db";
+import type { Clock } from "@/clock/clock";
 import { CALLS, MARKETS, SELL } from "@/copy/web";
-import { formatClock, formatPrice, formatUsdc } from "./format";
+import { formatPrice, formatUsdc } from "./format";
 import type { StrikeView } from "./model";
 import { PAY_CODE, type PositionState, sweepAtMs } from "./position-model";
 import type { MyPosition } from "./use-my-calls";
@@ -38,9 +39,9 @@ export interface CallLine {
 export function callLine(
   p: MyPosition,
   state: PositionState,
-  ctx: { net: Network; nowMs: number; money: (text: string) => string; worth?: bigint | null },
+  ctx: { net: Network; nowMs: number; clock: Clock; money: (text: string) => string; worth?: bigint | null },
 ): CallLine {
-  const { net, nowMs, money } = ctx;
+  const { net, nowMs, money, clock } = ctx;
   const side = p.side === "up" ? MARKETS.up : MARKETS.down;
   const getIf = CALLS.getIf(money(formatUsdc(BigInt(p.payout))), side);
   const result =
@@ -48,7 +49,7 @@ export function callLine(
       ? CALLS.result(
           p.round.upWon ? MARKETS.up : MARKETS.down,
           formatPrice(dollarsOf(p.round.close)),
-          formatClock(p.round.close.observedMs - (p.round.close.observedMs % 1000), true),
+          clock.clock(p.round.close.observedMs - (p.round.close.observedMs % 1000), true),
         )
       : null;
   const open = (line: string, sellable = false): CallLine => ({
@@ -68,12 +69,12 @@ export function callLine(
 
   switch (state.kind) {
     case "next":
-      return open(`${CALLS.starts(formatClock(p.startMs))} · ${getIf}`);
+      return open(`${CALLS.starts(clock.clock(p.startMs))} · ${getIf}`);
     case "live": {
       if (nowMs >= p.endMs - SELL_CLOSES_MS) {
         return open(`${condition("sell-back-closed", net).copy} · ${getIf}`);
       }
-      if (ctx.worth === undefined) return open(`${CALLS.liveEnds(formatClock(p.endMs))} · ${getIf}`, true);
+      if (ctx.worth === undefined) return open(`${CALLS.liveEnds(clock.clock(p.endMs))} · ${getIf}`, true);
       return ctx.worth === null
         ? open(`${SELL.notYet} · ${getIf}`)
         : open(`${CALLS.worth(money(formatUsdc(ctx.worth)))} · ${getIf}`, true);
@@ -82,7 +83,7 @@ export function callLine(
       return open(CALLS.selling);
     case "waiting": {
       const close = p.round.close;
-      if (!close) return open(CALLS.waitingPrice(formatClock(p.endMs, true)));
+      if (!close) return open(CALLS.waitingPrice(clock.clock(p.endMs, true)));
       const finalAt = close.recordedAtMs + PRICE_RULES.finalAfterS * 1000;
       return open(nowMs < finalAt ? CALLS.recorded(Math.ceil((finalAt - nowMs) / 1000)) : CALLS.settling);
     }
@@ -110,7 +111,7 @@ export function callLine(
         CALLS.stamp.voided,
         condition("round-voided-unrefunded", net, {
           amount: money(formatUsdc(state.amount)),
-          time: formatClock(sweepAtMs(p.endMs)),
+          time: clock.clock(sweepAtMs(p.endMs)),
         }).copy,
       );
     case "refunded":

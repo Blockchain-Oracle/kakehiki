@@ -3,11 +3,12 @@
 import type { Network } from "@kakehiki/core";
 import { Copy, Download, Share2 } from "lucide-react";
 import { useState } from "react";
+import type { Clock } from "@/clock/clock";
+import { useClock } from "@/clock/use-clock";
 import { CALLS, MARKETS, SHARE } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { Modal } from "@/kit/sheet";
 import { useDeviceSettings } from "@/settings/store";
-import { formatWindow } from "./format";
 import { seriesHref } from "./model";
 import type { MyPosition } from "./use-my-calls";
 
@@ -25,6 +26,7 @@ export function ShareCall({
   position: MyPosition | null;
   onClose: () => void;
 }) {
+  const clock = useClock();
   const { hideAmounts } = useDeviceSettings();
   const [said, setSaid] = useState<string | null>(null);
   const src = position
@@ -38,7 +40,7 @@ export function ShareCall({
     if (!response.ok) throw new Error(`card ${response.status}`);
     return response.blob();
   };
-  const text = position ? shareText(position) : "";
+  const text = position ? shareText(position, clock) : "";
   const link =
     position && typeof window !== "undefined"
       ? `${window.location.origin}${seriesHref(position.asset, position.cadence)}`
@@ -142,9 +144,9 @@ export function ShareCall({
   );
 }
 
-function shareText(p: MyPosition): string {
+function shareText(p: MyPosition, clock: Clock): string {
   const side = p.side === "up" ? MARKETS.up : MARKETS.down;
-  const window = formatWindow(p.startMs, p.endMs);
+  const window = clock.window(p.startMs, p.endMs);
   const settled = p.round.status === "settled" && p.round.upWon !== null;
   const won = settled && p.round.upWon === (p.side === "up");
   return settled ? SHARE.text(side, p.asset, window, won) : SHARE.textOpen(side, p.asset, window);

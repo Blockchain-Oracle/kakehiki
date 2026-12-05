@@ -4,13 +4,13 @@ import { ASSETS, currentDeployment, HOUSE_RULES, type Network, type VaultStatus 
 import type { UseQueryResult } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { HOUSE } from "@/copy/web";
-import { formatDateTime, formatUsd } from "@/format";
+import { formatUsd } from "@/format";
 import { cn } from "@/kit/cn";
 import { CopyButton } from "@/kit/copy-button";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { AssetLogo } from "@/markets/asset-logo";
-import { formatClock } from "@/markets/format";
 import { ValueChart } from "@/portfolio/value-chart";
 import type { HouseAgent, HouseAnswer, VaultDeposit } from "@/server/house";
 import type { LiveStatus } from "@/server/live-hub";
@@ -221,6 +221,7 @@ function SafetyChecks({
   /** The vault's deposits: the seed links to its own when there was one. */
   deposits: VaultDeposit[] | null;
 }) {
+  const clock = useClock();
   const v = status.vault;
   return (
     <Card title={HOUSE.checks.title} blurb={HOUSE.checks.blurb}>
@@ -260,7 +261,7 @@ function SafetyChecks({
             <Check ok={!v.paused}>{v.paused ? HOUSE.checks.guardianPaused : HOUSE.checks.running}</Check>
             <Check ok={!v.breakers.drawdown24h}>
               {v.breakers.drawdown24h
-                ? HOUSE.checks.drawdownTripped(v.anchorAtMs ? formatClock(v.anchorAtMs + DAY_MS) : "tomorrow")
+                ? HOUSE.checks.drawdownTripped(v.anchorAtMs ? clock.clock(v.anchorAtMs + DAY_MS) : "tomorrow")
                 : HOUSE.checks.drawdownOk}
             </Check>
             <Check ok={!v.breakers.underPrincipalFloor}>
@@ -302,6 +303,7 @@ function AgentCard({
   dim: boolean;
   failed: boolean;
 }) {
+  const clock = useClock();
   const { lowHbar, criticalHbar, targetHbar } = HOUSE_RULES.float;
   const [hovered, setHovered] = useState<ValuePoint | null>(null);
   const hbar = agent?.hbar ?? null;
@@ -347,7 +349,7 @@ function AgentCard({
                 label={HOUSE.agent.hbarChart(over, first.usd.toFixed(2), last.usd.toFixed(2))}
               />
               <p className="text-body-4 text-neutral2 tabular-nums">
-                {hovered ? formatDateTime(hovered.ms) : HOUSE.agent.hbarFrom(first.usd.toFixed(2), over)}
+                {hovered ? clock.dateTime(hovered.ms) : HOUSE.agent.hbarFrom(first.usd.toFixed(2), over)}
               </p>
             </div>
           ) : null}

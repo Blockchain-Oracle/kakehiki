@@ -2,11 +2,12 @@
 
 import type { CallRow } from "@kakehiki/db";
 import Link from "next/link";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { cn } from "@/kit/cn";
 import { caller } from "./chart-faces";
-import { formatAgo, formatClock, formatPays, formatUsdc } from "./format";
+import { formatPays, formatUsdc } from "./format";
 import { seriesHref } from "./model";
 
 /**
@@ -77,6 +78,7 @@ export function CallList({
   nowMs: number;
   className?: string;
 }) {
+  const clock = useClock();
   return (
     <ul className={cn("grid gap-x-2", className ?? "md:grid-cols-2 xxl:grid-cols-1")}>
       {calls.map((call) => {
@@ -112,14 +114,14 @@ export function CallList({
                   <span className={call.side === "up" ? "text-up" : "text-down"}>
                     {call.side === "up" ? MARKETS.up : MARKETS.down}
                   </span>
-                  {` · ${MARKETS.callRound(call.asset, MARKETS.cadence[call.cadence], formatClock(call.startMs))}`}
+                  {` · ${MARKETS.callRound(call.asset, MARKETS.cadence[call.cadence], clock.clock(call.startMs))}`}
                 </span>
                 <span className="text-right text-body-3 text-neutral1 tabular-nums">
                   {formatUsdc(call.stake)}
                 </span>
                 <span className="truncate text-body-4 text-neutral2">
                   {who} · {MARKETS.lane[call.lane]}
-                  {byHouse ? ` · ${MARKETS.filledByHouse}` : ""} · {formatAgo(call.enteredAtMs, nowMs)}
+                  {byHouse ? ` · ${MARKETS.filledByHouse}` : ""} · {clock.ago(call.enteredAtMs, nowMs)}
                 </span>
                 <span className="text-right text-body-4 text-neutral2 tabular-nums">
                   {MARKETS.pays(formatPays(pays))}

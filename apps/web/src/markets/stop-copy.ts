@@ -1,7 +1,8 @@
 import { type Condition, condition, type Network } from "@kakehiki/core";
+import type { Clock } from "@/clock/clock";
 import { MARKETS } from "@/copy/web";
 import type { LiveStatus } from "@/server/live-hub";
-import { formatCents, formatClock, formatCountdown } from "./format";
+import { formatCents, formatCountdown } from "./format";
 import { ASSET_SLUG, finalAt, type StopId } from "./model";
 import type { SeriesNow } from "./series-now";
 
@@ -14,6 +15,7 @@ export function stopCondition(
   series: SeriesNow,
   status: LiveStatus | null,
   nowMs: number,
+  clock: Clock,
 ): Condition {
   switch (stop) {
     case "network-not-live":
@@ -31,7 +33,7 @@ export function stopCondition(
       });
     case "house-paused": {
       const anchor = status?.vault?.anchorAtMs;
-      return condition("house-paused", net, { time: anchor ? formatClock(anchor + DAY_MS) : "tomorrow" });
+      return condition("house-paused", net, { time: anchor ? clock.clock(anchor + DAY_MS) : "tomorrow" });
     }
     case "house-at-limit":
       return condition("house-at-limit", net, { mmss: formatCountdown(series.live.endMs - nowMs) });
@@ -47,12 +49,13 @@ export function blocked(
   net: Network,
   status: LiveStatus | null,
   nowMs: number,
+  clock: Clock,
 ): Condition | null {
-  if (series.stop) return stopCondition(series.stop, net, series, status, nowMs);
+  if (series.stop) return stopCondition(series.stop, net, series, status, nowMs, clock);
   if (series.lane.lane === "next" && nowMs >= series.lane.closesAtMs) {
     return condition("round-next-closed", net, {
-      time: formatClock(series.next.startMs),
-      nextTime: formatClock(series.next.endMs),
+      time: clock.clock(series.next.startMs),
+      nextTime: clock.clock(series.next.endMs),
       asset: ASSET_SLUG[series.asset],
       cadence: series.cadence,
     });
@@ -64,8 +67,8 @@ export function blocked(
 const LIVE_OPENS_ABOUT_MS = 35_000;
 
 /** The quiet line under a series' buttons: what they buy, and what comes next. */
-export function laneLine(series: SeriesNow, nowMs: number): string {
-  const next = formatClock(series.next.startMs);
+export function laneLine(series: SeriesNow, nowMs: number, clock: Clock): string {
+  const next = clock.clock(series.next.startMs);
   if (series.lane.lane === "live") {
     const q = series.nextQuote;
     return q

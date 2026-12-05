@@ -4,6 +4,7 @@ import type { Asset, Cadence, Network } from "@kakehiki/core";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleX, ShieldCheck } from "lucide-react";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS, PROOF, SERIES } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -11,7 +12,7 @@ import { HashscanLink } from "@/kit/hashscan-link";
 import { Modal } from "@/kit/sheet";
 import type { BoundaryProof, RoundProof } from "@/server/proof";
 import { hashscanTopic, hashscanTx } from "@/wallet/sign";
-import { formatClock, formatPrice, formatWindow } from "./format";
+import { formatPrice } from "./format";
 import { ASSET_SLUG, type StrikeView } from "./model";
 import { type Check, judged, verifyRound } from "./verify-round";
 
@@ -48,6 +49,7 @@ export function ProofSheet({
   round: ProofRound | null;
   onClose: () => void;
 }) {
+  const clock = useClock();
   const startMs = round?.startMs ?? 0;
   const proof = useQuery({
     queryKey: ["proof", net, asset, cadence, startMs],
@@ -83,7 +85,7 @@ export function ProofSheet({
       onOpenChange={(open) => (open ? undefined : onClose())}
       title={PROOF.title}
       description={
-        round ? PROOF.description(`${asset} ${formatWindow(round.startMs, round.endMs)}`) : undefined
+        round ? PROOF.description(`${asset} ${clock.window(round.startMs, round.endMs)}`) : undefined
       }
     >
       {proof.data ? (
@@ -155,6 +157,7 @@ function BoundaryBlock({
   /** What the page showed: a price feed second when neither PriceGate nor the archiver kept one. */
   shown: StrikeView | null;
 }) {
+  const clock = useClock();
   const price = judged(b);
   const feedOnly = !price && shown ? shown : null;
   const value = price ? Number(price.price) / 10 ** price.decimals : (feedOnly?.price ?? null);
@@ -165,7 +168,7 @@ function BoundaryBlock({
         <h3 className="text-body-3 text-neutral2">{title}</h3>
         <span className="text-body-4 text-neutral2 tabular-nums">
           {observedMs !== null
-            ? (feedOnly ? PROOF.feedAt : PROOF.observed)(formatClock(observedMs, true))
+            ? (feedOnly ? PROOF.feedAt : PROOF.observed)(clock.clock(observedMs, true))
             : null}
           {b.archive?.supraRound ? ` · ${PROOF.supraRound(b.archive.supraRound)}` : null}
         </span>

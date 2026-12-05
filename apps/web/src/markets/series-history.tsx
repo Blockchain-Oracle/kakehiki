@@ -5,13 +5,14 @@ import type { CallRow } from "@kakehiki/db";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { SERIES } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
 import { useChainEvents } from "@/live/stream";
 import type { PastRound, SeriesPage } from "@/server/market";
-import { formatPrice, formatWindow } from "./format";
+import { formatPrice } from "./format";
 import { CallList } from "./latest-calls";
 import { ASSET_SLUG, windowsAt } from "./model";
 import type { SeriesNow } from "./series-now";
@@ -207,6 +208,7 @@ export function SeriesHistory({
 
 /** Rounds as a table from 640 px, as two-line rows on phones. */
 function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: PastRound) => void }) {
+  const clock = useClock();
   return (
     <>
       <table className="hidden w-full text-left text-body-3 tabular-nums md:table">
@@ -226,7 +228,7 @@ function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: 
             const result = roundResult(r);
             return (
               <tr key={r.startMs} className="border-surface3 border-t">
-                <td className="py-2.5 pr-3 text-neutral1">{formatWindow(r.startMs, r.endMs)}</td>
+                <td className="py-2.5 pr-3 text-neutral1">{clock.window(r.startMs, r.endMs)}</td>
                 <td className="py-2.5 pr-3 text-right text-neutral1">
                   {r.open ? formatPrice(r.open.price) : "—"}
                 </td>
@@ -265,7 +267,7 @@ function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: 
               key={r.startMs}
               className="grid grid-cols-[1fr_auto] gap-x-3 border-surface3 border-t py-3 tabular-nums"
             >
-              <span className="text-body-3 text-neutral1">{formatWindow(r.startMs, r.endMs)}</span>
+              <span className="text-body-3 text-neutral1">{clock.window(r.startMs, r.endMs)}</span>
               <span
                 className={cn("justify-self-end rounded-8 px-2 py-0.5 text-button-4", STAMP[result].tone)}
               >

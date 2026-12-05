@@ -3,6 +3,7 @@
 import { Bell as BellIcon, BellOff } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { BELL } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -15,6 +16,7 @@ import { type Alert, alerts, useAlerts } from "./alerts";
  * quiets the toasts (not the list, and never a risk warning).
  */
 export function Bell() {
+  const clock = useClock();
   const [open, setOpen] = useState(false);
   const { alerts: list, pausedUntil } = useAlerts();
   const unread = list.filter((alert) => !alert.read).length;
@@ -68,7 +70,7 @@ export function Bell() {
         {paused ? (
           <>
             <p className="text-body-3 text-neutral2">
-              {BELL.pausedUntil(formatTime(pausedUntil))}
+              {BELL.pausedUntil(clock.time(pausedUntil))}
               <span className="block text-body-4">{BELL.pausedNote}</span>
             </p>
             <Button size="xsmall" emphasis="secondary" onClick={() => alerts.resume()}>
@@ -87,6 +89,7 @@ export function Bell() {
 }
 
 function AlertRow({ alert, onOpen }: { alert: Alert; onOpen: () => void }) {
+  const clock = useClock();
   const body = (
     <>
       <span
@@ -101,7 +104,7 @@ function AlertRow({ alert, onOpen }: { alert: Alert; onOpen: () => void }) {
           {alert.title}
         </span>
         {alert.body ? <span className="block text-body-3 text-neutral2">{alert.body}</span> : null}
-        <span className="block pt-1 text-body-4 text-neutral2">{formatTime(alert.at)}</span>
+        <span className="block pt-1 text-body-4 text-neutral2">{clock.time(alert.at)}</span>
       </span>
     </>
   );
@@ -120,8 +123,4 @@ function AlertRow({ alert, onOpen }: { alert: Alert; onOpen: () => void }) {
       {body}
     </button>
   );
-}
-
-function formatTime(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }

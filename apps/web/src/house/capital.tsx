@@ -4,12 +4,12 @@ import type { VaultStatus } from "@kakehiki/core";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Info } from "lucide-react";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { HOUSE } from "@/copy/web";
-import { formatDateTime, formatUsd } from "@/format";
+import { formatUsd } from "@/format";
 import { cn } from "@/kit/cn";
 import { SpanTabs } from "@/kit/span-tabs";
 import { Tooltip } from "@/kit/tooltip";
-import { formatAgo } from "@/markets/format";
 import { withNow } from "@/portfolio/use-value-history";
 import { ValueChange } from "@/portfolio/value-change";
 import { ValueChart } from "@/portfolio/value-chart";
@@ -41,6 +41,7 @@ export function Capital({
   nowMs: number;
   className?: string;
 }) {
+  const clock = useClock();
   const [hovered, setHovered] = useState<ValuePoint | null>(null);
   const navNow = dollars(vault.nav);
   const points =
@@ -68,12 +69,12 @@ export function Capital({
         </h2>
         <p className="text-heading-1 text-neutral1 tabular-nums">{formatUsd(hovered?.usd ?? navNow)}</p>
         {hovered ? (
-          <p className="text-body-3 text-neutral2 tabular-nums">{formatDateTime(hovered.ms)}</p>
+          <p className="text-body-3 text-neutral2 tabular-nums">{clock.dateTime(hovered.ms)}</p>
         ) : (
           <div className="flex flex-wrap items-center gap-x-3">
             <ValueChange change={change} over={HOUSE.over[range]} />
             <span className={cn("text-body-3 tabular-nums", stale ? "text-warning" : "text-neutral2")}>
-              {(stale ? HOUSE.stale : HOUSE.readAt)(formatAgo(vault.readAtMs, nowMs))}
+              {(stale ? HOUSE.stale : HOUSE.readAt)(clock.ago(vault.readAtMs, nowMs))}
             </span>
           </div>
         )}

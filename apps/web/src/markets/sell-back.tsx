@@ -4,6 +4,7 @@ import { condition, type EntityId, entityIdToEvmAddress, MARKET } from "@kakehik
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Timer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { FLOW, MARKETS, REVIEW, SELL } from "@/copy/web";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { Button } from "@/kit/button";
@@ -24,7 +25,7 @@ import {
   recheckWhileRefused,
   sellData,
 } from "./call-tx";
-import { formatCents, formatUsdc, formatWindow } from "./format";
+import { formatCents, formatUsdc } from "./format";
 import { sellTerms } from "./position-model";
 import { decodeRefusal } from "./refusal";
 import { revertOf, type SellEnd, sellEnd, sellRequestOf, untilFound } from "./request-watch";
@@ -109,6 +110,7 @@ export function SellBack({
   position: MyPosition | null;
   onClose: () => void;
 }) {
+  const clock = useClock();
   const { net, series, account, snapshot, nowMs } = ticket;
   const session = useWalletConnectSession();
   const queryClient = useQueryClient();
@@ -195,7 +197,7 @@ export function SellBack({
   const blocking = closed ?? movedCopy?.copy ?? previewRefused;
 
   const side = position ? (position.side === "up" ? MARKETS.up : MARKETS.down) : "";
-  const window = position ? formatWindow(position.startMs, position.endMs) : "";
+  const window = position ? clock.window(position.startMs, position.endMs) : "";
   const label = position ? `${position.asset} ${window} · ${side}` : "";
   const icon = <AssetLogo asset={series.asset} className="size-5" />;
 

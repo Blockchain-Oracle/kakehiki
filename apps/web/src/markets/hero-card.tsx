@@ -2,6 +2,7 @@
 
 import { type Condition, condition, type Network } from "@kakehiki/core";
 import Link from "next/link";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -10,7 +11,7 @@ import { useShell } from "@/shell/shell-state";
 import { AssetLogo } from "./asset-logo";
 import type { ChartFace } from "./chart-faces";
 import { EndsIn } from "./ends-in";
-import { formatPrice, formatSigned, formatWindow } from "./format";
+import { formatPrice, formatSigned } from "./format";
 import { seriesHref } from "./model";
 import type { SeriesNow } from "./series-now";
 import { SideButtons } from "./side-buttons";
@@ -39,6 +40,7 @@ export function HeroCard({
   /** The live round's calls, as faces on its line. */
   faces?: readonly ChartFace[];
 }) {
+  const clock = useClock();
   const { asset, cadence, live, spot } = series;
   const strike = live.strike?.price ?? null;
   const delta = spot !== null && strike !== null ? spot - strike : null;
@@ -71,7 +73,7 @@ export function HeroCard({
             </Link>
           </h2>
           <p className="text-body-3 text-neutral2 tabular-nums">
-            {cadenceLabel} · {formatWindow(live.startMs, live.endMs)}
+            {cadenceLabel} · {clock.window(live.startMs, live.endMs)}
           </p>
         </div>
         <span className="ml-auto inline-flex items-center gap-2 rounded-full bg-surface2 px-3 py-1.5 text-body-3">

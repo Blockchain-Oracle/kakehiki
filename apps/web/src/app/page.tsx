@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { CLOCK_COOKIE, parseZone } from "@/clock/clock";
+import { ClockZoneProvider } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { MarketsBoard, MarketsSkeleton } from "@/markets/markets-board";
 import { type Board, readBoard } from "@/server/market";
@@ -26,7 +28,8 @@ export default function MarketsPage() {
 }
 
 async function MarketsLoader() {
-  const net = parseNetwork((await cookies()).get(NETWORK_COOKIE)?.value);
+  const jar = await cookies();
+  const net = parseNetwork(jar.get(NETWORK_COOKIE)?.value);
   // The board is this second's: it reads the clock, so it waits for the request.
   await connection();
   let board: Board | null = null;
@@ -36,5 +39,9 @@ async function MarketsLoader() {
     // The page still draws: the board reads itself again in the browser and says so if it can't.
     console.error("board read failed", error);
   }
-  return <MarketsBoard initial={board} houseFace={agentFaceDataUri(HOUSE_AGENT_NAME)} />;
+  return (
+    <ClockZoneProvider zone={parseZone(jar.get(CLOCK_COOKIE)?.value)}>
+      <MarketsBoard initial={board} houseFace={agentFaceDataUri(HOUSE_AGENT_NAME)} />
+    </ClockZoneProvider>
+  );
 }

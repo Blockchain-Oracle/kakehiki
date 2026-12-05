@@ -5,6 +5,8 @@ import type { TopicDecision } from "@kakehiki/hedera";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import type { Clock } from "@/clock/clock";
+import { useClock } from "@/clock/use-clock";
 import { HOUSE, MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -12,7 +14,6 @@ import { HashscanLink } from "@/kit/hashscan-link";
 import { useHydrated } from "@/kit/use-hydrated";
 import { useNow } from "@/live/clock";
 import { useLive } from "@/live/stream";
-import { formatClock } from "@/markets/format";
 import { freshStatus } from "@/markets/series-now";
 import { useBoard } from "@/markets/use-board";
 import type { HouseAnswer, NavRange } from "@/server/house";
@@ -181,6 +182,7 @@ function holdWords(
   check: { name: string; value: string; limit: string },
   floatNow: number | null,
   atMs: number,
+  clock: Clock,
 ): { reason: string; resume: string } {
   const { criticalHbar } = HOUSE_RULES.float;
   const { resumeLossBps, resumeDrawdown24hBps } = HOUSE_RULES.hold;
@@ -188,7 +190,7 @@ function holdWords(
     return {
       reason:
         floatNow === null
-          ? HOUSE.hold.floatAt(check.value.replace(" HBAR", ""), formatClock(atMs), criticalHbar)
+          ? HOUSE.hold.floatAt(check.value.replace(" HBAR", ""), clock.clock(atMs), criticalHbar)
           : HOUSE.hold.float(floatNow.toFixed(2), criticalHbar),
       resume: HOUSE.hold.resumeFloat(criticalHbar),
     };
@@ -221,6 +223,7 @@ function StopCard({
   /** The House agent's HBAR now, so the banner and the agent card read the same number. */
   floatNow: number | null;
 }) {
+  const clock = useClock();
   const said =
     state === "holding"
       ? condition("house-holding", net)
@@ -229,11 +232,11 @@ function StopCard({
         : vault?.paused
           ? condition("maintenance", net)
           : condition("house-paused", net, {
-              time: vault?.anchorAtMs ? formatClock(vault.anchorAtMs + DAY_MS) : "tomorrow",
+              time: vault?.anchorAtMs ? clock.clock(vault.anchorAtMs + DAY_MS) : "tomorrow",
             });
   const reason = state === "holding" && hold?.action === "hold_new_risk" ? hold : null;
   const words = (reason?.checks.filter((c) => !c.pass) ?? []).map((c) =>
-    holdWords(c, floatNow, reason?.atMs ?? 0),
+    holdWords(c, floatNow, reason?.atMs ?? 0, clock),
   );
   const resume = words.map((w) => w.resume).filter(Boolean);
   const tone = state === "paused" ? "text-critical" : "text-warning";
@@ -261,7 +264,7 @@ function StopCard({
       </p>
       {reason ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-3">
-          <span className="text-neutral2 tabular-nums">{HOUSE.hold.since(formatClock(reason.atMs))}</span>
+          <span className="text-neutral2 tabular-nums">{HOUSE.hold.since(clock.clock(reason.atMs))}</span>
           <HashscanLink href={hashscanAt(net, reason.consensus)}>
             {HOUSE.hold.record(reason.sequence)}
           </HashscanLink>

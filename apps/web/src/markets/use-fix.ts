@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { switchChain } from "wagmi/actions";
+import { useClock } from "@/clock/use-clock";
 import { ACCOUNT, FLOW, READINESS, TOP_UP } from "@/copy/web";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { notify } from "@/shell/alerts";
@@ -19,7 +20,6 @@ import { hashscanTx, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
 import { wagmiConfig } from "@/wallet/wagmi-config";
 import { disconnectWalletConnect } from "@/wallet/walletconnect-session";
-import { formatClock } from "./format";
 
 const CHAIN_ID = { testnet: 296, mainnet: 295 } as const;
 
@@ -36,6 +36,7 @@ export function useFix(input: {
   setAmount: (text: string) => void;
   setLane: (lane: "live" | "next") => void;
 }) {
+  const clock = useClock();
   const { net, account, snapshot } = input;
   const { openPanel, setPanelPage } = useShell();
   const { requestSwitch } = useNetworkSwitch();
@@ -65,7 +66,7 @@ export function useFix(input: {
         body: txId
           ? undefined
           : answer.nextAt
-            ? TOP_UP.nextAt(formatClock(Date.parse(answer.nextAt)))
+            ? TOP_UP.nextAt(clock.clock(Date.parse(answer.nextAt)))
             : TOP_UP.notYet,
         external: txId ? { label: FLOW.onHashScan, url: hashscanTx(net, txId) } : undefined,
       });

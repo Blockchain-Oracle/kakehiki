@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { CLOCK_COOKIE, parseZone } from "@/clock/clock";
+import { ClockZoneProvider } from "@/clock/use-clock";
 import { MARKETS, SERIES } from "@/copy/web";
 import { ASSET_SLUG, parseSeries, SERIES as SERIES_LIST } from "@/markets/model";
 import { SeriesBoard, SeriesSkeleton } from "@/markets/series-board";
@@ -44,7 +46,8 @@ async function SeriesLoader({ params }: { params: Params }) {
   const { asset, cadence } = await params;
   const series = parseSeries(asset, cadence);
   if (!series) notFound();
-  const net = parseNetwork((await cookies()).get(NETWORK_COOKIE)?.value);
+  const jar = await cookies();
+  const net = parseNetwork(jar.get(NETWORK_COOKIE)?.value);
   // This second's board and the rounds before it: they read the clock, so they wait for the request.
   await connection();
   const readAtMs = Date.now();
@@ -64,12 +67,14 @@ async function SeriesLoader({ params }: { params: Params }) {
     console.error("series history read failed", past.status === "rejected" ? past.reason : calls);
   }
   return (
-    <SeriesBoard
-      asset={series.asset}
-      cadence={series.cadence}
-      initial={board}
-      extra={extra}
-      houseFace={agentFaceDataUri(HOUSE_AGENT_NAME)}
-    />
+    <ClockZoneProvider zone={parseZone(jar.get(CLOCK_COOKIE)?.value)}>
+      <SeriesBoard
+        asset={series.asset}
+        cadence={series.cadence}
+        initial={board}
+        extra={extra}
+        houseFace={agentFaceDataUri(HOUSE_AGENT_NAME)}
+      />
+    </ClockZoneProvider>
   );
 }

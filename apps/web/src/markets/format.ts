@@ -1,20 +1,4 @@
-const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const CLOCK_S = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
-/** "12:05", or "12:05:31" with seconds: a round's times on the viewer's clock. */
-export function formatClock(ms: number, seconds = false): string {
-  return (seconds ? CLOCK_S : CLOCK).format(ms);
-}
-
-/** "12:05–12:10". */
-export function formatWindow(startMs: number, endMs: number): string {
-  return `${formatClock(startMs)}–${formatClock(endMs)}`;
-}
+// A round's times are formatted through a `Clock` (`@/clock/clock`): `clock.clock(ms)`, `clock.window(start, end)`.
 
 /** Decimals a price needs to show its moves: cents for BTC and ETH, five places for HBAR. */
 export function priceDecimals(value: number): number {

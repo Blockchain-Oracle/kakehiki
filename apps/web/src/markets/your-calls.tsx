@@ -3,13 +3,14 @@
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { CALLS, MARKETS, SELL } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { useMoney } from "@/settings/use-money";
 import { callLine, strikeOf } from "./call-line";
 import { CollectTo } from "./collect-to";
-import { formatUsdc, formatWindow } from "./format";
+import { formatUsdc } from "./format";
 import { PAY_CODE, type PositionState, positionState, sellTerms } from "./position-model";
 import type { ProofRound } from "./proof-sheet";
 import { SellBack } from "./sell-back";
@@ -35,6 +36,7 @@ export function YourCalls({
   ticket: TicketState;
   onProof: (round: ProofRound) => void;
 }) {
+  const clock = useClock();
   const { net, series, account, snapshot, nowMs } = ticket;
   const owners = ownersOf(account, snapshot);
   const calls = useMyCalls(net, owners);
@@ -97,7 +99,7 @@ export function YourCalls({
             onSell={() => setSelling(p)}
             onCollect={(kind, owed) =>
               void run(p, () =>
-                collect.collect([p], kind, owed, `${p.asset} ${formatWindow(p.startMs, p.endMs)}`),
+                collect.collect([p], kind, owed, `${p.asset} ${clock.window(p.startMs, p.endMs)}`),
               )
             }
             onClaim={() =>
@@ -173,6 +175,7 @@ function CallRow({
   onProof: () => void;
   onShare: () => void;
 }) {
+  const clock = useClock();
   const { net, series, nowMs } = ticket;
   const up = p.side === "up";
   const side = up ? MARKETS.up : MARKETS.down;
@@ -183,7 +186,7 @@ function CallRow({
       ? series.quote
       : null;
   const worth = q ? (sellTerms(payout, up ? q.fairUp : 1 - q.fairUp, q.spread)?.proceeds ?? null) : null;
-  const said = callLine(p, state, { net, nowMs, money, worth });
+  const said = callLine(p, state, { net, nowMs, clock, money, worth });
 
   let action: React.ReactNode = null;
   switch (state.kind) {
@@ -269,7 +272,7 @@ function CallRow({
           <span>
             {side} · {money(formatUsdc(BigInt(p.stake)))}
           </span>
-          <span className="text-body-3 text-neutral2">{formatWindow(p.startMs, p.endMs)}</span>
+          <span className="text-body-3 text-neutral2">{clock.window(p.startMs, p.endMs)}</span>
           {said.stamp ? <Stamp tone={said.stamp.tone}>{said.stamp.text}</Stamp> : null}
           {p.agent ? <span className="text-body-3 text-neutral2">{CALLS.byAgent(p.agent)}</span> : null}
         </p>

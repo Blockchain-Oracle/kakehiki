@@ -1,7 +1,8 @@
 import { type Asset, type Cadence, evmAddressToEntityId, HOUSE_AGENT_NAME } from "@kakehiki/core";
 import type { CallRow } from "@kakehiki/db";
+import type { Clock } from "@/clock/clock";
 import { MARKETS } from "@/copy/web";
-import { formatClock, formatUsdc } from "./format";
+import { formatUsdc } from "./format";
 
 /** One call as the Window chart draws it: a face on the price at the second it entered, ringed in its side's colour. */
 export interface ChartFace {
@@ -57,6 +58,7 @@ export function faces(
   round: { asset: Asset; cadence: Cadence; startMs: number },
   house: string | null,
   mine: readonly string[],
+  clock: Clock,
 ): ChartFace[] {
   return calls
     .filter((c) => c.asset === round.asset && c.cadence === round.cadence && c.startMs === round.startMs)
@@ -71,7 +73,7 @@ export function faces(
         you,
         src,
         seed: c.owner,
-        label: `${who} · ${side} · ${formatUsdc(c.stake)} · ${formatClock(c.enteredAtMs, true)}`,
+        label: `${who} · ${side} · ${formatUsdc(c.stake)} · ${clock.clock(c.enteredAtMs, true)}`,
       };
     });
 }

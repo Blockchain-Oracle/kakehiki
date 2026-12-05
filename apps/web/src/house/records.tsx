@@ -6,13 +6,13 @@ import type { TopicDecision } from "@kakehiki/hedera";
 import type { UseQueryResult } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { HOUSE, MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
 import { AssetLogo } from "@/markets/asset-logo";
-import { formatClock, formatWindow } from "@/markets/format";
 import { seriesHref } from "@/markets/model";
 import { ProofSheet } from "@/markets/proof-sheet";
 import type { HouseAgent, HouseAnswer } from "@/server/house";
@@ -83,6 +83,7 @@ const resultOf = (r: FinishedRound) => (r.status === "voided" ? "refunded" : r.u
 
 /** "ETH 5 min 18:15–18:20", a link to its series, where its past rounds and proofs are. */
 function RoundName({ round, logo }: { round: FinishedRound; logo?: string }) {
+  const clock = useClock();
   return (
     <span className="flex items-center gap-2 whitespace-nowrap">
       {logo ? <AssetLogo asset={round.asset} className={logo} /> : null}
@@ -92,7 +93,7 @@ function RoundName({ round, logo }: { round: FinishedRound; logo?: string }) {
         className="text-neutral1 underline-offset-2 hover:text-accent1-ink hover:underline"
       >
         {round.asset} {MARKETS.cadence[round.cadence]}{" "}
-        <span className="text-neutral2">{formatWindow(round.startMs, round.endMs)}</span>
+        <span className="text-neutral2">{clock.window(round.startMs, round.endMs)}</span>
       </Link>
     </span>
   );
@@ -100,6 +101,7 @@ function RoundName({ round, logo }: { round: FinishedRound; logo?: string }) {
 
 /** Rounds the House settled with calls on them, with what each left it and its proof; 20 a page. */
 function Settlements({ net }: { net: Network }) {
+  const clock = useClock();
   const query = useSettlements(net);
   const [proof, setProof] = useState<FinishedRound | null>(null);
   const rounds = query.data?.pages.flatMap((p) => p.rounds) ?? [];
@@ -152,7 +154,7 @@ function Settlements({ net }: { net: Network }) {
                 <td className="py-2.5 pr-3">
                   {r.finishedTx ? (
                     <HashscanLink href={hashscanTx(net, r.finishedTx)} quiet>
-                      {r.finishedAtMs ? formatClock(r.finishedAtMs) : HOUSE.settlements.settled}
+                      {r.finishedAtMs ? clock.clock(r.finishedAtMs) : HOUSE.settlements.settled}
                     </HashscanLink>
                   ) : (
                     <span className="text-neutral2">–</span>
@@ -163,7 +165,7 @@ function Settlements({ net }: { net: Network }) {
                     type="button"
                     onClick={() => setProof(r)}
                     aria-label={HOUSE.settlements.proofFor(
-                      `${r.asset} ${MARKETS.cadence[r.cadence]} ${formatWindow(r.startMs, r.endMs)}`,
+                      `${r.asset} ${MARKETS.cadence[r.cadence]} ${clock.window(r.startMs, r.endMs)}`,
                     )}
                     className="text-button-3 text-accent1-ink hover:underline"
                   >
@@ -200,7 +202,7 @@ function Settlements({ net }: { net: Network }) {
                   </span>
                   {r.finishedTx ? (
                     <HashscanLink href={hashscanTx(net, r.finishedTx)} quiet>
-                      {r.finishedAtMs ? formatClock(r.finishedAtMs) : HOUSE.settlements.settled}
+                      {r.finishedAtMs ? clock.clock(r.finishedAtMs) : HOUSE.settlements.settled}
                     </HashscanLink>
                   ) : null}
                 </span>
@@ -209,7 +211,7 @@ function Settlements({ net }: { net: Network }) {
                 type="button"
                 onClick={() => setProof(r)}
                 aria-label={HOUSE.settlements.proofFor(
-                  `${r.asset} ${MARKETS.cadence[r.cadence]} ${formatWindow(r.startMs, r.endMs)}`,
+                  `${r.asset} ${MARKETS.cadence[r.cadence]} ${clock.window(r.startMs, r.endMs)}`,
                 )}
                 className="min-h-10 shrink-0 px-2 text-button-3 text-accent1-ink"
               >
@@ -274,6 +276,7 @@ function Decisions({
   agent: HouseAgent | null;
   state: UseQueryResult<HouseAnswer>;
 }) {
+  const clock = useClock();
   if (!agent) {
     if (state.isError)
       return <RetryNote text={HOUSE.decisions.failed} onRetry={() => void state.refetch()} />;
@@ -309,7 +312,7 @@ function Decisions({
                     dateTime={new Date(d.atMs).toISOString()}
                     className="ml-auto text-body-4 text-neutral2 tabular-nums"
                   >
-                    {formatClock(d.atMs, true)}
+                    {clock.clock(d.atMs, true)}
                   </time>
                 </div>
                 <p className="text-body-3 text-neutral2">{d.why}</p>

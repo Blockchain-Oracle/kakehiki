@@ -3,6 +3,7 @@
 import { type Cadence, type EntityId, entityIdToEvmAddress } from "@kakehiki/core";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { Segmented } from "@/kit/segmented";
@@ -41,6 +42,7 @@ function busiest(all: SeriesNow[]): SeriesNow | undefined {
  * calls beside them (under them on smaller screens). Draws from the server's board at once, then lives on the stream.
  */
 export function MarketsBoard({ initial, houseFace }: { initial: Board | null; houseFace: string }) {
+  const clock = useClock();
   const hydrated = useHydrated();
   const settings = useDeviceSettings();
   // The server drew the network in its cookie: keep it until the browser's own setting takes over.
@@ -97,14 +99,15 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
               series={hero}
               net={net}
               nowMs={nowMs}
-              blocked={blocked(hero, net, status, nowMs)}
-              line={laneLine(hero, nowMs)}
+              blocked={blocked(hero, net, status, nowMs, clock)}
+              line={laneLine(hero, nowMs, clock)}
               visitor={hydrated && !restoring && active === null}
               faces={faces(
                 board.calls,
                 { asset: hero.asset, cadence: hero.cadence, startMs: hero.live.startMs },
                 board.house,
                 mine,
+                clock,
               )}
             />
           ) : null}
@@ -131,8 +134,8 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
                   key={`${s.asset}-${s.cadence}`}
                   series={s}
                   nowMs={nowMs}
-                  blocked={blocked(s, net, status, nowMs)}
-                  line={laneLine(s, nowMs)}
+                  blocked={blocked(s, net, status, nowMs, clock)}
+                  line={laneLine(s, nowMs, clock)}
                 />
               ))}
             </div>

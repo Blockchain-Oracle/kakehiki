@@ -2,6 +2,7 @@
 
 import { condition, type Network } from "@kakehiki/core";
 import { useEffect, useRef } from "react";
+import { useClock } from "@/clock/use-clock";
 import { CALLS, FLOW, MARKETS } from "@/copy/web";
 import { playWin } from "@/live/sound";
 import { useDeviceSettings } from "@/settings/store";
@@ -9,7 +10,7 @@ import { notify } from "@/shell/alerts";
 import { useAccountSnapshot, useConnections } from "@/wallet/active-account";
 import { hashscanTx } from "@/wallet/sign";
 import { AssetLogo } from "./asset-logo";
-import { formatClock, formatUsdc, formatWindow } from "./format";
+import { formatUsdc } from "./format";
 import { seriesHref } from "./model";
 import { PAY_CODE, positionState, sweepAtMs } from "./position-model";
 import { type MyPosition, ownersOf, useMyCalls } from "./use-my-calls";
@@ -48,6 +49,7 @@ function resultAtMs(p: MyPosition): number {
  * visit if they're under ten minutes old.
  */
 export function CallResults() {
+  const clock = useClock();
   const { network: net } = useDeviceSettings();
   const { active } = useConnections();
   const snapshot = useAccountSnapshot(active).data;
@@ -70,7 +72,7 @@ export function CallResults() {
       changed = true;
       if (now - resultAtMs(p) > NEWS_MS) continue;
       const side = p.side === "up" ? MARKETS.up : MARKETS.down;
-      const window = formatWindow(p.startMs, p.endMs);
+      const window = clock.window(p.startMs, p.endMs);
       const icon = <AssetLogo asset={p.asset} className="size-5" />;
       const href = seriesHref(p.asset, p.cadence);
       const link = p.round.finishedTx
@@ -111,7 +113,7 @@ export function CallResults() {
             title: CALLS.voidedTitle(p.asset, window),
             body: condition("round-voided-unrefunded", net, {
               amount: formatUsdc(state.amount),
-              time: formatClock(sweepAtMs(p.endMs)),
+              time: clock.clock(sweepAtMs(p.endMs)),
             }).copy,
             href,
             icon,
@@ -129,7 +131,7 @@ export function CallResults() {
       }
     }
     if (changed) writeSaid(net, said);
-  }, [calls.data, net]);
+  }, [calls.data, net, clock]);
 
   return null;
 }

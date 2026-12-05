@@ -13,8 +13,9 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { useClock } from "@/clock/use-clock";
 import { ACTIVITY, failureCopy } from "@/copy/web";
-import { formatAgo, formatDateTime, formatHbar, formatUsdc, shortAddress } from "@/format";
+import { formatHbar, formatUsdc, shortAddress } from "@/format";
 import { cn } from "@/kit/cn";
 import { TokenLogo } from "@/kit/token-logo";
 import { useMoney } from "@/settings/use-money";
@@ -121,6 +122,7 @@ export function ActivityItem({
   network: Network;
   wide?: boolean;
 }) {
+  const clock = useClock();
   const money = useMoney();
   const line = describeActivity(row);
   const at = new Date(row.createdAt);
@@ -157,8 +159,8 @@ export function ActivityItem({
             {money(line.amount)}
           </span>
         ) : null}
-        <time dateTime={row.createdAt} title={formatDateTime(at)} className="block text-body-4 text-neutral2">
-          {formatAgo(at)}
+        <time dateTime={row.createdAt} title={clock.dateTime(at)} className="block text-body-4 text-neutral2">
+          {clock.ago(at)}
         </time>
       </span>
       {linked ? <ArrowUpRight aria-hidden className="size-4 shrink-0 text-neutral3" /> : null}

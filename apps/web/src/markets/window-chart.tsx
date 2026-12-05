@@ -2,12 +2,13 @@
 
 import type { Asset } from "@kakehiki/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { hues } from "@/kit/account-avatar";
 import { cn } from "@/kit/cn";
 import { useHydrated } from "@/kit/use-hydrated";
 import { liveStream } from "@/live/stream";
-import { formatClock, formatPrice, formatSigned } from "@/markets/format";
+import { formatPrice, formatSigned } from "@/markets/format";
 import { pill, readPalette, withAlpha } from "./canvas";
 import type { ChartFace } from "./chart-faces";
 import { useFloatInside } from "./float-inside";
@@ -75,6 +76,7 @@ export function WindowChart({
   className,
   label,
 }: WindowChartProps) {
+  const clock = useClock();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<{ x: number; ms: number; price: number } | null>(null);
@@ -92,10 +94,10 @@ export function WindowChart({
   // Where each face was drawn last frame, for its tooltip.
   const placedRef = useRef<{ x: number; y: number; face: ChartFace }[]>([]);
   // Props the frame loop reads without restarting it; a change redraws at once.
-  const props = useRef({ asset, startMs, endMs, strike, leadInMs, ghost, close, faces, variant });
+  const props = useRef({ asset, startMs, endMs, strike, leadInMs, ghost, close, faces, variant, clock });
   const kickRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    props.current = { asset, startMs, endMs, strike, leadInMs, ghost, close, faces, variant };
+    props.current = { asset, startMs, endMs, strike, leadInMs, ghost, close, faces, variant, clock };
     kickRef.current();
   });
 
@@ -204,7 +206,7 @@ export function WindowChart({
         ctx.font = `11px ${palette.mono}`;
         ctx.textBaseline = "top";
         ctx.textAlign = "left";
-        ctx.fillText(MARKETS.nextRound(formatClock(p.ghost.startMs)), gx + 8, pad.top + 4);
+        ctx.fillText(MARKETS.nextRound(p.clock.clock(p.ghost.startMs)), gx + 8, pad.top + 4);
       }
       // Open and close marks.
       if (p.variant === "full") {
@@ -221,8 +223,8 @@ export function WindowChart({
         ctx.font = `11px ${palette.mono}`;
         ctx.textBaseline = "top";
         ctx.textAlign = "center";
-        ctx.fillText(formatClock(p.startMs), xOf(p.startMs), height - 16);
-        ctx.fillText(formatClock(p.endMs), xOf(p.endMs), height - 16);
+        ctx.fillText(p.clock.clock(p.startMs), xOf(p.startMs), height - 16);
+        ctx.fillText(p.clock.clock(p.endMs), xOf(p.endMs), height - 16);
       }
 
       const strikeY = p.strike !== null ? yOf(p.strike) : null;
@@ -489,7 +491,7 @@ export function WindowChart({
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     const unsubscribe = stream.subscribe(kick);
     // The wash and the head move with the clock even when no second arrives.
-    const clock = setInterval(kick, 1_000);
+    const ticker = setInterval(kick, 1_000);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerleave", onLeave);
     return () => {
@@ -498,7 +500,7 @@ export function WindowChart({
       io.disconnect();
       theme.disconnect();
       unsubscribe();
-      clearInterval(clock);
+      clearInterval(ticker);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       kickRef.current = () => {};
@@ -530,7 +532,7 @@ export function WindowChart({
           ref={readoutRef}
           className="pointer-events-none absolute top-0 z-1 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
         >
-          {formatClock(hover.ms, true)} · {formatPrice(hover.price)}
+          {clock.clock(hover.ms, true)} · {formatPrice(hover.price)}
           {strike !== null ? (
             <span className={hover.price >= strike ? "text-up" : "text-down"}>
               {" "}

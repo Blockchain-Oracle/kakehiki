@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { CLOCK_COOKIE, parseZone } from "@/clock/clock";
+import { ClockZoneProvider } from "@/clock/use-clock";
 import { HOUSE } from "@/copy/web";
 import { HousePage, HouseSkeleton } from "@/house/house-page";
 import { type HouseAnswer, readHouse } from "@/server/house";
@@ -23,7 +25,8 @@ export default function HouseRoute() {
 }
 
 async function HouseLoader() {
-  const net = parseNetwork((await cookies()).get(NETWORK_COOKIE)?.value);
+  const jar = await cookies();
+  const net = parseNetwork(jar.get(NETWORK_COOKIE)?.value);
   // The vault's numbers are this second's: they wait for the request.
   await connection();
   const [board, house] = await Promise.all([
@@ -38,6 +41,8 @@ async function HouseLoader() {
     }),
   ]);
   return (
-    <HousePage initialBoard={board} initialHouse={house} houseFace={agentFaceDataUri(HOUSE_AGENT_NAME)} />
+    <ClockZoneProvider zone={parseZone(jar.get(CLOCK_COOKIE)?.value)}>
+      <HousePage initialBoard={board} initialHouse={house} houseFace={agentFaceDataUri(HOUSE_AGENT_NAME)} />
+    </ClockZoneProvider>
   );
 }

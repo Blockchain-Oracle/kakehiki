@@ -16,6 +16,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { switchChain } from "wagmi/actions";
+import { useClock } from "@/clock/use-clock";
 import {
   ACCOUNT,
   ACTIVITY,
@@ -29,7 +30,7 @@ import {
 } from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
-import { formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
+import { formatHbar, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Amount } from "@/kit/amount";
 import { Button } from "@/kit/button";
@@ -69,6 +70,7 @@ const CHAIN_ID = { testnet: 296, mainnet: 295 } as const;
  * The power button switches wallet or disconnects; Settings is a tap away as before.
  */
 export function AccountPage({ account }: { account: ActiveAccount }) {
+  const clock = useClock();
   const { setPanelPage } = useShell();
   const { network } = useDeviceSettings();
   const fresh = useFreshKey();
@@ -193,7 +195,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
         )}
         {!online && snapshot.dataUpdatedAt ? (
-          <p className="text-body-4 text-neutral2">{ACCOUNT.lastRead(formatTime(snapshot.dataUpdatedAt))}</p>
+          <p className="text-body-4 text-neutral2">{ACCOUNT.lastRead(clock.time(snapshot.dataUpdatedAt))}</p>
         ) : null}
       </div>
 
@@ -428,6 +430,7 @@ function ActionTile({
 
 /** "Get test funds": once a day; when it isn't time yet it says when, and when stock is out it says so. */
 function TopUpTile({ accountId }: { accountId: string }) {
+  const clock = useClock();
   const { network } = useDeviceSettings();
   const online = useOnline();
   const queryClient = useQueryClient();
@@ -440,7 +443,7 @@ function TopUpTile({ accountId }: { accountId: string }) {
   const waitUntil = next.data?.nextAt ?? null;
   const out = next.data ? !next.data.open : false;
   const hint = waitUntil
-    ? TOP_UP.nextAt(formatTime(waitUntil))
+    ? TOP_UP.nextAt(clock.time(waitUntil))
     : out
       ? TEST_ACCOUNT_COPY.outShort
       : undefined;

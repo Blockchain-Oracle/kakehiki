@@ -1,4 +1,5 @@
 import type { Network } from "@kakehiki/core";
+import { CLOCK_COOKIE } from "@/clock/clock";
 
 /**
  * Settings kept on this device. Theme, hide amounts and sounds live in localStorage; the network lives in a cookie as
@@ -37,11 +38,14 @@ export function parseNetwork(value: string | null | undefined): Network {
 
 /**
  * Runs in <head> before first paint, so nothing flashes: the `dark` class, `data-hide-amounts` and `data-network`
- * on <html>, which CSS reads (the `dark:`, `amounts-hidden:`, `testnet:` and `mainnet:` variants). A string, because it
- * runs before React loads.
+ * on <html>, which CSS reads (the `dark:`, `amounts-hidden:`, `testnet:` and `mainnet:` variants). It also saves the
+ * browser's locale and time zone in a cookie, so the server writes times on the viewer's clock from the next request
+ * (`clock/clock.ts`). A string, because it runs before React loads.
  */
 export const HEAD_SCRIPT = `(()=>{try{var d=document.documentElement,s=localStorage,t=s.getItem(${JSON.stringify(
   STORAGE_KEYS.theme,
 )});d.classList.toggle("dark",t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches));if(s.getItem(${JSON.stringify(
   STORAGE_KEYS.hideAmounts,
-)})==="1")d.setAttribute("data-hide-amounts","");var m=document.cookie.match(/(?:^|; )${NETWORK_COOKIE}=([^;]*)/);d.setAttribute("data-network",m&&m[1]==="mainnet"?"mainnet":"testnet")}catch(e){}})()`;
+)})==="1")d.setAttribute("data-hide-amounts","");var m=document.cookie.match(/(?:^|; )${NETWORK_COOKIE}=([^;]*)/);d.setAttribute("data-network",m&&m[1]==="mainnet"?"mainnet":"testnet");var o=Intl.DateTimeFormat().resolvedOptions();document.cookie=${JSON.stringify(
+  CLOCK_COOKIE,
+)}+"="+encodeURIComponent(o.locale+"|"+o.timeZone)+";path=/;max-age=31536000;samesite=lax"}catch(e){}})()`;

@@ -12,6 +12,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Timer, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { Clock } from "@/clock/clock";
+import { useClock } from "@/clock/use-clock";
 import { FLOW, MARKETS, READINESS, REVIEW, SPENDING } from "@/copy/web";
 import type { FlowPhase } from "@/flow/run";
 import { useMoneyAction } from "@/flow/use-money-action";
@@ -41,7 +43,7 @@ import {
   recheckWhileRefused,
   usdcUnits,
 } from "./call-tx";
-import { formatCents, formatClock, formatCountdown, formatPays, formatUsdc, formatWindow } from "./format";
+import { formatCents, formatCountdown, formatPays, formatUsdc } from "./format";
 import { ASSET_SLUG, finalAt } from "./model";
 import { decodeRefusal, refusalCondition } from "./refusal";
 import { enteredOf, type RequestEnd, requestEnd, requestOf, revertOf, untilFound } from "./request-watch";
@@ -136,20 +138,20 @@ function holdOf(ticket: TicketState, nowMs: number): Hold | null {
 }
 
 /** Why the held round can't take this call any more, this second (its lane closed while the review was open). */
-function closedFor(hold: Hold, ticket: TicketState): Condition | null {
+function closedFor(hold: Hold, ticket: TicketState, clock: Clock): Condition | null {
   const { net, series, nowMs } = ticket;
   const slug = { asset: ASSET_SLUG[series.asset], cadence: series.cadence };
   if (hold.lane === "next" && nowMs >= hold.startMs - MARKET.nextLaneCloseBeforeStartS * 1000) {
     return condition("round-next-closed", net, {
-      time: formatClock(hold.startMs),
-      nextTime: formatClock(hold.endMs),
+      time: clock.clock(hold.startMs),
+      nextTime: clock.clock(hold.endMs),
       ...slug,
     });
   }
   if (hold.lane === "live" && nowMs >= hold.endMs - MARKET.liveLaneCloseBeforeEndS * 1000) {
     return condition("round-live-closed", net, {
       mmss: formatCountdown(Math.max(0, hold.endMs - nowMs)),
-      nextTime: formatClock(hold.endMs),
+      nextTime: clock.clock(hold.endMs),
       ...slug,
     });
   }
@@ -165,6 +167,7 @@ function closedFor(hold: Hold, ticket: TicketState): Condition | null {
  * and toasts; anything else stays here beside the step it happened at.
  */
 export function ReviewCall({ ticket }: { ticket: TicketState }) {
+  const clock = useClock();
   const { net, series, account, snapshot, nowMs } = ticket;
   const session = useWalletConnectSession();
   const online = useOnline();
@@ -212,7 +215,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
     } else setMoved(true);
   }
 
-  const closed = hold && reviewing ? closedFor(hold, ticket) : null;
+  const closed = hold && reviewing ? closedFor(hold, ticket, clock) : null;
   const stop = reviewing ? ticket.stop : null;
   const movedCondition =
     hold && moved && current
@@ -301,6 +304,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
           liveOpensAtMs: finalAt(series.live.strike),
           nowMs,
           anchorAtMs: ticket.status?.vault?.anchorAtMs ?? null,
+          clock,
         })
       : null;
   const gas =
@@ -316,7 +320,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
 
   const blocking = closed ?? stop ?? movedCondition ?? previewRefusal;
   const close = () => ticket.setReviewOpen(false);
-  const window = hold ? formatWindow(hold.startMs, hold.endMs) : "";
+  const window = hold ? clock.window(hold.startMs, hold.endMs) : "";
   const callLabel = hold ? `${series.asset} ${window} · ${sideName(hold.side)}` : "";
   const icon = <AssetLogo asset={series.asset} className="size-5" />;
   const refusalCtx = (h: Hold) => ({
@@ -335,6 +339,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
     liveOpensAtMs: finalAt(series.live.strike),
     nowMs: Date.now(),
     anchorAtMs: ticket.status?.vault?.anchorAtMs ?? null,
+    clock,
   });
 
   // Supra's signed proofs, kept from the moment a live call is signed until its request ends (D37).

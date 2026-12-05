@@ -2,12 +2,13 @@
 
 import type { Asset } from "@kakehiki/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { cn } from "@/kit/cn";
 import { liveStream } from "@/live/stream";
 import { pill, readPalette, withAlpha } from "./canvas";
 import { useFloatInside } from "./float-inside";
-import { formatClock, formatPrice, formatSigned } from "./format";
+import { formatPrice, formatSigned } from "./format";
 import { type Bar, foldSeconds } from "./history";
 
 /**
@@ -33,8 +34,6 @@ const PAD = { top: 16, right: 92, bottom: 22, left: 8 };
 const SLOT_PX = 8;
 const EASE = 0.2;
 
-const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-
 function lowerBound(ms: readonly number[], at: number): number {
   let lo = 0;
   let hi = ms.length;
@@ -47,13 +46,14 @@ function lowerBound(ms: readonly number[], at: number): number {
 }
 
 export function BarsChart({ asset, source, style, strike, className, label }: Props) {
+  const clock = useClock();
   const wrapRef = useRef<HTMLDivElement>(null);
   const readoutRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<{ x: number; bar: Bar; bucketMs: number } | null>(null);
   const hoverRef = useRef<number | null>(null);
   useFloatInside(readoutRef, wrapRef, hover ? { x: hover.x } : null);
-  const props = useRef({ asset, source, style, strike });
+  const props = useRef({ asset, source, style, strike, clock });
   const kickRef = useRef<() => void>(() => {});
   // The bars drawn last frame and their x positions, for the crosshair.
   const shown = useRef<{ bars: Bar[]; xs: number[]; bucketMs: number }>({
@@ -62,7 +62,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
     bucketMs: 60_000,
   });
   useLayoutEffect(() => {
-    props.current = { asset, source, style, strike };
+    props.current = { asset, source, style, strike, clock };
     kickRef.current();
   });
 
@@ -178,7 +178,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
       const daily = bucketMs >= 86_400_000;
       for (let i = 1; i <= 3; i += 1) {
         const at = x0 + ((x1 - x0) * i) / 4;
-        const text = daily ? DAY.format(at) : formatClock(at);
+        const text = daily ? p.clock.monthDay(at) : p.clock.clock(at);
         ctx.fillText(text, xOf(at), height - 16);
       }
 
@@ -318,7 +318,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
     });
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     const unsubscribe = stream.subscribe(kick);
-    const clock = setInterval(kick, 1_000);
+    const ticker = setInterval(kick, 1_000);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerleave", onLeave);
     return () => {
@@ -327,7 +327,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
       io.disconnect();
       theme.disconnect();
       unsubscribe();
-      clearInterval(clock);
+      clearInterval(ticker);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       kickRef.current = () => {};
@@ -343,7 +343,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
           ref={readoutRef}
           className="pointer-events-none absolute top-0 z-1 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
         >
-          {daily ? DAY.format(hover.bar[0]) : formatClock(hover.bar[0])} ·{" "}
+          {daily ? clock.monthDay(hover.bar[0]) : clock.clock(hover.bar[0])} ·{" "}
           {style === "candles"
             ? MARKETS.ohlc(
                 formatPrice(hover.bar[1]),

@@ -106,12 +106,3 @@ export const shiftDay = (day: string, by: number) =>
 
 /** The first day the House kept books on any network. */
 export const FIRST_BOOKS_DAY = LEDGER_FIRST_DAY;
-
-const DAY_LABEL = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-/** "Sat 5 Dec" (UTC: the books close at midnight UTC). */
-export const formatDay = (day: string) => DAY_LABEL.format(Date.parse(`${day}T12:00:00.000Z`));

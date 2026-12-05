@@ -2,11 +2,12 @@
 
 import type { Condition } from "@kakehiki/core";
 import Link from "next/link";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { cn } from "@/kit/cn";
 import { AssetLogo } from "./asset-logo";
 import { EndsIn } from "./ends-in";
-import { formatPercent, formatPrice, formatWindow } from "./format";
+import { formatPercent, formatPrice } from "./format";
 import { seriesHref } from "./model";
 import type { SeriesNow } from "./series-now";
 import { SideButtons } from "./side-buttons";
@@ -28,6 +29,7 @@ export function SeriesCard({
   blocked: Condition | null;
   line: string;
 }) {
+  const clock = useClock();
   const { asset, cadence, live, spot } = series;
   const strike = live.strike?.price ?? null;
   const change = spot !== null && strike !== null ? (spot - strike) / strike : null;
@@ -52,7 +54,7 @@ export function SeriesCard({
             </Link>
           </h3>
           <p className="truncate text-body-4 text-neutral2 tabular-nums">
-            {cadenceLabel} · {formatWindow(live.startMs, live.endMs)}
+            {cadenceLabel} · {clock.window(live.startMs, live.endMs)}
           </p>
         </div>
         <EndsIn endMs={live.endMs} nowMs={nowMs} short className="ml-auto text-body-3" />

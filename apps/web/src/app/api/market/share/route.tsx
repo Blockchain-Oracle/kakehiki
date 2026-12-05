@@ -2,11 +2,15 @@ import { currentDeployment, NETWORK_NAMES } from "@kakehiki/core";
 import { positionById } from "@kakehiki/db";
 import { ImageResponse } from "next/og";
 import { z } from "zod";
+import { clockFor, SERVER_ZONE } from "@/clock/clock";
 import { MARKETS } from "@/copy/web";
 import { LOGO_DATA } from "@/kit/logo-data";
-import { formatClock, formatPays, formatPrice, formatUsdc, formatWindow } from "@/markets/format";
+import { formatPays, formatPrice, formatUsdc } from "@/markets/format";
 import { db } from "@/server/db";
 import { parseNetwork } from "@/settings/device";
+
+/** A shared card is read in any zone, so its times are UTC and say so. */
+const UTC = clockFor(SERVER_ZONE);
 
 const query = z.object({ id: z.coerce.number().int().positive(), hide: z.enum(["0", "1"]).default("0") });
 
@@ -55,8 +59,8 @@ export async function GET(request: Request): Promise<Response> {
   const pays = formatPays(Number(p.payout) / Number(p.stake));
   const open = p.round.open ? formatPrice(dollars(p.round.open)) : "—";
   const close = p.round.close
-    ? `${formatPrice(dollars(p.round.close))} at ${formatClock(p.round.close.observedMs - (p.round.close.observedMs % 1000), true)}`
-    : `Closes ${formatClock(p.endMs, true)}`;
+    ? `${formatPrice(dollars(p.round.close))} at ${UTC.clock(p.round.close.observedMs - (p.round.close.observedMs % 1000), true)} UTC`
+    : `Closes ${UTC.clock(p.endMs, true)} UTC`;
   const amountLine = hide
     ? `${up ? "Up" : "Down"} · pays ${pays}`
     : won
@@ -120,7 +124,7 @@ export async function GET(request: Request): Promise<Response> {
             </span>
           </div>
           <span style={{ fontSize: 36, color: MUTED }}>
-            {`${p.asset} · ${cadence} · ${formatWindow(p.startMs, p.endMs)}`}
+            {`${p.asset} · ${cadence} · ${UTC.window(p.startMs, p.endMs)} UTC`}
           </span>
         </div>
       </div>

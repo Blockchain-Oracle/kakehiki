@@ -5,13 +5,14 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { type Condition, MARKET } from "@kakehiki/core";
 import Link from "next/link";
 import { useId, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { MARKETS, TICKET } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { Segmented } from "@/kit/segmented";
 import { useOnline } from "@/live/online";
 import { useShell } from "@/shell/shell-state";
-import { formatCents, formatClock, formatPays, formatUsdc } from "./format";
+import { formatCents, formatPays, formatUsdc } from "./format";
 import { finalAt } from "./model";
 import { presetValue, type Side } from "./ticket-model";
 import { useFix } from "./use-fix";
@@ -30,6 +31,7 @@ const dollars = (n: number) => formatUsdc(BigInt(Math.round(n * 1e6)));
  * the wallet.
  */
 export function Ticket({ ticket, className }: { ticket: TicketState; className?: string }) {
+  const clock = useClock();
   const { series, lane, side, quote, laneQuote, button } = ticket;
   const { openPanel } = useShell();
   const online = useOnline();
@@ -40,7 +42,7 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
     setAmount: ticket.setAmountText,
     setLane: ticket.setLane,
   });
-  const nextTime = formatClock(series.next.startMs);
+  const nextTime = clock.clock(series.next.startMs);
   const closesAt =
     lane === "live"
       ? series.live.endMs - MARKET.liveLaneCloseBeforeEndS * 1000
@@ -108,7 +110,7 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
         <p className="px-1 text-body-4 text-neutral2 tabular-nums">
           {TICKET.quiet(
             `${(laneQuote.spread * 100).toFixed(1).replace(/\.0$/, "")}¢`,
-            formatClock(closesAt, true),
+            clock.clock(closesAt, true),
           )}
           {lane === "next" && series.asset === "HBAR" ? ` · ${TICKET.upOnTie}` : ""}
         </p>

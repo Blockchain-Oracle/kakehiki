@@ -4,6 +4,7 @@ import { condition, type Network } from "@kakehiki/core";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useId, useState } from "react";
+import { useClock } from "@/clock/use-clock";
 import { CALLS, NEEDS } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -13,7 +14,7 @@ import { useMoney } from "@/settings/use-money";
 import { type ActiveAccount, useAccountSnapshot } from "@/wallet/active-account";
 import type { AccountSnapshot } from "@/wallet/mirror";
 import { CollectTo } from "./collect-to";
-import { formatClock, formatUsdc } from "./format";
+import { formatUsdc } from "./format";
 import { needsYouOf } from "./needs-you";
 import { sweepAtMs } from "./position-model";
 import { useCollect } from "./use-collect";
@@ -71,6 +72,7 @@ export function NeedsYouStrip({
   nowMs: number;
   compact?: boolean;
 }) {
+  const clock = useClock();
   const id = useId();
   const money = useMoney();
   const collect = useCollect({ net, account, snapshot });
@@ -119,7 +121,7 @@ export function NeedsYouStrip({
     rows.push({
       key: "voided",
       title: NEEDS.voided(n, amount(needs.voided.owed)),
-      body: NEEDS.voidedBody(formatClock(sweep)),
+      body: NEEDS.voidedBody(clock.clock(sweep)),
       action: (
         <Button
           size="small"
