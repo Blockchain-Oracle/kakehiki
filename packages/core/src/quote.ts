@@ -7,6 +7,8 @@
  * steps, so Up is priced against the strike lowered by half a step (PLAN D38).
  */
 
+import { MARKET } from "./market";
+
 export const SECONDS_PER_YEAR = 31_536_000;
 const CDF_CUTOFF = 8;
 const INV_SQRT_2PI = 1 / Math.sqrt(2 * Math.PI);
@@ -106,4 +108,58 @@ export function bid(fair: number, spread: number, ceiling: number): number {
 /** "pays 1.90×" for a price of 0.525. */
 export function paysMultiple(price: number): number {
   return 1 / price;
+}
+
+/** What a round's book holds, in dollars: the inputs to its skew (RoundBook's `Round`). */
+export interface Book {
+  payUp: number;
+  payDown: number;
+  pendUp: number;
+  pendDown: number;
+  stakesIn: number;
+  paidOut: number;
+}
+
+/** A side's skew premium and discount from the round's book, as `RoundBook._skew` works them out. */
+export function bookSkew(
+  book: Book,
+  up: boolean,
+  perSide: number,
+  maxSkew: number,
+): { premium: number; discount: number } {
+  const upExposure = Math.max(book.payUp + book.pendUp + book.paidOut - book.stakesIn, 0);
+  const downExposure = Math.max(book.payDown + book.pendDown + book.paidOut - book.stakesIn, 0);
+  return up
+    ? skew(upExposure, downExposure, perSide, maxSkew)
+    : skew(downExposure, upExposure, perSide, maxSkew);
+}
+
+/**
+ * A side's live-lane price now, as `RoundBook` prices a fill (`_fairAt`, `_liveAsk`): fair Up from the oracle
+ * against the round's opening price with the half step capped at `maxHalfStepBps` of it, the House's spread widened
+ * for the oracle's lag, and the book's skew. `sigma` is annualised (1.87 for 187%).
+ */
+export function liveAsk(input: {
+  up: boolean;
+  spot: number;
+  strike: number;
+  halfStep: number;
+  sigma: number;
+  tauSeconds: number;
+  spread: number;
+  skew: { premium: number; discount: number };
+}): { price: number; fairUp: number; spread: number } {
+  const h = Math.min(input.halfStep, (input.strike * MARKET.maxHalfStepBps) / 10_000);
+  const { fair, d } = fairUp(input.spot, input.strike, h, input.sigma, input.tauSeconds);
+  const spread = lagSpread(d, input.spread, MARKET.lagS, input.tauSeconds);
+  const side = input.up ? fair : 1 - fair;
+  const price = ask(
+    side,
+    spread,
+    input.skew.premium,
+    input.skew.discount,
+    MARKET.floorPrice,
+    MARKET.ceilingPrice,
+  );
+  return { price, fairUp: fair, spread };
 }
