@@ -16,7 +16,7 @@ import {
 } from "viem";
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts";
 import { EVM_CHAINS, MAX_TX_GAS, publicClient } from "./evm";
-import { mirrorRevertData } from "./mirror";
+import { minedRevertData, mirrorRevertData } from "./mirror";
 
 /** D32: the estimate plus this margin, never a flat high limit (Hashio wants limit × price held up front). */
 export const GAS_MARGIN_PERCENT = 125n;
@@ -248,6 +248,28 @@ export async function explainRevert(
     // Not one of the market's errors: keep the relay's message.
   }
   return decoded;
+}
+
+/** The error a mined transaction reverted with: by name when it is one of the market's, else as the mirror gives it. */
+export async function minedRevert(
+  network: Network,
+  hash: Hex,
+): Promise<{ error: string; args?: readonly unknown[] } | null> {
+  const data = await minedRevertData(network, hash);
+  if (data === null) return null;
+  if (/^0x[0-9a-fA-F]{8}/.test(data)) {
+    try {
+      const named = new ContractFunctionRevertedError({
+        abi: MARKET_ERRORS,
+        data: data as Hex,
+        functionName: "",
+      });
+      if (named.data?.errorName) return { error: named.data.errorName, args: named.data.args };
+    } catch {
+      // Not one of the market's errors: the raw data says what it can.
+    }
+  }
+  return { error: data };
 }
 
 /** The contract error's name and arguments from a failed estimate or call, or the relay's message. */

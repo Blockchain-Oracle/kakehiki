@@ -25,6 +25,7 @@ import {
   EvmSigner,
   explainRevert,
   fetchSupraProof,
+  minedRevert,
   mirrorGet,
   observationToNumber,
   PRIORITY,
@@ -197,7 +198,11 @@ export class Desk {
       gasUsed: result.gasUsed,
       feeHbar: weibarsToHbar(result.feeWeibars),
     });
-    if (!result.success) throw new Error(`${action} reverted on chain: ${result.hash}`);
+    if (!result.success) {
+      const why = await minedRevert(this.network, result.hash).catch(() => null);
+      const named = why ? ` ${why.error}${why.args?.length ? `(${why.args.join(", ")})` : ""}` : "";
+      throw new Error(`${action} reverted on chain:${named} · ${result.hash}`);
+    }
     return result;
   }
 

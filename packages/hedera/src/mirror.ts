@@ -45,6 +45,22 @@ export async function mirrorRevertData(
   return data && /^0x[0-9a-fA-F]{8,}$/.test(data) ? (data as Hex) : null;
 }
 
+const contractResultSchema = z.object({
+  result: z.string(),
+  error_message: z.string().nullable().optional(),
+});
+
+/**
+ * What a mined transaction reverted with, from the mirror node's record of it (a receipt from the relay carries no
+ * revert data): the raw revert data, or the network's status when there is none; null if it succeeded.
+ */
+export async function minedRevertData(network: Network, hash: Hex): Promise<string | null> {
+  const record = await untilMirrored(`transaction ${hash}`, () =>
+    mirrorGet(network, `/contracts/results/${hash}`, contractResultSchema),
+  );
+  return record.result === "SUCCESS" ? null : record.error_message || record.result;
+}
+
 const contractSchema = z.object({ contract_id: entityId, evm_address: z.string() });
 
 /** The Hedera id (`0.0.x`) of the contract at an EVM address, or null while the mirror hasn't seen it. */
