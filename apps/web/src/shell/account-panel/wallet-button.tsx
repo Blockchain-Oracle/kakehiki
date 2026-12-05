@@ -34,11 +34,13 @@ export function WalletButton({
         type="button"
         {...props}
         className={cn(
-          "flex min-h-10 max-w-48 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-button-3 text-neutral1 transition-colors hover:bg-surface2 data-[popup-open]:bg-surface2",
+          "flex min-h-10 max-w-48 min-w-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-button-3 text-neutral1 transition-colors hover:bg-surface2 data-[popup-open]:bg-surface2",
           className,
         )}
       >
-        <AccountAvatar seed={active.accountId ?? active.evmAddress ?? active.key} size={28} />
+        <span className="shrink-0">
+          <AccountAvatar seed={active.accountId ?? active.evmAddress ?? active.key} size={28} />
+        </span>
         <span className="truncate tabular-nums">{id}</span>
       </button>
     );
@@ -51,13 +53,20 @@ export function WalletButton({
         type="button"
         {...props}
         aria-busy
-        className={cn(buttonClass({ emphasis: "secondary", size: "small" }), "max-w-56", className)}
+        aria-label={restoring ? NAV.reconnecting : TEST_ACCOUNT_COPY.making}
+        className={cn(buttonClass({ emphasis: "secondary", size: "small" }), "max-w-full", className)}
       >
         <span
           aria-hidden
-          className="size-4 animate-spin rounded-full border-2 border-neutral2 border-r-transparent"
+          className="size-4 shrink-0 animate-spin rounded-full border-2 border-neutral2 border-r-transparent"
         />
-        <span className="truncate">{restoring ? NAV.reconnecting : TEST_ACCOUNT_COPY.making}</span>
+        {/* The full words from 640 px; a short label on phones, where the nav has room for about ten letters. */}
+        <span aria-hidden className="truncate max-sm:hidden">
+          {restoring ? NAV.reconnecting : TEST_ACCOUNT_COPY.making}
+        </span>
+        <span aria-hidden className="truncate sm:hidden">
+          {restoring ? NAV.reconnectingShort : TEST_ACCOUNT_COPY.makingShort}
+        </span>
       </button>
     );
   }

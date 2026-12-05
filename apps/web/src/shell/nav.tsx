@@ -24,16 +24,17 @@ export function Nav() {
       )}
     >
       <div className="flex h-(--nav-height) items-center justify-between gap-3 px-4 md:px-3 xxl:grid xxl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        <div className="flex min-w-0 items-center gap-2">
+        {/* On phones the logo and its menu never give way: the wallet button on the right truncates instead. */}
+        <div className="flex min-w-0 items-center gap-2 max-md:shrink-0">
           <ProductMenu />
           <NavTabs />
         </div>
         <SearchPill />
-        <div className="flex items-center justify-end gap-0.5 md:gap-1">
+        <div className="flex min-w-0 items-center justify-end gap-0.5 md:gap-1">
           <SearchButton />
           <TestnetBadge />
           <Bell />
-          <div className="pl-1 md:pl-2">
+          <div className="min-w-0 pl-1 md:pl-2">
             <AccountPanel />
           </div>
         </div>

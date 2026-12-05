@@ -12,6 +12,7 @@ export const NAV = {
   searchPlaceholder: "Search Kakehiki",
   getStarted: "Get started",
   reconnecting: "Reconnecting your wallet…",
+  reconnectingShort: "Reconnecting…",
 } as const;
 
 export const MENU_SECTIONS = { app: "App", about: "Kakehiki" } as const;
@@ -130,6 +131,7 @@ export const TEST_ACCOUNT_COPY = {
   usdcStayed: "USDC stayed: your wallet can't hold USDC yet",
   moveFailed: "Test funds didn't move",
   making: "Making your test account…",
+  makingShort: "Setting up…",
 } as const;
 
 export const READINESS = {
