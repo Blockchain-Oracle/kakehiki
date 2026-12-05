@@ -2,14 +2,17 @@
 
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { ACTIVITY, PORTFOLIO } from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
-import { formatHbar, formatUsd, formatUsdc, shortAddress } from "@/format";
+import { formatDateTime, formatHbar, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Amount } from "@/kit/amount";
+import { SpanTabs } from "@/kit/span-tabs";
 import { TokenLogo } from "@/kit/token-logo";
 import { useHydrated } from "@/kit/use-hydrated";
+import { AccountNeedsYou } from "@/markets/needs-you-strip";
 import { useDeviceSettings } from "@/settings/store";
 import { useMoney } from "@/settings/use-money";
 import {
@@ -19,13 +22,18 @@ import {
   useConnections,
   useHbarUsd,
 } from "@/wallet/active-account";
+import { VALUE_RANGES, type ValuePoint, type ValueRange, valueChange } from "@/wallet/value";
 import { ConnectBanner } from "./connect-banner";
+import { useValueHistory, withNow } from "./use-value-history";
+import { ValueChange } from "./value-change";
+import { ValueChart } from "./value-chart";
 
 const RECENT = 5;
 
 /**
- * Portfolio's Overview: who, the total value, the tokens held with their value, and the latest activity with the way
- * to the rest. Positions with Collect and Get my stake back join it with markets; agents with S03.
+ * Portfolio's Overview: who, the total value with how it moved, its chart over 1D · 1W · All, what needs the person
+ * (Collect all, stakes to get back), the tokens held with their value, and the latest activity with the way to the
+ * rest. Agents join it with S03.
  */
 export function PortfolioOverview() {
   const hydrated = useHydrated();
@@ -42,11 +50,18 @@ export function PortfolioOverview() {
 
 function Overview({ account }: { account: ActiveAccount }) {
   const money = useMoney();
+  const { network } = useDeviceSettings();
   const snapshot = useAccountSnapshot(account);
   const price = useHbarUsd();
   const data = snapshot.data;
   const accountId = data?.accountId ?? account.accountId;
   const { hbar, usdc, whbar, total } = accountValue(data, price.data);
+  const [range, setRange] = useState<ValueRange>("1D");
+  const [hovered, setHovered] = useState<ValuePoint | null>(null);
+  const history = useValueHistory(network, accountId, range);
+  // The line ends at the total above it, read when the balances were.
+  const line = withNow(history.data?.points ?? [], total, snapshot.dataUpdatedAt);
+  const change = valueChange(line, total);
   const usd = (dollars: number) => (price.data === undefined ? null : money(formatUsd(dollars)));
 
   const tokens = data
@@ -95,10 +110,33 @@ function Overview({ account }: { account: ActiveAccount }) {
             <p className="text-body-3 text-neutral2">{PORTFOLIO.noAccount}</p>
           </>
         ) : total !== null ? (
-          <Amount value={money(formatUsd(total))} className="block text-heading-1 text-neutral1" />
+          <>
+            <Amount
+              value={money(formatUsd(hovered?.usd ?? total))}
+              className="block text-heading-1 text-neutral1"
+            />
+            {hovered ? (
+              <p className="text-body-3 text-neutral2 tabular-nums">{formatDateTime(hovered.ms)}</p>
+            ) : (
+              <ValueChange change={line.length > 1 ? change : null} over={PORTFOLIO.over[range]} />
+            )}
+          </>
         ) : (
           <span aria-hidden className="mt-1 block h-14 w-48 animate-pulse rounded-16 bg-surface2" />
         )}
+
+        <ValueOverTime
+          history={history}
+          line={line}
+          range={range}
+          onRange={(next) => {
+            setHovered(null);
+            setRange(next);
+          }}
+          onHover={setHovered}
+        />
+
+        <AccountNeedsYou net={network} account={account} className="mt-6" />
 
         <h2 className="pt-8 pb-2 text-subheading-1 text-neutral1">{PORTFOLIO.tokens}</h2>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-6 text-body-3 text-neutral2">
@@ -134,6 +172,68 @@ function Overview({ account }: { account: ActiveAccount }) {
       </section>
 
       <RecentActivity accountId={accountId} resolving={!accountId && data === undefined} />
+    </div>
+  );
+}
+
+/** The value chart under the total, its span below it; a quiet box while it loads, and why when it can't show. */
+function ValueOverTime({
+  history,
+  line,
+  range,
+  onRange,
+  onHover,
+}: {
+  history: ReturnType<typeof useValueHistory>;
+  line: readonly ValuePoint[];
+  range: ValueRange;
+  onRange: (range: ValueRange) => void;
+  onHover: (point: ValuePoint | null) => void;
+}) {
+  const money = useMoney();
+  const first = line[0];
+  const last = line.at(-1);
+  return (
+    <div className="mt-4 flex flex-col gap-3">
+      <div className="h-44">
+        {history.isError && line.length < 2 ? (
+          <button
+            type="button"
+            onClick={() => void history.refetch()}
+            className="flex size-full items-center justify-center rounded-16 bg-surface2 text-body-3 text-critical"
+          >
+            {PORTFOLIO.chartFailed}
+          </button>
+        ) : history.data === undefined ? (
+          <div
+            role="status"
+            aria-label={PORTFOLIO.totalValue}
+            className="size-full animate-pulse rounded-16 bg-surface2"
+          />
+        ) : first && last && line.length > 1 ? (
+          <ValueChart
+            points={line}
+            dim={history.isPlaceholderData}
+            onHover={onHover}
+            className="h-full"
+            label={PORTFOLIO.chartLabel(
+              PORTFOLIO.over[range],
+              money(formatUsd(first.usd)),
+              money(formatUsd(last.usd)),
+            )}
+          />
+        ) : (
+          <p className="flex size-full items-center justify-center rounded-16 border border-dashed border-surface3 px-6 text-center text-body-3 text-neutral2">
+            {PORTFOLIO.chartYoung}
+          </p>
+        )}
+      </div>
+      <SpanTabs
+        value={range}
+        onValueChange={onRange}
+        options={VALUE_RANGES.map((value) => ({ value, label: PORTFOLIO.ranges[value] }))}
+        label={PORTFOLIO.rangeLabel}
+      />
     </div>
   );
 }

@@ -17,7 +17,17 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { switchChain } from "wagmi/actions";
-import { ACCOUNT, ACTIVITY, CONNECT, PANEL, SEND, SYSTEM, TEST_ACCOUNT_COPY, TOP_UP } from "@/copy/web";
+import {
+  ACCOUNT,
+  ACTIVITY,
+  CONNECT,
+  PANEL,
+  PORTFOLIO,
+  SEND,
+  SYSTEM,
+  TEST_ACCOUNT_COPY,
+  TOP_UP,
+} from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
 import { formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
@@ -30,6 +40,8 @@ import { IconButton } from "@/kit/icon-button";
 import { LOGO_DATA } from "@/kit/logo-data";
 import { useOnline } from "@/live/online";
 import { AccountNeedsYou } from "@/markets/needs-you-strip";
+import { useValueHistory, withNow } from "@/portfolio/use-value-history";
+import { ValueChange } from "@/portfolio/value-change";
 import { useDeviceSettings } from "@/settings/store";
 import { useMoney } from "@/settings/use-money";
 import { getTestFunds, nextTopUp } from "@/wallet/account-actions";
@@ -43,6 +55,7 @@ import {
 } from "@/wallet/active-account";
 import { disconnectAccount, networkName } from "@/wallet/connect";
 import { hashscanAccount, hashscanTx } from "@/wallet/sign";
+import { valueChange } from "@/wallet/value";
 import { wagmiConfig } from "@/wallet/wagmi-config";
 import { useNetworkSwitch } from "../network-switch";
 import { useShell } from "../shell-state";
@@ -70,6 +83,9 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
   useEffect(() => () => markFresh(null), []);
 
   const { hbar, usdc, whbar, total } = accountValue(snapshot.data, price.data);
+  // Today's move beside the total, from the same history as Portfolio's chart (read once, shared).
+  const today = useValueHistory(network, accountId, "1D");
+  const todayLine = withNow(today.data?.points ?? [], total, snapshot.dataUpdatedAt);
   const money = useMoney();
 
   return (
@@ -166,7 +182,13 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           </button>
         ) : snapshot.data === null || total !== null ? (
           // No account at the address yet holds nothing: $0.00 here, and why in the readiness steps below.
-          <Amount value={money(formatUsd(total ?? 0))} className="block text-heading-2 text-neutral1" />
+          <>
+            <Amount value={money(formatUsd(total ?? 0))} className="block text-heading-2 text-neutral1" />
+            <ValueChange
+              change={todayLine.length > 1 ? valueChange(todayLine, total) : null}
+              over={PORTFOLIO.over["1D"]}
+            />
+          </>
         ) : (
           <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
         )}

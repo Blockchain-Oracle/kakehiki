@@ -263,6 +263,16 @@ export const PORTFOLIO = {
   reconnecting: "Reconnecting your wallet…",
   noAccount: "This address has no Hedera account yet",
   readFailed: "Couldn't read this account · try again",
+  /** The value chart's spans, and what the change beside the total covers in each. */
+  ranges: { "1D": "1D", "1W": "1W", All: "All" },
+  rangeLabel: "Time range",
+  over: { "1D": "today", "1W": "past week", All: "since it started" },
+  chartLabel: (span: string, from: string, to: string) => `Total value ${span}: from ${from} to ${to}`,
+  chartFailed: "Couldn't read your value over time · try again",
+  chartYoung: "Your value over time shows here once the account is an hour old",
+  /** Said to screen readers before the change, which shows its direction as a caret. */
+  rose: "Up",
+  fell: "Down",
 } as const;
 
 /** Activity: each action as a row (panel and `/portfolio/activity`), in the person's words. */
