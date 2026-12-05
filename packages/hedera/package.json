@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./outcome": "./src/outcome.ts"
+    "./outcome": "./src/outcome.ts",
+    "./supra": "./src/supra.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -8,6 +8,7 @@ import {
   contractEvents,
   marketStatus,
   positions,
+  priceDemands,
   prices,
   requests,
   rounds,
@@ -351,4 +352,65 @@ export async function houseAddress(db: Db, net: Network, version: string): Promi
     .limit(1);
   const house = row?.args.house;
   return typeof house === "string" ? house.toLowerCase() : null;
+}
+
+/**
+ * Asks for a boundary's price to go on chain (D46): the keeper records it from its own proofs or the archive's, and the
+ * archiver posts its full proof. One row per boundary; asking again is a no-op. Answers whether it was already asked.
+ */
+export async function demandPrice(
+  db: Db,
+  net: Network,
+  boundaryMs: number,
+  requestedBy: string,
+): Promise<boolean> {
+  const inserted = await db
+    .insert(priceDemands)
+    .values({ net, boundaryMs, requestedBy })
+    .onConflictDoNothing()
+    .returning({ boundaryMs: priceDemands.boundaryMs });
+  return inserted.length === 0;
+}
+
+export type BoundaryProofRow = typeof boundaryProofs.$inferSelect;
+export type BoundaryPriceRow = typeof boundaryPrices.$inferSelect;
+
+/**
+ * Everything stored about one pair at some boundaries: the archiver's signed Supra proofs (with where they went on
+ * HCS) and PriceGate's on-chain records. The Proof sheet shows both and Verify checks each against Hedera.
+ */
+export async function boundaryEvidence(
+  db: Db,
+  net: Network,
+  version: string | null,
+  asset: Asset,
+  boundaryMs: readonly number[],
+): Promise<{ archived: BoundaryProofRow[]; recorded: BoundaryPriceRow[] }> {
+  if (boundaryMs.length === 0) return { archived: [], recorded: [] };
+  const [archived, recorded] = await Promise.all([
+    db
+      .select()
+      .from(boundaryProofs)
+      .where(
+        and(
+          eq(boundaryProofs.net, net),
+          eq(boundaryProofs.asset, asset),
+          inArray(boundaryProofs.boundaryMs, [...boundaryMs]),
+        ),
+      ),
+    version
+      ? db
+          .select()
+          .from(boundaryPrices)
+          .where(
+            and(
+              eq(boundaryPrices.net, net),
+              eq(boundaryPrices.version, version),
+              eq(boundaryPrices.asset, asset),
+              inArray(boundaryPrices.boundaryMs, [...boundaryMs]),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  return { archived, recorded };
 }
