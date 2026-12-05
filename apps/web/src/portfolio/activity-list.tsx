@@ -84,7 +84,11 @@ function Rows({ account }: { account: ActiveAccount }) {
 
   return (
     <div>
-      <div role="toolbar" aria-label={ACTIVITY.title} className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+      <div
+        role="toolbar"
+        aria-label={ACTIVITY.title}
+        className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
+      >
         {FILTERS.map((option) => (
           <button
             key={option}
