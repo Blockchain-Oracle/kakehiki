@@ -668,15 +668,16 @@ export const PROOF = {
   chainBand: "Checked against Chainlink on chain",
   chainNoBand: "Chainlink was over a day old: band skipped",
   archived: "Archived proof",
-  /** No archive for this second: say so, and what Verify still has to go on. */
-  archiveNone: "Our archiver kept no copy of this second",
-  archiveNoneVerify: "Verify checks PriceGate's record against the settlement instead",
+  /** No archive for a second: "Not kept" in its card, and once under the result what Verify goes on instead. */
+  archiveNone: "Not kept",
+  archiveNoneNote:
+    "Our archiver kept no copy of these prices: Verify checks PriceGate's record against the settlement instead",
   hcsFull: (topic: string, seq: number) => `Full proof on HCS · ${topic} #${seq}`,
   hcsHash: (topic: string, seq: number) => `Proof hash on HCS · ${topic} #${seq}`,
   hcsPending: "Going to HCS",
   chainlink: "Chainlink then",
   chainlinkLine: (round: string, price: string, bps: number | null) =>
-    `Round ${round} · ${price}${bps === null ? "" : ` · ${bps}\u00a0bps apart`}`,
+    `#${round} · ${price}${bps === null ? "" : ` · ${bps}\u00a0bps apart`}`,
   chainlinkMissing: "Couldn't read",
   missing: "Not recorded",
   settle: "Settle transaction",

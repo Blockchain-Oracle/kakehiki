@@ -5,11 +5,19 @@ import {
   currentDeployment,
   NETWORK_CONFIG,
   type Network,
+  priceGateAbi,
   SUPRA_PAIRS,
 } from "@kakehiki/core";
 import { type BoundaryPriceRow, type BoundaryProofRow, boundaryEvidence, roundsStarting } from "@kakehiki/db";
 import { decodeSupraProof } from "@kakehiki/hedera/supra";
-import { bytesToHex, decodeFunctionResult, encodeFunctionData, type Hex, parseAbi } from "viem";
+import {
+  bytesToHex,
+  decodeFunctionData,
+  decodeFunctionResult,
+  encodeFunctionData,
+  type Hex,
+  parseAbi,
+} from "viem";
 import { z } from "zod";
 import { db } from "./db";
 
@@ -25,6 +33,8 @@ export interface BoundaryProof {
     replaced: boolean;
     bandChecked: boolean;
     recordedAtMs: number;
+    /** Supra's round for this pair, read out of the signed proof the recording transaction carried. */
+    supraRound: string | null;
   } | null;
   /** The archiver's copy: Supra's signed proof, and where it went on HCS. */
   archive: {
@@ -93,7 +103,13 @@ export async function readRoundProof(
           () => null,
         )
       : null;
-    return { boundaryMs, chain: chainView(chain), archive: archiveView(archive, pair), chainlink };
+    const supraRound = chain ? await chainSupraRound(net, chain.txHash, pair, chain.observedMs) : null;
+    return {
+      boundaryMs,
+      chain: chainView(chain, supraRound),
+      archive: archiveView(archive, pair),
+      chainlink,
+    };
   };
   const [open, close] = await Promise.all([boundary(startMs), boundary(endMs)]);
   return {
@@ -123,9 +139,10 @@ export async function readRoundProof(
   };
 }
 
-function chainView(row: BoundaryPriceRow | null): BoundaryProof["chain"] {
+function chainView(row: BoundaryPriceRow | null, supraRound: string | null): BoundaryProof["chain"] {
   if (!row) return null;
   return {
+    supraRound,
     price: row.price.toString(),
     decimals: row.decimals,
     observedMs: row.observedMs,
@@ -157,6 +174,42 @@ function archiveView(row: BoundaryProofRow | null, pair: number): BoundaryProof[
     sequence: row.hcsSequence,
     mode: row.hcsMode,
   };
+}
+
+const ContractResult = z.object({ function_parameters: z.string().nullable().optional() });
+/** A recording transaction never changes: its Supra round is kept for the life of the server. */
+const supraRoundCache = new Map<string, Promise<string | null>>();
+
+/**
+ * Supra's round for a price PriceGate recorded: the transaction's input (`recordPrice(boundaryTs, proof)`) from the
+ * mirror node, its signed proof decoded, and the pair's observation at the recorded second. Null when the mirror
+ * doesn't answer or the input isn't a proof it can read.
+ */
+function chainSupraRound(
+  net: Network,
+  txHash: string,
+  pair: number,
+  observedMs: number,
+): Promise<string | null> {
+  const key = `${net}:${txHash}:${pair}`;
+  const hit = supraRoundCache.get(key);
+  if (hit) return hit;
+  const read = (async () => {
+    const response = await fetch(`${NETWORK_CONFIG[net].mirrorUrl}/api/v1/contracts/results/${txHash}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) return null;
+    const input = ContractResult.parse(await response.json()).function_parameters;
+    if (!input) return null;
+    const call = decodeFunctionData({ abi: priceGateAbi, data: input as Hex });
+    if (call.functionName !== "recordPrice") return null;
+    const [, proof] = call.args;
+    const seen = decodeSupraProof(proof).find((o) => o.pair === pair && o.timestampMs === observedMs);
+    return seen ? seen.round.toString() : null;
+  })().catch(() => null);
+  if (supraRoundCache.size >= CACHE_LIMIT) supraRoundCache.clear();
+  supraRoundCache.set(key, read);
+  return read;
 }
 
 const FEED_ABI = parseAbi([

@@ -92,6 +92,10 @@ export function ProofSheet({
       {proof.data ? (
         <div className="flex flex-col gap-4">
           <ResultLine proof={proof.data} />
+          {(!proof.data.open.archive && proof.data.open.chain) ||
+          (!proof.data.close.archive && proof.data.close.chain) ? (
+            <p className="-mt-2 text-body-4 text-neutral2">{PROOF.archiveNoneNote}</p>
+          ) : null}
           <BoundaryBlock net={net} title={PROOF.open} b={proof.data.open} shown={round?.open ?? null} />
           <BoundaryBlock net={net} title={PROOF.close} b={proof.data.close} shown={round?.close ?? null} />
           <SettleLine net={net} proof={proof.data} />
@@ -158,6 +162,7 @@ function BoundaryBlock({
   const feedOnly = !price && shown ? shown : null;
   const value = price ? Number(price.price) / 10 ** price.decimals : (feedOnly?.price ?? null);
   const observedMs = price?.observedMs ?? feedOnly?.observedMs ?? null;
+  const supraRound = b.chain?.supraRound ?? b.archive?.supraRound ?? null;
   return (
     <section aria-label={title} className="flex flex-col gap-2 rounded-16 border border-surface3 p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -166,7 +171,7 @@ function BoundaryBlock({
           {observedMs !== null
             ? (feedOnly ? PROOF.feedAt : PROOF.observed)(clock.clock(observedMs, true))
             : null}
-          {b.archive?.supraRound ? ` · ${PROOF.supraRound(b.archive.supraRound)}` : null}
+          {supraRound ? ` · ${PROOF.supraRound(supraRound)}` : null}
         </span>
       </div>
       <p className="text-heading-3 text-neutral1 tabular-nums">
@@ -189,13 +194,7 @@ function BoundaryBlock({
               )}
             </HashscanLink>
           ) : (
-            <span className="text-neutral2">
-              {b.archive
-                ? PROOF.hcsPending
-                : b.chain
-                  ? `${PROOF.archiveNone}. ${PROOF.archiveNoneVerify}.`
-                  : PROOF.archiveNone}
-            </span>
+            <span className="text-neutral2">{b.archive ? PROOF.hcsPending : PROOF.archiveNone}</span>
           )}
         </Row>
         {price ? (
