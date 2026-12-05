@@ -17,10 +17,10 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { switchChain } from "wagmi/actions";
-import { ACCOUNT, ACTIVITY, CONNECT, PANEL, SYSTEM, TEST_ACCOUNT_COPY, TOP_UP } from "@/copy/web";
+import { ACCOUNT, ACTIVITY, CONNECT, PANEL, SEND, SYSTEM, TEST_ACCOUNT_COPY, TOP_UP } from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivity } from "@/flow/use-money-action";
-import { formatAgo, formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
+import { formatHbar, formatTime, formatUsd, formatUsdc, shortAddress } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Amount } from "@/kit/amount";
 import { Button } from "@/kit/button";
@@ -170,11 +170,14 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
         )}
         {!online && snapshot.dataUpdatedAt ? (
-          <p className="text-body-4 text-neutral2">{ACCOUNT.lastRead(formatAgo(snapshot.dataUpdatedAt))}</p>
+          <p className="text-body-4 text-neutral2">{ACCOUNT.lastRead(formatTime(snapshot.dataUpdatedAt))}</p>
         ) : null}
       </div>
 
-      <Actions account={account} accountId={accountId} />
+      <Actions
+        accountId={accountId}
+        empty={snapshot.data === null || (snapshot.data !== undefined && total === 0)}
+      />
 
       <section className="mt-5">
         <h3 className="pb-2 text-body-3 text-neutral2">{ACCOUNT.balances}</h3>
@@ -335,18 +338,23 @@ function WrongNetwork({ account }: { account: ActiveAccount }) {
   );
 }
 
-/** Receive and Send for everyone (Send signs on the account's own path); the day's test funds for the test account. */
-function Actions({ account, accountId }: { account: ActiveAccount; accountId: string | null }) {
+/**
+ * Receive and Send for everyone (Send signs on the account's own path, and waits while there's nothing to send); on
+ * Testnet, the day's test funds for any account that exists, the test account and a wallet alike.
+ */
+function Actions({ accountId, empty }: { accountId: string | null; empty: boolean }) {
   const { setPanelPage } = useShell();
+  const { network } = useDeviceSettings();
   const online = useOnline();
-  const topUp = account.source === "test" && accountId;
+  const topUp = network === "testnet" ? accountId : null;
   return (
     <div className={cn("mt-4 grid gap-2", topUp ? "grid-cols-3" : "grid-cols-2")}>
       <ActionTile icon={<ArrowDownLeft />} label={ACCOUNT.receive} onClick={() => setPanelPage("receive")} />
       <ActionTile
         icon={<ArrowUpRight />}
         label={online ? ACCOUNT.send : SYSTEM.offlineAction(ACCOUNT.send)}
-        disabled={!online}
+        hint={online && empty ? SEND.nothingToSend : undefined}
+        disabled={!online || empty}
         onClick={() => setPanelPage("send")}
       />
       {topUp ? <TopUpTile accountId={topUp} /> : null}

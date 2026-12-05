@@ -154,6 +154,22 @@ export async function topUpById(db: Db, id: string): Promise<TestTopUpRow | null
   return row ?? null;
 }
 
+/** Top-ups asked from this address in the last day, oldest first: a wallet's top-ups are capped per address. */
+export async function topUpsFromIp(db: Db, net: Network, ipHash: string): Promise<Date[]> {
+  const rows = await db
+    .select({ createdAt: testTopUps.createdAt })
+    .from(testTopUps)
+    .where(
+      and(
+        eq(testTopUps.net, net),
+        eq(testTopUps.ipHash, ipHash),
+        sql`${testTopUps.createdAt} > now() - interval '1 day'`,
+      ),
+    )
+    .orderBy(testTopUps.createdAt);
+  return rows.map((r) => r.createdAt);
+}
+
 /** When this account can next get test funds, or null if it can now. */
 export function nextTopUpAt(last: TestTopUpRow | null): Date | null {
   if (!last) return null;
@@ -161,8 +177,13 @@ export function nextTopUpAt(last: TestTopUpRow | null): Date | null {
   return next.getTime() > Date.now() ? next : null;
 }
 
-export async function requestTopUp(db: Db, net: Network, accountId: string): Promise<TestTopUpRow> {
-  const [row] = await db.insert(testTopUps).values({ net, accountId }).returning();
+export async function requestTopUp(
+  db: Db,
+  net: Network,
+  accountId: string,
+  ipHash: string | null = null,
+): Promise<TestTopUpRow> {
+  const [row] = await db.insert(testTopUps).values({ net, accountId, ipHash }).returning();
   if (!row) throw new Error("top-up request was not stored");
   return row;
 }

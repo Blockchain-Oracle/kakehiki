@@ -4,9 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Toaster as Sonner } from "sonner";
 import { alerts } from "./alerts";
+import { useShell } from "./shell-state";
 
 /** How long a toast stays: 10 s, as the reference does for anything that settled. */
 const TOAST_MS = 10_000;
+/** The account panel's width and its margins. */
+const PANEL_CLEAR = 12 + 368 + 12;
 
 /**
  * Toasts: top right under the nav, 348 px, radius 16, one border; full width on phones. A toast's "Open" moves to
@@ -14,6 +17,7 @@ const TOAST_MS = 10_000;
  */
 export function Toaster() {
   const router = useRouter();
+  const { panelOpen } = useShell();
   useEffect(() => {
     alerts.setNavigator((href) => router.push(href));
     return () => alerts.setNavigator(null);
@@ -22,7 +26,8 @@ export function Toaster() {
   return (
     <Sonner
       position="top-right"
-      offset={{ top: 88, right: 12 }}
+      // While the account panel is open (368 px at the right), toasts sit beside it rather than over its header.
+      offset={{ top: 88, right: panelOpen ? PANEL_CLEAR : 12 }}
       mobileOffset={{ top: 80, left: 8, right: 8 }}
       duration={TOAST_MS}
       gap={8}

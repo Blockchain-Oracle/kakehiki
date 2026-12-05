@@ -3,6 +3,7 @@
 import { condition, HBAR_DECIMALS, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
 import { useQuery } from "@tanstack/react-query";
 import { Check, CircleCheck } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ACCOUNT, SEND } from "@/copy/web";
 import { FlowStatus } from "@/flow/flow-status";
@@ -38,6 +39,7 @@ export function SendPage({ account }: { account: ActiveAccount }) {
   const { network } = useDeviceSettings();
   const online = useOnline();
   const money = useMoney();
+  const { closePanel, setPanelPage } = useShell();
   const session = useWalletConnectSession();
   const snapshot = useAccountSnapshot(account);
   const flow = useMoneyAction({ network, accountId: account.accountId, action: "send" });
@@ -85,6 +87,16 @@ export function SendPage({ account }: { account: ActiveAccount }) {
   else if (target) toHint = { text: SEND.found(token), ok: true, confirmed: true };
 
   // The main button names what's missing until the send is ready (the graph's rule: every "can't" says why).
+  // The token can't arrive there yet, but HBAR can (it also creates an account at an EVM address): offer it.
+  const hbarInstead =
+    token !== "HBAR" &&
+    wellFormed &&
+    !self &&
+    !destination.isPending &&
+    !destination.isError &&
+    toHint?.ok === false
+      ? !target || !canReceive(target, token)
+      : false;
   let reason: string | null = null;
   if (!online) reason = SEND.offline;
   else if (units === null || units <= BigInt(0)) reason = SEND.enterAmount;
@@ -153,6 +165,18 @@ export function SendPage({ account }: { account: ActiveAccount }) {
           >
             {ACCOUNT.onHashScan}
           </a>
+        </div>
+        <div className="flex gap-2">
+          <Link
+            href="/portfolio/activity"
+            onClick={closePanel}
+            className={buttonClass({ emphasis: "secondary", fill: true })}
+          >
+            {SEND.seeActivity}
+          </Link>
+          <Button variant="branded" fill onClick={() => setPanelPage("main")}>
+            {SEND.done}
+          </Button>
         </div>
       </div>
     );
@@ -267,6 +291,15 @@ export function SendPage({ account }: { account: ActiveAccount }) {
               {toHint.confirmed ? <Check aria-hidden className="size-3.5 shrink-0" /> : null}
               {toHint.text}
             </span>
+          ) : null}
+          {hbarInstead ? (
+            <button
+              type="button"
+              onClick={() => setToken("HBAR")}
+              className="self-start rounded-8 text-button-3 text-accent1-ink underline-offset-2 hover:underline"
+            >
+              {SEND.sendHbarInstead}
+            </button>
           ) : null}
         </label>
         <Button variant="branded" fill disabled={reason !== null} onClick={() => setStep("review")}>

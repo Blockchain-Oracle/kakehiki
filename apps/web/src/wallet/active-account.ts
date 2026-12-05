@@ -236,6 +236,15 @@ export function accountValue(snapshot: AccountSnapshot | null | undefined, hbarU
   const hbar = snapshot ? Number(snapshot.tinybars) / 10 ** HBAR_DECIMALS : null;
   const usdc = snapshot?.usdc != null ? Number(snapshot.usdc) / 10 ** USDC_DECIMALS : 0;
   const whbar = snapshot?.whbar ? Number(snapshot.whbar) / 10 ** HBAR_DECIMALS : 0;
-  const total = hbar !== null && hbarUsd !== undefined ? usdc + (hbar + whbar) * hbarUsd : null;
+  // The total adds the values as each row shows them (cut to the cent), so the parts always add up to it.
+  const total =
+    hbar !== null && hbarUsd !== undefined
+      ? cents(usdc) + cents(hbar * hbarUsd) + cents(whbar * hbarUsd)
+      : null;
   return { hbar, usdc, whbar, total };
+}
+
+/** A dollar value cut to the cent, as `formatUsd` shows it. */
+function cents(dollars: number): number {
+  return Math.trunc(dollars * 100 + 1e-9) / 100;
 }

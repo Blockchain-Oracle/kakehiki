@@ -283,26 +283,29 @@ export class Funder {
       await updateTopUp(this.db, row.id, { state: "out", claimedAt: null });
       return;
     }
+    // USDC only to an account that can hold it (a wallet may not have allowed USDC yet): otherwise the whole transfer
+    // fails. Decided once and stored, so a retry sends the same transaction.
+    let usdcOut = row.usdc;
+    if (usdcOut === null) {
+      const relation = await tokenRelationship(
+        this.network,
+        row.accountId as EntityId,
+        this.usdc as EntityId,
+      );
+      usdcOut = relation && relation.freeze_status !== "FROZEN" ? TOP_UP_USDC : 0n;
+      await updateTopUp(this.db, row.id, { usdc: usdcOut });
+    }
+    const usdcAmount = usdcOut;
     const txId = await this.sendOnce(
       row.txId,
       (id) => updateTopUp(this.db, row.id, { txId: id }),
       (tx) =>
-        tx
+        withUsdc(tx, this.usdc, this.role.accountId, row.accountId, usdcAmount)
           .addHbarTransfer(
             AccountId.fromString(this.role.accountId),
             Hbar.fromTinybars((-TOP_UP_TINYBARS).toString()),
           )
           .addHbarTransfer(AccountId.fromString(row.accountId), Hbar.fromTinybars(TOP_UP_TINYBARS.toString()))
-          .addTokenTransfer(
-            TokenId.fromString(this.usdc),
-            AccountId.fromString(this.role.accountId),
-            -Number(TOP_UP_USDC),
-          )
-          .addTokenTransfer(
-            TokenId.fromString(this.usdc),
-            AccountId.fromString(row.accountId),
-            Number(TOP_UP_USDC),
-          )
           .setTransactionMemo(TEST_ACCOUNT.memo),
     );
     if (txId === "pending") return;
@@ -318,12 +321,12 @@ export class Funder {
       state: "sent",
       txId,
       hbar: TOP_UP_TINYBARS,
-      usdc: TOP_UP_USDC,
+      usdc: usdcAmount,
       claimedAt: null,
     });
     if (this.stock) {
       this.stock.tinybars -= TOP_UP_TINYBARS;
-      this.stock.usdc -= TOP_UP_USDC;
+      this.stock.usdc -= usdcAmount;
     }
     console.log(`[funder:${this.network}] top-up to ${row.accountId} · ${txId}`);
   }
@@ -369,4 +372,12 @@ export class Funder {
     }
     return status === Status.Success ? id : "failed";
   }
+}
+
+/** Adds a USDC transfer of `amount` from `from` to `to`, or nothing when the amount is zero. */
+function withUsdc(tx: TransferTransaction, token: string, from: string, to: string, amount: bigint) {
+  if (amount === 0n) return tx;
+  return tx
+    .addTokenTransfer(TokenId.fromString(token), AccountId.fromString(from), -Number(amount))
+    .addTokenTransfer(TokenId.fromString(token), AccountId.fromString(to), Number(amount));
 }

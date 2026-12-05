@@ -140,8 +140,12 @@ function StepRow({
           ) : next && step.condition ? (
             <span className="block text-body-4 text-neutral2">{step.condition.copy}</span>
           ) : null}
+          {next ? (
+            <span className="mt-2 flex">
+              <Fix step={step} account={account} snapshot={snapshot} flow={flow} />
+            </span>
+          ) : null}
         </span>
-        {next ? <Fix step={step} account={account} snapshot={snapshot} flow={flow} /> : null}
       </div>
       {next ? (
         <FlowStatus phase={flow.phase} wallet={account.source === "test" ? null : account.wallet.name} />

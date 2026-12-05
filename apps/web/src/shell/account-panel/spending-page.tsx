@@ -115,7 +115,8 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
 
       {editing ? (
         <div className="mt-4 flex flex-col gap-3">
-          <fieldset aria-label={SPENDING.title} className="flex flex-wrap gap-2">
+          <fieldset aria-label={SPENDING.title} className="grid grid-cols-4 gap-2">
+            <legend className="pb-2 text-body-4 text-neutral2">{SPENDING.inUsdc}</legend>
             {[...SPENDING_LIMIT.presetsUsd, "custom" as const].map((option) => (
               <button
                 key={option}

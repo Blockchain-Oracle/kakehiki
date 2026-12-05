@@ -74,6 +74,8 @@ export const testTopUps = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     net: netEnum().notNull(),
     accountId: text("account_id").notNull(),
+    /** The asker's salted IP hash, for a wallet Kakehiki didn't make (a few top-ups a day per address). */
+    ipHash: text("ip_hash"),
     state: testTopUpStateEnum().notNull().default("requested"),
     txId: text("tx_id"),
     hbar: amount("hbar"),
@@ -86,6 +88,7 @@ export const testTopUps = pgTable(
   (t) => [
     index("test_top_ups_account_idx").on(t.net, t.accountId, t.createdAt),
     index("test_top_ups_state_idx").on(t.net, t.state),
+    index("test_top_ups_ip_idx").on(t.net, t.ipHash, t.createdAt),
   ],
 );
 

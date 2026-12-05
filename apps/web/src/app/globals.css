@@ -455,7 +455,7 @@
   }
   .sheet {
     width: 100%;
-    max-height: calc(100dvh - 48px);
+    max-height: calc(100dvh - 72px);
     overflow-y: auto;
     overscroll-behavior: contain;
     background: var(--surface1);

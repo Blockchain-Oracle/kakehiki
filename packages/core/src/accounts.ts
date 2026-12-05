@@ -14,7 +14,8 @@ export const TEST_ACCOUNT = {
   /** What a new test account gets, in whole HBAR and USDC. */
   grant: { hbar: 10, usdc: 3 },
   /** "Get test funds": once a day per account. */
-  topUp: { hbar: 5, usdc: 2, everyH: 24 },
+  /** One a day per account; a wallet Kakehiki didn't make is also capped per address. */
+  topUp: { hbar: 5, usdc: 2, everyH: 24, perIpPerDay: 3 },
   /** New test accounts per IP address in a rolling day; a judge code lifts this limit only (never a shared account). */
   perIpPerDay: 3,
   /** The funder counts itself out while it holds less than this many grants, and warns us below `warnGrants`. */
