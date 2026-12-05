@@ -4,17 +4,19 @@ import { HBAR_DECIMALS } from "@kakehiki/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ACCOUNT, SEND } from "@/copy/web";
+import { ACCOUNT, SEND, SPENDING } from "@/copy/web";
 import { formatHbar, formatUsdc, shortAddress, toUnits, USDC_DECIMALS } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { Segmented } from "@/kit/segmented";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
-import { maxSendable, type SendToken, sendFromTest } from "@/wallet/account-actions";
+import { maxSendable, type SendToken, sendFunds } from "@/wallet/account-actions";
 import { type ActiveAccount, useAccountSnapshot } from "@/wallet/active-account";
+import { declined } from "@/wallet/connect";
 import { readAccount } from "@/wallet/mirror";
-import { hashscanTx } from "@/wallet/sign";
+import { hashscanTx, signsNative } from "@/wallet/sign";
+import { useWalletConnectSession } from "@/wallet/WalletProvider";
 import { PageHeader } from "./page-header";
 
 const TOKENS = [
@@ -26,7 +28,7 @@ const EVM = /^0x[0-9a-fA-F]{40}$/;
 const CHECK_AFTER_MS = 400;
 
 /**
- * Send from the test account (its key is here; a wallet sends from its own app): pick HBAR or USDC, an amount with
+ * Send from the account, signed by its own path (the test key here, or the wallet): pick HBAR or USDC, an amount with
  * Max (net of the fee), a destination checked as you type (format, not this account, exists, can hold USDC), review,
  * then the sent line with its HashScan link.
  */
@@ -34,7 +36,9 @@ export function SendPage({ account }: { account: ActiveAccount }) {
   const { network } = useDeviceSettings();
   const online = useOnline();
   const queryClient = useQueryClient();
+  const session = useWalletConnectSession();
   const snapshot = useAccountSnapshot(account);
+  const wallet = account.source === "test" ? null : account.wallet.name;
   const [token, setToken] = useState<SendToken>("HBAR");
   const [amountText, setAmountText] = useState("");
   const [to, setTo] = useState("");
@@ -92,11 +96,13 @@ export function SendPage({ account }: { account: ActiveAccount }) {
     setBusy(true);
     setError(null);
     try {
-      const id = await sendFromTest({ account, network, native: true }, debounced, token, units);
+      const native = signsNative(account, session.hederaAccounts);
+      const id = await sendFunds({ account, network, native }, debounced, token, units);
       setTxId(id);
       setStep("done");
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      // Declined in the wallet: back to the review as it was, no error.
+      if (!declined(failure)) setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setBusy(false);
       void queryClient.invalidateQueries({ queryKey: ["account", network] });
@@ -143,10 +149,13 @@ export function SendPage({ account }: { account: ActiveAccount }) {
           <Button emphasis="secondary" fill disabled={busy} onClick={() => setStep("form")}>
             {SEND.back}
           </Button>
-          <Button variant="branded" fill loading={busy} onClick={() => void send()}>
+          <Button variant="branded" fill loading={busy} disabled={!online} onClick={() => void send()}>
             {SEND.confirm}
           </Button>
         </div>
+        {busy && wallet ? (
+          <p className="pt-3 text-center text-body-4 text-neutral2">{SPENDING.signIn(wallet)}</p>
+        ) : null}
       </div>
     );
   }

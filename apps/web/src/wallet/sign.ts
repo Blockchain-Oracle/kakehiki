@@ -9,7 +9,7 @@
 import type { Transaction } from "@hiero-ledger/sdk";
 import { type EntityId, NETWORK_CONFIG, type Network } from "@kakehiki/core";
 import type { Abi, Address } from "viem";
-import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { sendTransaction, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import type { ActiveAccount } from "./active-account";
 import { readTransactionResult } from "./mirror";
 import { testPrivateKey } from "./test-account";
@@ -96,6 +96,28 @@ export async function writeEvm(
   const hash = await writeContract(config, {
     ...call,
     args: call.args ?? [],
+    account: account.evmAddress,
+    connector: account.connector,
+    chainId,
+  } as never);
+  const receipt = await waitForTransactionReceipt(config, { hash, chainId });
+  if (receipt.status !== "success") throw new Error("The transaction reverted");
+  return hash;
+}
+
+/** A plain value transfer from the EVM wallet (HBAR, in weibars), through wagmi, awaited to its receipt. */
+export async function sendEvmValue(
+  account: ActiveAccount,
+  network: Network,
+  to: Address,
+  weibars: bigint,
+): Promise<string> {
+  if (!account.connector || !account.evmAddress) throw new Error("No EVM wallet to sign with");
+  const config = wagmiConfig();
+  const chainId = CHAIN_ID[network];
+  const hash = await sendTransaction(config, {
+    to,
+    value: weibars,
     account: account.evmAddress,
     connector: account.connector,
     chainId,

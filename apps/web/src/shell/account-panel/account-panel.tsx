@@ -67,7 +67,7 @@ function Page({ page }: { page: PanelPage }) {
     case "receive":
       return active ? <ReceivePage account={active} /> : <ConnectPage />;
     case "send":
-      return active?.source === "test" ? <SendPage account={active} /> : <ConnectPage />;
+      return active ? <SendPage account={active} /> : <ConnectPage />;
     case "export":
       return active?.source === "test" ? <ExportPage /> : <ConnectPage />;
     default:

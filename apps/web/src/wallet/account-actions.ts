@@ -16,10 +16,13 @@ import { type Abi, erc20Abi } from "viem";
 import type { ActiveAccount } from "./active-account";
 import type { AccountSnapshot } from "./mirror";
 import { readUsdcAllowance } from "./mirror";
-import { executeNative, writeEvm } from "./sign";
+import { executeNative, sendEvmValue, writeEvm } from "./sign";
 import type { TopUpAnswer } from "./test-account-api";
 
-/** HTS precompile calls through the token's EVM facade need more than the relay's estimate. */
+/**
+ * Gas for associate and approve through the token's EVM facade: they cost about 770k gas (approve estimated live on
+ * 5 Dec at 770,656), more than the relay's estimate leaves room for. Hedera charges at least 80% of the limit.
+ */
 const HTS_GAS = BigInt(1_000_000);
 const TEN = BigInt(10);
 /** HBAR the test account keeps when it moves its funds, for the transfer's own fee. */
@@ -106,20 +109,41 @@ export function maxSendable(snapshot: AccountSnapshot, token: SendToken): bigint
   return snapshot.tinybars > reserve ? snapshot.tinybars - reserve : BigInt(0);
 }
 
-/** A transfer from the test account (its key is in this browser). */
-export function sendFromTest(signer: Signer, to: string, token: SendToken, units: bigint): Promise<string> {
-  const from = signer.account.accountId as string;
-  const usdc = NETWORK_CONFIG[signer.network].usdc;
-  return executeNative(signer.account, signer.network, (h) => {
-    const destination = to.startsWith("0x")
-      ? h.AccountId.fromEvmAddress(0, 0, to)
-      : h.AccountId.fromString(to);
-    const tx = new h.TransferTransaction();
-    if (token === "HBAR") {
-      const amount = h.Hbar.fromTinybars(units.toString());
-      return tx.addHbarTransfer(from, amount.negated()).addHbarTransfer(destination, amount);
-    }
-    return tx.addTokenTransfer(usdc, from, -Number(units)).addTokenTransfer(usdc, destination, Number(units));
+/** HBAR on Hedera's EVM side counts in weibars: 10^10 to the tinybar. */
+const WEIBARS_PER_TINYBAR = TEN ** BigInt(10);
+
+/**
+ * Send HBAR or USDC to an account (`0.0.x`) or EVM address, signed by the account's own path: a native transfer for
+ * the test key and HashPack or Kabila's Hedera side; through wagmi otherwise, as an HBAR value transfer or the USDC
+ * token's ERC-20 `transfer`. An EVM address with no account yet gets one from the HBAR that arrives.
+ */
+export function sendFunds({ account, network, native }: Signer, to: string, token: SendToken, units: bigint) {
+  const usdc = NETWORK_CONFIG[network].usdc;
+  if (native) {
+    const from = account.accountId as string;
+    return executeNative(account, network, (h) => {
+      const destination = to.startsWith("0x")
+        ? h.AccountId.fromEvmAddress(0, 0, to)
+        : h.AccountId.fromString(to);
+      const tx = new h.TransferTransaction();
+      if (token === "HBAR") {
+        const amount = h.Hbar.fromTinybars(units.toString());
+        return tx.addHbarTransfer(from, amount.negated()).addHbarTransfer(destination, amount);
+      }
+      return tx
+        .addTokenTransfer(usdc, from, -Number(units))
+        .addTokenTransfer(usdc, destination, Number(units));
+    });
+  }
+  const recipient = (to.startsWith("0x") ? to : entityIdToEvmAddress(to as EntityId)) as `0x${string}`;
+  if (token === "HBAR") return sendEvmValue(account, network, recipient, units * WEIBARS_PER_TINYBAR);
+  // No fixed gas here: Hedera charges at least 80% of the limit, and a transfer needs about 39k gas (estimated live
+  // on 5 Dec), not the ~770k that associate and approve do. viem estimates it through the relay.
+  return writeEvm(account, network, {
+    address: entityIdToEvmAddress(usdc),
+    abi: erc20Abi,
+    functionName: "transfer",
+    args: [recipient, units],
   });
 }
 
