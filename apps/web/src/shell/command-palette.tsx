@@ -37,6 +37,8 @@ interface Command {
   id: string;
   label: string;
   hint?: string;
+  /** Words it is also found by, never shown (its group's name among them). */
+  keywords?: string;
   icon: LucideIcon;
   run: () => void;
 }
@@ -167,7 +169,7 @@ function PaletteSearch({
 
 /** Every word of the query appears in the command's label or hint, in any order. */
 function matches(item: Command, query: string): boolean {
-  const text = `${item.label} ${item.hint ?? ""}`.toLowerCase();
+  const text = `${item.label} ${item.hint ?? ""} ${item.keywords ?? ""}`.toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)
@@ -195,6 +197,7 @@ function useCommands(): Group[] {
       .map((theme) => ({
         id: `theme:${theme}`,
         label: PALETTE.themeTo(SETTINGS.themes[theme]),
+        keywords: PALETTE.keywords.theme,
         icon: THEME_ICONS[theme],
         run: () => deviceSettings.set({ theme }),
       }));
@@ -208,6 +211,7 @@ function useCommands(): Group[] {
             id: "amounts",
             label: settings.hideAmounts ? PALETTE.showAmounts : PALETTE.hideAmounts,
             hint: SETTINGS.hideAmountsHint,
+            keywords: PALETTE.keywords.amounts,
             icon: settings.hideAmounts ? Eye : EyeOff,
             run: () => deviceSettings.set({ hideAmounts: !settings.hideAmounts }),
           },
@@ -215,10 +219,17 @@ function useCommands(): Group[] {
             id: "sounds",
             label: settings.sounds ? PALETTE.soundsOff : PALETTE.soundsOn,
             hint: SETTINGS.soundsHint,
+            keywords: PALETTE.keywords.sounds,
             icon: settings.sounds ? VolumeX : Volume2,
             run: () => deviceSettings.set({ sounds: !settings.sounds }),
           },
-          { id: "settings", label: PALETTE.openSettings, icon: Settings, run: () => openPanel("settings") },
+          {
+            id: "settings",
+            label: PALETTE.openSettings,
+            keywords: PALETTE.keywords.settings,
+            icon: Settings,
+            run: () => openPanel("settings"),
+          },
         ],
       },
       {
@@ -228,10 +239,17 @@ function useCommands(): Group[] {
             id: "switch-network",
             label: NETWORK.switchTo(NETWORK_NAMES[other]),
             hint: other === "mainnet" ? NETWORK.mainnetBlurb : NETWORK.testnetBlurb,
+            keywords: PALETTE.keywords.network,
             icon: Globe,
             run: () => requestSwitch(other),
           },
-          { id: "network", label: NETWORK.settings, icon: Settings, run: () => openPanel("network") },
+          {
+            id: "network",
+            label: NETWORK.settings,
+            keywords: PALETTE.keywords.network,
+            icon: Settings,
+            run: () => openPanel("network"),
+          },
         ],
       },
     ];

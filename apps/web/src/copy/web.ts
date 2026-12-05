@@ -83,6 +83,14 @@ export const PALETTE = {
   soundsOff: "Turn sounds off",
   soundsOn: "Turn sounds on",
   openSettings: "Open settings",
+  /** Words each command is also found by; not shown. Every settings command answers "settings". */
+  keywords: {
+    theme: "settings theme appearance mode",
+    amounts: "settings privacy balances amounts",
+    sounds: "settings sound audio",
+    settings: "preferences",
+    network: "network testnet mainnet chain",
+  },
 } as const;
 
 /**
