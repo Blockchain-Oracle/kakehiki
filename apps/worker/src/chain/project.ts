@@ -144,6 +144,8 @@ export async function project(tx: DbTx, market: Market, log: DecodedLog): Promis
           reserved: big(a.reserved),
           sigmaBps: num(a.sigmaBps),
           spread: big(a.spread),
+          // v2's event has no skew: its entries priced with the fixed 5% ceiling.
+          skew: a.skew === undefined ? null : big(a.skew),
           createdS: Number(onChain.createdAt),
           status: "pending",
           requestedTx: log.txHash,

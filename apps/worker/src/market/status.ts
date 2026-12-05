@@ -1,6 +1,7 @@
 import {
   ASSETS,
   BREAKERS,
+  CADENCES,
   houseVaultAbi,
   type Network,
   PRICE_RULES,
@@ -36,6 +37,10 @@ interface VaultView {
   sigmaBps: number[];
   /** The House's spread per asset (WAD). */
   spread: bigint[];
+  /** The House's skew ceiling per asset (WAD). */
+  skew: bigint[];
+  /** The next lane's tie tilt per asset, then per cadence in `CADENCES` order (WAD). */
+  tilt: bigint[][];
 }
 
 /**
@@ -121,12 +126,24 @@ export class MarketStatus {
     const assetPaused = await Promise.all(
       ASSETS.map((_, i) => client.readContract({ ...vault, functionName: "assetPaused", args: [i] })),
     );
-    const [sigmaBps, spread] = await Promise.all([
+    const [sigmaBps, spread, skew, tilt] = await Promise.all([
       Promise.all(
         ASSETS.map((_, i) => client.readContract({ ...book, functionName: "sigmaBps", args: [i] })),
       ),
       Promise.all(
         ASSETS.map((_, i) => client.readContract({ ...book, functionName: "houseSpread", args: [i] })),
+      ),
+      Promise.all(
+        ASSETS.map((_, i) => client.readContract({ ...book, functionName: "houseSkew", args: [i] })),
+      ),
+      Promise.all(
+        ASSETS.map((_, i) =>
+          Promise.all(
+            Object.values(CADENCES).map((cadence) =>
+              client.readContract({ ...book, functionName: "tilt", args: [i, cadence] }),
+            ),
+          ),
+        ),
       ),
     ]);
     return {
@@ -147,6 +164,8 @@ export class MarketStatus {
       houseHold,
       sigmaBps: sigmaBps.map(Number),
       spread,
+      skew,
+      tilt,
     };
   }
 
@@ -179,6 +198,13 @@ export class MarketStatus {
             deviationBps: deviation,
             sigmaBps: this.vault?.sigmaBps[i] ?? null,
             spread: this.vault?.spread[i]?.toString() ?? null,
+            skew: this.vault?.skew[i]?.toString() ?? null,
+            tilt: Object.fromEntries(
+              Object.values(CADENCES).map((cadence, c) => [
+                cadence,
+                this.vault?.tilt[i]?.[c]?.toString() ?? null,
+              ]),
+            ),
             paused: this.vault?.assetPaused[i] ?? false,
             breakers: {
               oracleStale: ageMs === null || ageMs > BREAKERS.oracleMaxAgeS * 1000,
