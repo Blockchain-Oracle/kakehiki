@@ -18,6 +18,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # The focused tests of the TypeScript packages (the contracts' own run in the job below).
+      - run: pnpm -r --filter '!@kakehiki/contracts' --if-present test
       # The contracts' parity tests read these fixtures; a change to quote.ts or market.ts must regenerate them.
       - run: pnpm --filter @kakehiki/core fixtures
       - run: git diff --exit-code -- packages/contracts/test/fixtures packages/contracts/config

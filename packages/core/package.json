@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
-    "fixtures": "tsx scripts/quote-grid.ts && tsx scripts/contracts-config.ts"
+    "fixtures": "tsx scripts/quote-grid.ts && tsx scripts/contracts-config.ts",
+    "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
     "@dicebear/core": "catalog:",
