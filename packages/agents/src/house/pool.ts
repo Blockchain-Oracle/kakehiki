@@ -7,11 +7,15 @@ export interface PoolView {
   oracleAgeMs: number;
   /** The House's position: its range in dollars and its liquidity. */
   range: { lowUsd: number; highUsd: number; liquidity: bigint } | null;
+  /** What the House may sell into the pool: tinybars above the float it keeps for gas, and its USDC. */
+  spare: { tinybars: bigint; usdc: bigint };
 }
 
 export type PoolIntent =
   | { kind: "move_range"; why: string; checks: Check[] }
-  | { kind: "trade"; driftBps: number; why: string; checks: Check[] };
+  | { kind: "trade"; driftBps: number; why: string; checks: Check[] }
+  /** It can't pay for the trade. The reason never carries a price, so the same block is recorded once, not per look. */
+  | { kind: "blocked"; why: string; checks: Check[] };
 
 const bps = (a: number, b: number) => Math.round(((a - b) / b) * 10_000);
 const usd = (v: number) => `$${v.toFixed(6)}`;
@@ -56,18 +60,39 @@ export function decidePool(view: PoolView): PoolIntent | null {
     }
   }
   if (Math.abs(drift) < rules.driftBps) return null;
+  const drifted: Check = {
+    name: "pool against the oracle",
+    limit: `< ${rules.driftBps / 100}%`,
+    value: `${(drift / 100).toFixed(2)}%`,
+    pass: false,
+  };
+  // HBAR dear in the pool is traded back by selling HBAR into it; HBAR cheap, by selling USDC.
+  const sellsHbar = drift > 0;
+  const spare = sellsHbar ? view.spare.tinybars : view.spare.usdc;
+  if (spare <= 0n) {
+    return {
+      kind: "blocked",
+      why: sellsHbar
+        ? `The pool prices HBAR over the oracle and trading it back means selling HBAR, but the House has none above the ${HOUSE_RULES.float.targetHbar} HBAR it keeps for gas: it leaves the pool as it is`
+        : "The pool prices HBAR under the oracle and trading it back means selling USDC, but the House has none: it leaves the pool as it is",
+      checks: [
+        freshness,
+        drifted,
+        {
+          name: sellsHbar ? "HBAR above the gas float" : "USDC",
+          limit: "> 0",
+          value: sellsHbar
+            ? `${Number(view.spare.tinybars) / 1e8} HBAR`
+            : `${Number(view.spare.usdc) / 1e6} USDC`,
+          pass: false,
+        },
+      ],
+    };
+  }
   return {
     kind: "trade",
     driftBps: drift,
     why: `The pool prices HBAR at ${usd(view.poolUsd)}, ${(Math.abs(drift) / 100).toFixed(2)}% ${drift > 0 ? "over" : "under"} the oracle's ${usd(view.oracleUsd)}: trading it back`,
-    checks: [
-      freshness,
-      {
-        name: "pool against the oracle",
-        limit: `< ${rules.driftBps / 100}%`,
-        value: `${(drift / 100).toFixed(2)}%`,
-        pass: false,
-      },
-    ],
+    checks: [freshness, drifted],
   };
 }

@@ -33,7 +33,7 @@ import {
   usdPerHbarToSqrtPriceX96,
 } from "@kakehiki/hedera";
 import { houseNftSerials } from "../house/positions";
-import { readPosition } from "../house/saucer";
+import { balancesOf, readPosition } from "../house/saucer";
 import { marketOf } from "../market";
 
 const network = "testnet";
@@ -97,6 +97,9 @@ if (move.amountIn > 0n && whbarIn) {
   console.log("trade is USDC in; the House holds no USDC yet, so it can't be simulated as the House");
 }
 
+const balances = await balancesOf(network, HOUSE_EVM);
+const keep = BigInt(HOUSE_RULES.float.targetHbar) * 100_000_000n;
+const spareTinybars = balances.tinybars > keep ? balances.tinybars - keep : 0n;
 const serials = await houseNftSerials(network, HOUSE);
 for (const serial of serials) {
   const p = await readPosition(network, serial);
@@ -107,6 +110,7 @@ for (const serial of serials) {
     oracleUsd,
     oracleAgeMs: Date.now() - hbar.timestampMs,
     range: { lowUsd: low, highUsd: high, liquidity: p.liquidity },
+    spare: { tinybars: spareTinybars, usdc: balances.usdc },
   });
   console.log(`pool rules: ${verdict ? `${verdict.kind} · ${verdict.why}` : "nothing to do"}`);
 }

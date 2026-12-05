@@ -110,13 +110,20 @@ export class HouseAgent {
       const [lowUsd, highUsd] = position
         ? rangeUsd(position.tickLower, position.tickUpper, pool.whbarIsToken0)
         : [0, 0];
+      const balances = await balancesOf(this.market.network, this.signer.address);
+      const keep = BigInt(HOUSE_RULES.float.targetHbar) * TINYBARS_PER_HBAR;
+      const spare = {
+        tinybars: balances.tinybars > keep ? balances.tinybars - keep : 0n,
+        usdc: balances.usdc,
+      };
       const intent = decidePool({
         poolUsd: pool.usdPerHbar,
         oracleUsd,
         oracleAgeMs: Date.now() - hbar.observation.timestampMs,
         range: position ? { lowUsd, highUsd, liquidity: position.liquidity } : null,
+        spare,
       });
-      if (intent) await this.runPool(intent, { pool, position, oracleUsd, hbar: hbar.observation });
+      if (intent) await this.runPool(intent, { pool, position, oracleUsd, hbar: hbar.observation, spare });
       this.health.lastPoolTickAtMs = Date.now();
     });
   }
@@ -462,6 +469,7 @@ export class HouseAgent {
       position: HousePosition | null;
       oracleUsd: number;
       hbar: { price: bigint; decimals: number; timestampMs: number };
+      spare: { tinybars: bigint; usdc: bigint };
     },
   ): Promise<void> {
     const inputs = {
@@ -470,7 +478,13 @@ export class HouseAgent {
       liquidity: at.pool.liquidity,
       oracleUsd: at.oracleUsd,
       position: at.position,
+      spareTinybars: at.spare.tinybars,
+      usdc: at.spare.usdc,
     } as unknown as Record<string, unknown>;
+    if (intent.kind === "blocked") {
+      await this.blocked("pool_trade", "WHBAR/USDC", intent.why, intent.checks, inputs);
+      return;
+    }
     const feeds: Feed[] = [
       { src: `supra:${SUPRA_PAIRS.HBAR}`, price: at.hbar.price.toString(), ms: at.hbar.timestampMs },
       { src: `pool:${at.pool.address}`, price: at.pool.sqrtPriceX96.toString(), ms: Date.now() },
@@ -504,9 +518,7 @@ export class HouseAgent {
       ]);
       return;
     }
-    const balances = await balancesOf(this.market.network, this.signer.address);
     const target = usdPerHbarToSqrtPriceX96(at.hbar.price, at.hbar.decimals, at.pool.whbarIsToken0);
-    const spareTinybars = balances.tinybars > keep ? balances.tinybars - keep : 0n;
     const decided = await this.decide({
       outcome: "act",
       action: "pool_trade",
@@ -517,11 +529,11 @@ export class HouseAgent {
       checks: intent.checks,
       feeds,
       model: null,
-      inputs: { ...inputs, spareTinybars, usdc: balances.usdc },
+      inputs,
     });
     const traded = await tradePoolTo(decided.sender, at.pool, target, {
-      maxHbarIn: spareTinybars,
-      maxUsdcIn: balances.usdc,
+      maxHbarIn: at.spare.tinybars,
+      maxUsdcIn: at.spare.usdc,
     });
     if ("blocked" in traded) {
       await this.close(decided, { status: "skipped", tx: null, fee: null, fill: traded.blocked });

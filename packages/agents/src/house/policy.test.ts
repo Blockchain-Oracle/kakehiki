@@ -178,19 +178,54 @@ describe("House levers", () => {
 
 describe("House pool (testnet)", () => {
   const range = { lowUsd: 0.0381, highUsd: 0.0506, liquidity: 1n };
+  const spare = { tinybars: 10n * 100_000_000n, usdc: 5n * USDC };
   it("waits on an oracle older than 10 s", () => {
-    assert.equal(decidePool({ poolUsd: 0.05, oracleUsd: 0.04, oracleAgeMs: 10_001, range }), null);
+    assert.equal(decidePool({ poolUsd: 0.05, oracleUsd: 0.04, oracleAgeMs: 10_001, range, spare }), null);
   });
   it("trades back from 30 bps of drift, not before", () => {
     assert.equal(
-      decidePool({ poolUsd: 0.04343 * 1.0029, oracleUsd: 0.04343, oracleAgeMs: 500, range }),
+      decidePool({ poolUsd: 0.04343 * 1.0029, oracleUsd: 0.04343, oracleAgeMs: 500, range, spare }),
       null,
     );
-    const trade = decidePool({ poolUsd: 0.04343 * 1.0031, oracleUsd: 0.04343, oracleAgeMs: 500, range });
+    const trade = decidePool({
+      poolUsd: 0.04343 * 1.0031,
+      oracleUsd: 0.04343,
+      oracleAgeMs: 500,
+      range,
+      spare,
+    });
     assert.equal(trade?.kind, "trade");
   });
   it("moves the range before the oracle reaches an edge", () => {
-    const move = decidePool({ poolUsd: 0.0392, oracleUsd: 0.0392, oracleAgeMs: 500, range });
+    const move = decidePool({ poolUsd: 0.0392, oracleUsd: 0.0392, oracleAgeMs: 500, range, spare });
     assert.equal(move?.kind, "move_range");
+  });
+  it("is blocked, with one reason whatever the prices, when it has nothing to sell the way the pool needs", () => {
+    const noHbar = { tinybars: 0n, usdc: 5n * USDC };
+    const dear = [1.004, 1.006].map((m) =>
+      decidePool({ poolUsd: 0.04343 * m, oracleUsd: 0.04343, oracleAgeMs: 500, range, spare: noHbar }),
+    );
+    assert.deepEqual(
+      dear.map((d) => d?.kind),
+      ["blocked", "blocked"],
+    );
+    assert.equal(dear[0]?.why, dear[1]?.why);
+    // HBAR cheap in the pool is traded back with USDC, which it has.
+    const cheap = decidePool({
+      poolUsd: 0.04343 * 0.996,
+      oracleUsd: 0.04343,
+      oracleAgeMs: 500,
+      range,
+      spare: noHbar,
+    });
+    assert.equal(cheap?.kind, "trade");
+    const noUsdc = decidePool({
+      poolUsd: 0.04343 * 0.996,
+      oracleUsd: 0.04343,
+      oracleAgeMs: 500,
+      range,
+      spare: { tinybars: spare.tinybars, usdc: 0n },
+    });
+    assert.equal(noUsdc?.kind, "blocked");
   });
 });
