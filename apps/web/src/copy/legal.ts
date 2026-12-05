@@ -4,6 +4,7 @@
  */
 export interface LegalSection {
   heading: string;
+  /** Plain text; `[label](https://…)` becomes a link to another site. */
   paragraphs: readonly string[];
 }
 
@@ -30,7 +31,7 @@ export const TERMS: LegalPage = {
     {
       heading: "Testnet and Mainnet",
       paragraphs: [
-        "On Testnet, everything uses test HBAR and test USDC from the faucet. Nothing on Testnet has value, and a test account can be reset.",
+        "On Testnet, everything uses test HBAR and test USDC. Nothing on Testnet has value, and a test account can be reset.",
         "On Mainnet, you use real HBAR and USDC from your own wallet. Every ticket shows the most you can lose before you sign, and the House caps each call, each side of a round and its total open amount. Only use money you can afford to lose.",
       ],
     },
@@ -67,7 +68,7 @@ export const PRIVACY: LegalPage = {
       heading: "In your browser only",
       paragraphs: [
         "Your settings (theme, hidden amounts, sounds) and your notifications are kept in this browser's storage. One cookie remembers which network you chose, so the page loads that network's markets.",
-        "A test account's private key is made in your browser and kept in its IndexedDB. Only the public key is sent to us, so we can create and fund the account on Testnet. Export key shows it to you; we can't.",
+        "A test account's private key is made in your browser and kept in its IndexedDB. Only the public key is sent to us, so we can create and fund the account on Testnet. Only you can show the key; we never see it.",
         "There are no analytics or advertising trackers.",
       ],
     },
@@ -75,20 +76,20 @@ export const PRIVACY: LegalPage = {
       heading: "What we keep",
       paragraphs: [
         "Your Hedera account ID and public key, your agents' settings and limits, their decisions and memory, and the activity of your calls and jobs, so the app can show them back to you.",
-        "Forget me in Settings deletes what we hold about you. What is already on Hedera stays there.",
+        "Settings gets a Forget me button that deletes what we hold about you. What is already on Hedera stays there.",
       ],
     },
     {
       heading: "Public on Hedera, for good",
       paragraphs: [
-        "Transactions, agent identities and every agent decision written to a Hedera topic are public and permanent. Anyone can read them on HashScan. Don't put anything private in an agent's name, picture or instructions.",
+        "Transactions, agent identities and every agent decision written to a Hedera topic are public and permanent. Anyone can read them on [HashScan](https://hashscan.io). Don't put anything private in an agent's name, picture or instructions.",
       ],
     },
     {
       heading: "Services we use",
       paragraphs: [
-        "Agents think with OpenAI models: an agent's instructions, its memory and the market data it reads are sent to OpenAI when it decides. Voice streams your audio to OpenAI while a call is open.",
-        "Wallets on your phone pair through the WalletConnect relay. Balances and history are read from Hedera mirror nodes, and prices from the oracles named on each proof.",
+        "Agents think with [OpenAI](https://openai.com/policies/privacy-policy/) models: an agent's instructions, its memory and the market data it reads are sent to OpenAI when it decides. Voice streams your audio to OpenAI while a call is open.",
+        "Wallets on your phone pair through the [WalletConnect relay](https://reown.com/privacy-policy). Balances and history are read from Hedera mirror nodes, and prices from the oracles named on each proof.",
       ],
     },
   ],

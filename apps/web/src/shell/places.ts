@@ -11,7 +11,7 @@ import {
 /**
  * The places the app has, in one list for the nav, the product menu, the phone sheet and the palette. A place joins
  * here in the commit that builds it, so nothing links to a page that isn't there: House, Portfolio and Activity (later
- * in S02), Docs, Demo and Status (S10). Agents, Borrow and Treasury are tabs from the start and say what they will do
+ * in S02), Docs, Demo and Status (S10), the X account once it exists and GitHub once the repo is public (S11). Agents, Borrow and Treasury are tabs from the start and say what they will do
  * until S03, S05 and S06 build them.
  */
 export interface Place {

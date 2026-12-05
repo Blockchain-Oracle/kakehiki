@@ -101,7 +101,7 @@ function AlertRow({ alert, onOpen }: { alert: Alert; onOpen: () => void }) {
           {alert.title}
         </span>
         {alert.body ? <span className="block text-body-3 text-neutral2">{alert.body}</span> : null}
-        <span className="block pt-1 text-body-4 text-neutral3">{formatTime(alert.at)}</span>
+        <span className="block pt-1 text-body-4 text-neutral2">{formatTime(alert.at)}</span>
       </span>
     </>
   );
