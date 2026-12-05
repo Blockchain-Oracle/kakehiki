@@ -50,6 +50,11 @@ const HALF_CENT = BigInt(5_000);
  * units because a float can't hold every cent (0.29 * 100 is 28.999…).
  */
 const centsShown = (base: string | bigint) => BigInt(base) / BASE_PER_CENT;
+/** USDC (base units, signed) the day's swaps moved on the House agent's account: spent buying, in from selling. */
+const boughtUsdc = (ledger: HouseBooks["ledger"]) =>
+  ledger.bought.rows.reduce((n, b) => n + BigInt(b.usdc), BigInt(0));
+const soldUsdc = (ledger: HouseBooks["ledger"]) =>
+  ledger.sent.reduce((n, s) => n + BigInt(s.usdc), BigInt(0));
 const absBig = (n: bigint) => (n < BigInt(0) ? -n : n);
 /** A time on the UTC clock ("00:10"), for the day's own boundaries. */
 const utcClock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
@@ -432,16 +437,11 @@ function Closing({ books }: { books: HouseBooks }) {
   let usdcSub: string | undefined;
   if (usdc.open && usdc.close) {
     const change = BigInt(usdc.close) - BigInt(usdc.open);
-    const rows =
-      BigInt(ledger.fees.total) +
-      ledger.bought.rows.reduce((n, b) => n + BigInt(b.usdc), BigInt(0)) +
-      ledger.sent.reduce((n, s) => n + BigInt(s.usdc), BigInt(0));
+    const rows = BigInt(ledger.fees.total) + boughtUsdc(ledger) + soldUsdc(ledger);
     const gap = change - rows;
-    // The rows show whole cents (fees, then each swap's USDC as its row sums it): a cent off says so, like the vault's.
+    // The rows show whole cents (fees, then the USDC each kind of swap moved): a cent off says so, like the vault's.
     const shown =
-      centsShown(ledger.fees.total) +
-      centsShown(ledger.bought.rows.reduce((n, b) => n + BigInt(b.usdc), BigInt(0))) +
-      centsShown(ledger.sent.reduce((n, s) => n + BigInt(s.usdc), BigInt(0)));
+      centsShown(ledger.fees.total) + centsShown(boughtUsdc(ledger)) + centsShown(soldUsdc(ledger));
     usdcNote =
       gap === BigInt(0) ? (
         <AddsUp rounded={shown !== centsShown(change)} />
@@ -606,7 +606,7 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
               label={HOUSE.books.bought}
               note={HOUSE.books.swaps(ledger.bought.count)}
               value={`+${hbarText(ledger.bought.tinybar)}`}
-              sub={formatUsd(ledger.bought.usd)}
+              sub={formatSignedUsd(dollars(boughtUsdc(ledger)))}
             >
               {() => (
                 <TxList
@@ -623,7 +623,7 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
               label={HOUSE.books.sold}
               note={HOUSE.books.swaps(ledger.sent.length)}
               value={`−${hbarText(sold)}`}
-              sub={formatUsd(ledger.sent.reduce((n, s) => n + s.usd, 0))}
+              sub={formatSignedUsd(dollars(soldUsdc(ledger)))}
             >
               {() => (
                 <TxList
