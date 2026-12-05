@@ -109,7 +109,7 @@ export function SeriesChart({
           <div
             role="status"
             aria-label={SERIES.chart.loading}
-            className="h-full animate-pulse rounded-16 bg-surface2"
+            className="h-full animate-pulse rounded-16 bg-skeleton"
           />
         )}
       </div>

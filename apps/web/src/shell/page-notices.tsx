@@ -93,7 +93,7 @@ function Notice({
           : "border-surface3 border-b bg-surface2 text-neutral1"
       }
     >
-      <div className="mx-auto flex min-h-11 max-w-[1200px] items-center gap-2 px-4 py-2 text-body-3 [&_svg]:size-4 [&_svg]:shrink-0">
+      <div className="mx-auto flex min-h-11 max-w-[1200px] items-center gap-2 px-4 py-2 text-body-3 sm:px-6 [&_svg]:size-4 [&_svg]:shrink-0">
         {icon}
         <span className="flex-1">{text}</span>
         {action}

@@ -1,11 +1,11 @@
 "use client";
 
 import type { CostKind, Funding, LedgerCallRow, LedgerCost, Network } from "@kakehiki/core";
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useClock } from "@/clock/use-clock";
-import { HOUSE, MARKETS } from "@/copy/web";
+import { HOUSE, MARKETS, SYSTEM } from "@/copy/web";
 import { formatUsd, shortAddress } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -29,11 +29,8 @@ const HBAR_SLACK = 500_000;
 /** A vault reading this close to midnight stands for the balance at midnight (the vault is read once a minute). */
 const READ_SLACK_MS = 2 * 60_000;
 const sumTinybar = (rows: readonly { tinybar: string }[]) => rows.reduce((n, r) => n + Number(r.tinybar), 0);
-/** A fee under a cent keeps its tenths of a cent ($0.0042), where a whole-cent format would show $0.00. */
-const usdFine = (base: string) => {
-  const usd = dollars(base);
-  return usd > 0 && usd < 0.01 ? `$${usd.toFixed(4)}` : formatUsd(usd);
-};
+/** A settlement fee to a hundredth of a cent ($0.0042, $0.0300): fees run under a cent, and a list keeps one precision. */
+const usdFine = (base: string) => `$${dollars(base).toFixed(4)}`;
 
 /**
  * The House's books for one UTC day (A8), as one statement under named groups: the trading result split by who funded
@@ -78,11 +75,23 @@ export function Books({ net }: { net: Network }) {
             <ChevronRight />
           </IconButton>
         </div>
-        <span className="text-body-4 text-neutral2">
-          {shown
-            ? `${shown.ledger.final ? HOUSE.books.final : `${HOUSE.books.soFar} · ${HOUSE.books.asOf(clock.clock(shown.balances.closeMs))}`} · `
-            : null}
-          {HOUSE.books.utc}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-4 text-neutral2">
+          <span>
+            {shown
+              ? `${shown.ledger.final ? HOUSE.books.final : `${HOUSE.books.soFar} · ${HOUSE.books.asOf(clock.clock(shown.balances.closeMs))}`} · `
+              : null}
+            {HOUSE.books.utc}
+          </span>
+          {/* Books already on screen stay, with their time, when a newer read fails: say so, and offer it again. */}
+          {shown && query.isError ? (
+            <>
+              <span className="text-warning-ink">{HOUSE.books.notUpdated}</span>
+              <Button size="xsmall" emphasis="secondary" onClick={() => void query.refetch()}>
+                <RefreshCw aria-hidden />
+                {SYSTEM.retry}
+              </Button>
+            </>
+          ) : null}
         </span>
       </div>
 
@@ -115,10 +124,10 @@ function BooksSkeleton() {
           className="flex items-center justify-between gap-4 border-t border-surface3 py-4 first:border-t-0"
         >
           <span className="flex flex-col gap-1.5">
-            <span className="h-4 w-40 animate-pulse rounded-8 bg-surface2" />
-            <span className="h-3 w-24 animate-pulse rounded-8 bg-surface2" />
+            <span className="h-4 w-40 animate-pulse rounded-8 bg-skeleton" />
+            <span className="h-3 w-24 animate-pulse rounded-8 bg-skeleton" />
           </span>
-          <span className="h-4 w-16 animate-pulse rounded-8 bg-surface2" />
+          <span className="h-4 w-16 animate-pulse rounded-8 bg-skeleton" />
         </div>
       ))}
     </div>
@@ -234,11 +243,19 @@ function TxLine({
   const clock = useClock();
   return (
     <li className="flex items-center justify-between gap-3 text-body-3 tabular-nums">
-      <span className="flex min-w-0 items-center gap-2">
+      {/* On a phone what it was (a sender, a kind) takes its own line under the time, so it is never cut. */}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
         <HashscanLink href={hashscanTx(net, tx)} quiet>
           {clock.clock(atMs, true)}
-          {what ? ` · ${what}` : null}
         </HashscanLink>
+        {what ? (
+          <span className="order-last basis-full text-body-4 text-neutral2 md:order-none md:basis-auto md:text-body-3">
+            <span aria-hidden className="hidden md:inline">
+              ·{" "}
+            </span>
+            {what}
+          </span>
+        ) : null}
         {beside}
       </span>
       <span className="shrink-0 text-neutral1">{amount}</span>
@@ -584,6 +601,9 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
 }
 
 /** One kind of network fee, opening to each of its transactions (read when opened: a busy day has hundreds). */
+/** A transaction's kind in words: "Token association", or the mirror's own name in lower case. */
+const txName = (name: string) => HOUSE.books.txNames[name] ?? name.toLowerCase();
+
 function KindRow({ net, day, cost }: { net: Network; day: string; cost: LedgerCost }) {
   const [open, setOpen] = useState(false);
   const query = useCostTxs(net, day, cost.kind as CostKind, open);
@@ -603,7 +623,11 @@ function KindRow({ net, day, cost }: { net: Network; day: string; cost: LedgerCo
               className={cn("size-3.5 text-neutral2 transition-transform", open && "rotate-180")}
             />
           </span>
-          <span className="text-body-4 text-neutral2">{HOUSE.books.times(cost.count)}</span>
+          <span className="text-body-4 text-neutral2">
+            {cost.kind === "other"
+              ? `${HOUSE.books.times(cost.count)} · ${cost.names.map(txName).join(", ")}`
+              : HOUSE.books.times(cost.count)}
+          </span>
         </span>
         <span className="flex flex-col items-end">
           <span className="text-neutral1">{formatUsd(cost.usd)}</span>
@@ -621,9 +645,7 @@ function KindRow({ net, day, cost }: { net: Network; day: string; cost: LedgerCo
                   net={net}
                   tx={t.tx}
                   atMs={t.atMs}
-                  what={
-                    cost.kind === "other" ? (HOUSE.books.txNames[t.name] ?? t.name.toLowerCase()) : undefined
-                  }
+                  what={cost.kind === "other" ? txName(t.name) : undefined}
                   amount={hbarText(t.tinybar)}
                 />
               )}
@@ -704,7 +726,7 @@ function Calls({ net, calls }: { net: Network; calls: LedgerCallRow[] }) {
           <table className="hidden w-full text-left text-body-3 tabular-nums lg:table">
             <thead className="text-body-4 whitespace-nowrap text-neutral2">
               <tr>
-                <th className="py-2 pr-3 font-normal">{HOUSE.books.when}</th>
+                <th className="py-2 pr-3 font-normal">{`${HOUSE.books.when} · ${clock.zoneName}`}</th>
                 <th className="py-2 pr-3 font-normal">{HOUSE.books.round}</th>
                 <th className="py-2 pr-3 font-normal">{HOUSE.books.who}</th>
                 <th className="py-2 pr-3 text-right font-normal">{HOUSE.books.stake}</th>

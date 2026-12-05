@@ -433,8 +433,8 @@ function RowsSkeleton({ count }: { count: number }) {
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: placeholders, never reordered
         <div key={i} className="flex items-center gap-3 border-b border-surface3 px-2 py-3">
-          <span className="size-9 animate-pulse rounded-full bg-surface2" />
-          <span className="h-10 flex-1 animate-pulse rounded-12 bg-surface2" />
+          <span className="size-9 animate-pulse rounded-full bg-skeleton" />
+          <span className="h-10 flex-1 animate-pulse rounded-12 bg-skeleton" />
         </div>
       ))}
     </div>

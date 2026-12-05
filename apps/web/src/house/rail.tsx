@@ -53,7 +53,9 @@ export function HouseRail({
     <aside
       aria-label={HOUSE.title}
       className={cn(
-        "grid items-start gap-6 lg:grid-cols-2 xxl:flex xxl:flex-col xxl:items-stretch",
+        // Two balanced columns from 768 (cards flow down the first, then the second, so a short card leaves no hole
+        // beside a tall one), one rail beside the records from 1280.
+        "flex flex-col gap-6 lg:block lg:columns-2 lg:gap-6 lg:*:mb-6 lg:*:break-inside-avoid xxl:flex xxl:columns-auto xxl:*:mb-0",
         className,
       )}
     >
@@ -105,7 +107,7 @@ function Card({
 }
 
 function CardSkeleton() {
-  return <span aria-hidden className="h-48 animate-pulse rounded-20 bg-surface2" />;
+  return <span aria-hidden className="block h-48 animate-pulse rounded-20 bg-skeleton" />;
 }
 
 function Limits({ vault }: { vault: VaultStatus }) {
@@ -195,7 +197,7 @@ function Exposure({ board }: { board: Board }) {
  * holds new risk (the House agent's own hold), the same amber as the banner and the status pill.
  */
 function Check({ ok, hold = false, children }: { ok: boolean; hold?: boolean; children: ReactNode }) {
-  const tone = hold ? "text-warning" : "text-critical";
+  const tone = hold ? "text-warning-ink" : "text-critical";
   return (
     <li className="flex items-start gap-2 text-body-3">
       {ok ? (
@@ -312,8 +314,9 @@ function AgentCard({
   const first = line[0];
   const last = line.at(-1);
   const over = history ? HOUSE.over[history.range] : "";
-  const tone =
-    hbar === null ? "" : hbar < criticalHbar ? "bg-critical" : hbar < lowHbar ? "bg-warning" : "bg-success";
+  // Under the refill line the bar is amber, and stays amber under the hold line: holding new risk is the amber state
+  // in the banner, the pill and Safety checks; red is kept for a pause or a breaker.
+  const tone = hbar === null ? "" : hbar < lowHbar ? "bg-warning" : "bg-success";
   return (
     <Card title={HOUSE.agent.title} blurb={HOUSE.agent.blurb}>
       {agent ? (
@@ -373,7 +376,7 @@ function AgentCard({
       ) : failed ? (
         <p className="text-body-3 text-critical">{HOUSE.agent.failed}</p>
       ) : (
-        <span aria-hidden className="h-32 animate-pulse rounded-16 bg-surface2" />
+        <span aria-hidden className="h-32 animate-pulse rounded-16 bg-skeleton" />
       )}
     </Card>
   );

@@ -13,7 +13,7 @@ import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { useHydrated } from "@/kit/use-hydrated";
 import { useNow } from "@/live/clock";
-import { useLive } from "@/live/stream";
+import { liveStream, useLive } from "@/live/stream";
 import { freshStatus } from "@/markets/series-now";
 import { useBoard } from "@/markets/use-board";
 import type { HouseAnswer, NavRange } from "@/server/house";
@@ -61,7 +61,13 @@ export function HousePage({
 
   return (
     <div className="flex flex-col gap-8">
-      <Header net={net} state={state} face={houseFace} account={agent?.account ?? null} />
+      <Header
+        net={net}
+        state={state}
+        unread={state === "unknown" && boardFailed && !vault}
+        face={houseFace}
+        account={agent?.account ?? null}
+      />
       {state === "notLive" ? (
         <NotLive net={net} />
       ) : state !== "taking" && state !== "unknown" ? (
@@ -78,11 +84,17 @@ export function HousePage({
         <div className="grid gap-8 xxl:grid-cols-[minmax(0,1fr)_340px] xxl:grid-rows-[auto_1fr] xxl:items-start xxl:gap-x-16">
           {vault ? (
             <Capital
+              net={net}
               vault={vault}
               house={house}
               range={range}
               onRange={setRange}
               nowMs={nowMs}
+              onRetry={() => {
+                // A stale reading means the live stream stopped too: read the vault now and reconnect the stream.
+                retryBoard();
+                liveStream().retry();
+              }}
               className="min-w-0 xxl:col-start-1 xxl:row-start-1"
             />
           ) : boardFailed ? (
@@ -114,8 +126,8 @@ export function HousePage({
 
 const PILL: Record<HouseState, { dot: string; text: string }> = {
   taking: { dot: "bg-success", text: "text-success" },
-  holding: { dot: "bg-warning", text: "text-warning" },
-  atLimit: { dot: "bg-warning", text: "text-warning" },
+  holding: { dot: "bg-warning", text: "text-warning-ink" },
+  atLimit: { dot: "bg-warning", text: "text-warning-ink" },
   paused: { dot: "bg-critical", text: "text-critical" },
   notLive: { dot: "bg-neutral3", text: "text-neutral2" },
   unknown: { dot: "bg-neutral3", text: "text-neutral2" },
@@ -124,11 +136,14 @@ const PILL: Record<HouseState, { dot: string; text: string }> = {
 function Header({
   net,
   state,
+  unread,
   face,
   account,
 }: {
   net: Network;
   state: HouseState;
+  /** The vault couldn't be read (not merely not read yet): the pill says so, as the vault card does. */
+  unread: boolean;
   face: string;
   account: string | null;
 }) {
@@ -157,7 +172,7 @@ function Header({
               )}
             >
               <span aria-hidden className={cn("size-2 rounded-full", PILL[state].dot)} />
-              {HOUSE.status[state]}
+              {unread ? HOUSE.status.unread : HOUSE.status[state]}
             </span>
           </div>
           <p className="text-body-3 text-neutral2">{HOUSE.line}</p>
@@ -239,7 +254,7 @@ function StopCard({
     holdWords(c, floatNow, reason?.atMs ?? 0, clock),
   );
   const resume = words.map((w) => w.resume).filter(Boolean);
-  const tone = state === "paused" ? "text-critical" : "text-warning";
+  const tone = state === "paused" ? "text-critical" : "text-warning-ink";
   return (
     <section
       aria-labelledby="house-stop"
@@ -312,16 +327,36 @@ function NotLive({ net }: { net: Network }) {
 
 /** While the server reads the board and the House. */
 export function HouseSkeleton() {
+  // The page's own shape, so nothing moves when it fills in: the header, the capital, the records' tabs and rows, and
+  // the rail beside them from 1280 (under them before).
   return (
     <div role="status" aria-busy className="flex flex-col gap-8">
       <span className="sr-only">{HOUSE.loading}</span>
       <div className="flex items-center gap-4">
-        <span className="size-12 animate-pulse rounded-full bg-surface2 md:size-16" />
-        <span className="h-8 w-48 animate-pulse rounded-12 bg-surface2" />
+        <span className="size-12 animate-pulse rounded-full bg-skeleton md:size-16" />
+        <span className="flex flex-col gap-2">
+          <span className="h-8 w-48 animate-pulse rounded-12 bg-skeleton" />
+          <span className="h-4 w-64 animate-pulse rounded-8 bg-skeleton max-sm:w-48" />
+        </span>
       </div>
-      <div className="grid gap-8 xxl:grid-cols-[minmax(0,1fr)_340px] xxl:gap-x-16">
-        <CapitalSkeleton />
-        <span className="hidden h-96 animate-pulse rounded-20 bg-surface2 xxl:block" />
+      <div className="grid gap-8 xxl:grid-cols-[minmax(0,1fr)_340px] xxl:items-start xxl:gap-x-16">
+        <div className="flex min-w-0 flex-col gap-8">
+          <CapitalSkeleton />
+          <div className="flex flex-col gap-4">
+            <div className="flex gap-6 border-b border-surface3 pb-3">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="h-5 w-20 animate-pulse rounded-8 bg-skeleton" />
+              ))}
+            </div>
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="h-14 animate-pulse rounded-12 bg-skeleton" />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-6">
+          <span className="h-56 animate-pulse rounded-20 bg-skeleton" />
+          <span className="h-40 animate-pulse rounded-20 bg-skeleton" />
+        </div>
       </div>
     </div>
   );

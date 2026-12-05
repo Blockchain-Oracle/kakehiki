@@ -646,12 +646,15 @@ export const PROOF = {
   chainBand: "Checked against Chainlink on chain",
   chainNoBand: "Chainlink was over a day old: band skipped",
   archived: "Archived proof",
+  /** No archive for this second: say so, and what Verify still has to go on. */
+  archiveNone: "Our archiver kept no copy of this second",
+  archiveNoneVerify: "Verify checks PriceGate's record against the settlement instead",
   hcsFull: (topic: string, seq: number) => `Full proof on HCS · ${topic} #${seq}`,
   hcsHash: (topic: string, seq: number) => `Proof hash on HCS · ${topic} #${seq}`,
   hcsPending: "Going to HCS",
-  chainlink: "Chainlink at that second",
+  chainlink: "Chainlink then",
   chainlinkLine: (round: string, price: string, bps: number | null) =>
-    `Round ${round} · ${price}${bps === null ? "" : ` · ${bps} bps apart`}`,
+    `Round ${round} · ${price}${bps === null ? "" : ` · ${bps}\u00a0bps apart`}`,
   chainlinkMissing: "Couldn't read",
   missing: "Not recorded",
   settle: "Settle transaction",
@@ -673,7 +676,6 @@ export const PROOF = {
   noEvent: "The transaction has no matching event",
   loading: "Loading the proof",
   loadFailed: "The proof didn't load",
-  retry: "Retry",
   hashscan: "HashScan",
   checks: {
     signed: (which: string) => `${which}: in Supra's signed proof`,
@@ -930,6 +932,7 @@ export const HOUSE = {
     atLimit: "At its limit",
     notLive: "Not on Mainnet yet",
     unknown: "Not read yet",
+    unread: "Couldn't read",
   },
   hold: {
     title: (reason: string) => `Holding new risk: ${reason}`,
@@ -993,8 +996,8 @@ export const HOUSE = {
     oracleUnknown: (asset: string) => `${asset} price not read yet`,
     prices: "Prices",
     vault: "Vault",
-    chainlinkNear: (bps: number) => `within ${bps} bps of Chainlink`,
-    chainlinkFar: (bps: number) => `${bps} bps from Chainlink: its calls paused`,
+    chainlinkNear: (bps: number) => `${bps}\u00a0bps from Chainlink`,
+    chainlinkFar: (bps: number) => `${bps}\u00a0bps from Chainlink: its calls paused`,
     chainlinkUnknown: "Chainlink not read yet",
     assetPaused: (asset: string) => `${asset} paused by the guardian`,
     drawdownOk: "Capital down less than 20% in 24 h",
@@ -1045,6 +1048,7 @@ export const HOUSE = {
     today: "Today",
     soFar: "So far",
     asOf: (time: string) => `as of ${time}`,
+    notUpdated: "Couldn't update",
     final: "Final",
     utc: "UTC day",
     groups: {
@@ -1167,14 +1171,8 @@ export const HOUSE = {
       set_spread: "Spread",
       set_skew: "Skew ceiling",
       set_tilt: "Tie tilt",
-      hold_new_risk: "Held new risk",
-      resume_new_risk: "Took new risk again",
-      swap: "Refilled its HBAR",
-      pool_trade: "Traded the pool to the oracle",
-      move_range: "Moved its pool range",
-      pay_thinking: "Paid for its thinking",
     } as Record<string, string>,
-    /** The same actions, said as what it set out to do: for one that was blocked, asked, failed or is still sending. */
+    /** What it set out to do, whatever came of it: the chip beside it says how it ended. */
     intents: {
       hold_new_risk: "Hold new risk",
       resume_new_risk: "Take new risk again",
@@ -1188,6 +1186,7 @@ export const HOUSE = {
     failedCheck: "Failed",
     record: (n: number) => `#${n} on HCS`,
     empty: "No decisions yet",
+    more: "Show more",
     loading: "Loading the House agent's decisions",
     failed: "Couldn't read the House agent's topic from the mirror node",
   },

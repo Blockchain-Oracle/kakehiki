@@ -19,6 +19,8 @@ export const SERVER_ZONE: ClockZone = { locale: "en-US", timeZone: "UTC" };
 
 export interface Clock {
   zone: ClockZone;
+  /** The zone's short name for a column of times: "GMT+1", "EST", "UTC". */
+  zoneName: string;
   /** "12:05", or "12:05:31" with seconds: a round's times, 24-hour. */
   clock(ms: number, seconds?: boolean): string;
   /** "12:05–12:10". */
@@ -87,9 +89,14 @@ export function clockFor(zone: ClockZone): Clock {
     timeZone: "UTC",
   });
   const agoFmt = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  const zoneName =
+    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" })
+      .formatToParts(Date.now())
+      .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
 
   const clock: Clock = {
     zone,
+    zoneName,
     clock: (ms, seconds = false) => (seconds ? clockSecondsFmt : clockFmt).format(ms),
     window: (startMs, endMs) => `${clockFmt.format(startMs)}–${clockFmt.format(endMs)}`,
     time: (at) => timeFmt.format(at),

@@ -19,7 +19,7 @@ import type { HouseAgent, HouseAnswer } from "@/server/house";
 import { hashscanAt, hashscanTopic, hashscanTx } from "@/wallet/sign";
 import { Books } from "./books";
 import { dollars, formatSignedUsd, signedTone } from "./model";
-import { useSettlements } from "./use-house";
+import { useOlderDecisions, useSettlements } from "./use-house";
 
 type Tab = "books" | "settlements" | "decisions";
 const TABS: readonly Tab[] = ["books", "settlements", "decisions"];
@@ -119,7 +119,7 @@ function Settlements({ net }: { net: Network }) {
             <th className="py-2 pr-3 text-right font-normal">{HOUSE.settlements.calls}</th>
             <th className="py-2 pr-3 font-normal">{HOUSE.settlements.result}</th>
             <th className="py-2 pr-3 text-right font-normal">{HOUSE.settlements.forHouse}</th>
-            <th className="py-2 pr-3 font-normal">{HOUSE.settlements.settled}</th>
+            <th className="py-2 pr-3 font-normal">{`${HOUSE.settlements.settled} · ${clock.zoneName}`}</th>
             <th className="py-2 text-right font-normal">
               <span className="sr-only">{HOUSE.settlements.proof}</span>
             </th>
@@ -248,25 +248,22 @@ function Settlements({ net }: { net: Network }) {
 const OUTCOME_TONE: Record<TopicDecision["outcome"], string> = {
   act: "bg-surface3 text-neutral1",
   hold: "bg-surface3 text-neutral2",
-  blocked: "bg-warning-secondary text-warning",
+  blocked: "bg-warning-secondary text-warning-ink",
   asked: "bg-accent2 text-accent1-ink",
 };
 
 /**
- * What a decision did, in words: "Volatility · ETH", "Held new risk"; said as what it set out to do ("Refill its HBAR")
- * when it didn't happen, or hasn't yet: blocked, asked, failed, refused or still sending.
+ * What a decision set out to do, in words: "Volatility · ETH", "Hold new risk", "Refill its HBAR"; the chip beside it
+ * says whether it acted, held, was blocked or asked.
  */
 function actionLabel(d: TopicDecision): string {
-  const done = d.outcome === "hold" || (d.outcome === "act" && d.execution?.status === "done");
   const label =
-    (done ? undefined : HOUSE.decisions.intents[d.action]) ??
-    HOUSE.decisions.actions[d.action] ??
-    d.action.replaceAll("_", " ");
+    HOUSE.decisions.intents[d.action] ?? HOUSE.decisions.actions[d.action] ?? d.action.replaceAll("_", " ");
   const scoped = d.market && d.market !== "vault" && d.action.startsWith("set_");
   return scoped ? `${label} · ${d.market}` : label;
 }
 
-/** The House agent's latest decisions from its own topic, each with its checks, its record and what it did. */
+/** The House agent's decisions from its own topic, newest first, each with its checks, its record and what it did. */
 function Decisions({
   net,
   agent,
@@ -276,7 +273,10 @@ function Decisions({
   agent: HouseAgent | null;
   state: UseQueryResult<HouseAnswer>;
 }) {
-  const clock = useClock();
+  // Show more keeps the list it was pressed on: the older pages start under its oldest decision, and the newest page,
+  // read again every minute, joins on top without a gap.
+  const [frozen, setFrozen] = useState<{ head: TopicDecision[]; start: number } | null>(null);
+  const older = useOlderDecisions(net, frozen?.start ?? null, frozen !== null);
   if (!agent) {
     if (state.isError)
       return <RetryNote text={HOUSE.decisions.failed} onRetry={() => void state.refetch()} />;
@@ -284,6 +284,21 @@ function Decisions({
   }
   if (agent.decisions === null)
     return <RetryNote text={HOUSE.decisions.failed} onRetry={() => void state.refetch()} />;
+  const seen = new Set<number>();
+  const rows = [
+    ...agent.decisions,
+    ...(frozen?.head ?? []),
+    ...(older.data?.pages.flatMap((p) => p.decisions) ?? []),
+  ]
+    .filter((d) => {
+      if (seen.has(d.n)) return false;
+      seen.add(d.n);
+      return true;
+    })
+    .sort((a, b) => b.sequence - a.sequence);
+  const more = frozen === null ? agent.decisionsNext !== null : older.hasNextPage;
+  const latest = agent.decisions;
+  const next = agent.decisionsNext;
   return (
     <div className="flex flex-col gap-3">
       <p className="flex flex-wrap items-center justify-between gap-2 text-body-3 text-neutral2">
@@ -292,75 +307,91 @@ function Decisions({
           <HashscanLink href={hashscanTopic(net, agent.topic)}>{HOUSE.decisions.all}</HashscanLink>
         ) : null}
       </p>
-      {agent.decisions.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyNote title={HOUSE.decisions.empty} />
       ) : (
         <ol className="flex flex-col">
-          {agent.decisions.map((d) => {
-            const failed = d.checks.filter((c) => !c.pass).length;
-            return (
-              <li
-                key={d.n}
-                className="flex flex-col gap-1.5 border-t border-surface3 py-3.5 first:border-t-0"
-              >
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-body-2 text-neutral1">{actionLabel(d)}</span>
-                  <span className={cn("rounded-8 px-1.5 py-0.5 text-button-4", OUTCOME_TONE[d.outcome])}>
-                    {HOUSE.decisions.outcome[d.outcome]}
-                  </span>
-                  <time
-                    dateTime={new Date(d.atMs).toISOString()}
-                    className="ml-auto text-body-4 text-neutral2 tabular-nums"
-                  >
-                    {clock.clock(d.atMs, true)}
-                  </time>
-                </div>
-                <p className="text-body-3 text-neutral2">{d.why}</p>
-                {d.checks.length > 0 ? (
-                  <details className="group text-body-4">
-                    <summary className="w-fit cursor-pointer list-none text-neutral2 hover:text-neutral1 [&::-webkit-details-marker]:hidden">
-                      {HOUSE.decisions.checks} · {d.checks.length - failed}{" "}
-                      {HOUSE.decisions.passed.toLowerCase()}
-                      {failed > 0 ? (
-                        <span className="text-critical">
-                          {" "}
-                          · {failed} {HOUSE.decisions.failedCheck.toLowerCase()}
-                        </span>
-                      ) : null}
-                    </summary>
-                    <ul className="mt-1.5 flex flex-col gap-1 rounded-12 bg-surface2 p-2.5">
-                      {d.checks.map((c) => (
-                        <li key={c.name} className="flex flex-wrap justify-between gap-x-3 tabular-nums">
-                          <span className="text-neutral2">{c.name}</span>
-                          <span className={c.pass ? "text-neutral1" : "text-critical"}>
-                            {c.value} <span className="text-neutral2">({c.limit})</span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-4">
-                  <HashscanLink href={hashscanAt(net, d.consensus)}>
-                    {HOUSE.decisions.record(d.sequence)}
-                  </HashscanLink>
-                  {d.execution ? (
-                    d.execution.tx ? (
-                      <HashscanLink href={hashscanTx(net, d.execution.tx)}>
-                        {HOUSE.decisions.execution[d.execution.status]}
-                      </HashscanLink>
-                    ) : (
-                      <span className="text-neutral2">{HOUSE.decisions.execution[d.execution.status]}</span>
-                    )
-                  ) : d.outcome === "act" ? (
-                    <span className="text-neutral2">{HOUSE.decisions.pending}</span>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
+          {rows.map((d) => (
+            <DecisionRow key={d.n} net={net} d={d} />
+          ))}
         </ol>
       )}
+      {older.isError ? (
+        <RetryNote text={HOUSE.decisions.failed} onRetry={() => void older.refetch()} />
+      ) : more ? (
+        <Button
+          emphasis="tertiary"
+          size="small"
+          loading={older.isFetching}
+          onClick={() => {
+            if (frozen === null && next !== null) setFrozen({ head: latest, start: next });
+            else void older.fetchNextPage();
+          }}
+          className="self-center"
+        >
+          {HOUSE.decisions.more}
+        </Button>
+      ) : null}
     </div>
+  );
+}
+
+/** One decision: what it set out to do and how it ended, why, its checks, its record on HCS and its transaction. */
+function DecisionRow({ net, d }: { net: Network; d: TopicDecision }) {
+  const clock = useClock();
+  const failed = d.checks.filter((c) => !c.pass).length;
+  return (
+    <li key={d.n} className="flex flex-col gap-1.5 border-t border-surface3 py-3.5 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-body-2 text-neutral1">{actionLabel(d)}</span>
+        <span className={cn("rounded-8 px-1.5 py-0.5 text-button-4", OUTCOME_TONE[d.outcome])}>
+          {HOUSE.decisions.outcome[d.outcome]}
+        </span>
+        <time
+          dateTime={new Date(d.atMs).toISOString()}
+          className="ml-auto text-body-4 text-neutral2 tabular-nums"
+        >
+          {clock.clock(d.atMs, true)}
+        </time>
+      </div>
+      <p className="text-body-3 text-neutral2">{d.why}</p>
+      {d.checks.length > 0 ? (
+        <details className="group text-body-4">
+          <summary className="w-fit cursor-pointer list-none text-neutral2 hover:text-neutral1 [&::-webkit-details-marker]:hidden">
+            {HOUSE.decisions.checks} · {d.checks.length - failed} {HOUSE.decisions.passed.toLowerCase()}
+            {failed > 0 ? (
+              <span className="text-critical">
+                {" "}
+                · {failed} {HOUSE.decisions.failedCheck.toLowerCase()}
+              </span>
+            ) : null}
+          </summary>
+          <ul className="mt-1.5 flex flex-col gap-1 rounded-12 bg-surface2 p-2.5">
+            {d.checks.map((c) => (
+              <li key={c.name} className="flex flex-wrap justify-between gap-x-3 tabular-nums">
+                <span className="text-neutral2">{c.name}</span>
+                <span className={c.pass ? "text-neutral1" : "text-critical"}>
+                  {c.value} <span className="text-neutral2">({c.limit})</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-4">
+        <HashscanLink href={hashscanAt(net, d.consensus)}>{HOUSE.decisions.record(d.sequence)}</HashscanLink>
+        {d.execution ? (
+          d.execution.tx ? (
+            <HashscanLink href={hashscanTx(net, d.execution.tx)}>
+              {HOUSE.decisions.execution[d.execution.status]}
+            </HashscanLink>
+          ) : (
+            <span className="text-neutral2">{HOUSE.decisions.execution[d.execution.status]}</span>
+          )
+        ) : d.outcome === "act" ? (
+          <span className="text-neutral2">{HOUSE.decisions.pending}</span>
+        ) : null}
+      </div>
+    </li>
   );
 }

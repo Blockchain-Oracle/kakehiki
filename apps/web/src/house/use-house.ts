@@ -2,6 +2,7 @@
 
 import type { CostKind, LedgerCostTx, Network } from "@kakehiki/core";
 import type { FinishedRound } from "@kakehiki/db";
+import type { TopicDecision } from "@kakehiki/hedera";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { type ChainEvent, useChainEvents } from "@/live/stream";
@@ -49,6 +50,22 @@ export function useSettlements(net: Network) {
     initialPageParam: null as number | null,
     getNextPageParam: (last) => last.next,
     staleTime: 15_000,
+  });
+}
+
+/** The House agent's decisions older than the ones the House read shows, 12 a page, read once Show more is pressed. */
+export function useOlderDecisions(net: Network, start: number | null, wanted: boolean) {
+  return useInfiniteQuery({
+    queryKey: ["house-decisions", net, start],
+    queryFn: ({ pageParam, signal }) =>
+      getJson<{ decisions: TopicDecision[]; next: number | null }>(
+        `/api/house/decisions?net=${net}&before=${pageParam}`,
+        signal,
+      ),
+    initialPageParam: start ?? 0,
+    getNextPageParam: (last) => last.next,
+    enabled: wanted && start !== null,
+    staleTime: 30_000,
   });
 }
 

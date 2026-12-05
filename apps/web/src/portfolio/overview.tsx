@@ -124,7 +124,7 @@ function Overview({ account }: { account: ActiveAccount }) {
             )}
           </>
         ) : (
-          <span aria-hidden className="mt-1 block h-14 w-48 animate-pulse rounded-16 bg-surface2" />
+          <span aria-hidden className="mt-1 block h-14 w-48 animate-pulse rounded-16 bg-skeleton" />
         )}
 
         <ValueOverTime
@@ -150,7 +150,7 @@ function Overview({ account }: { account: ActiveAccount }) {
                 <span
                   key={key}
                   aria-hidden
-                  className="col-span-3 my-2 h-10 animate-pulse rounded-12 bg-surface2"
+                  className="col-span-3 my-2 h-10 animate-pulse rounded-12 bg-skeleton"
                 />
               ))
             : tokens.map((token) => (
@@ -210,7 +210,7 @@ function ValueOverTime({
           <div
             role="status"
             aria-label={PORTFOLIO.totalValue}
-            className="size-full animate-pulse rounded-16 bg-surface2"
+            className="size-full animate-pulse rounded-16 bg-skeleton"
           />
         ) : first && last && line.length > 1 ? (
           <ValueChart

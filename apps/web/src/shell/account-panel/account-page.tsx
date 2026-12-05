@@ -192,7 +192,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
             />
           </>
         ) : (
-          <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-surface2" />
+          <span aria-hidden className="mt-1 block h-10 w-32 animate-pulse rounded-12 bg-skeleton" />
         )}
         {!online && snapshot.dataUpdatedAt ? (
           <p className="text-body-4 text-neutral2">{ACCOUNT.lastRead(clock.time(snapshot.dataUpdatedAt))}</p>
@@ -507,7 +507,7 @@ function BalanceRow({
       {missing ? (
         <span className="text-body-3 text-neutral2">{ACCOUNT.cantHold}</span>
       ) : amount === null ? (
-        <span aria-hidden className="h-5 w-20 animate-pulse rounded-8 bg-surface2" />
+        <span aria-hidden className="h-5 w-20 animate-pulse rounded-8 bg-skeleton" />
       ) : (
         <span className="text-right">
           <span className="block text-body-2 text-neutral1 tabular-nums">{amount}</span>

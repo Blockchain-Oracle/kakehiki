@@ -97,17 +97,17 @@ export function SeriesCardSkeleton() {
         <span className="size-8 animate-pulse rounded-full bg-surface3" />
         <span className="flex flex-col gap-1.5">
           <span className="h-4 w-20 animate-pulse rounded-full bg-surface3" />
-          <span className="h-3 w-24 animate-pulse rounded-full bg-surface2" />
+          <span className="h-3 w-24 animate-pulse rounded-full bg-skeleton" />
         </span>
-        <span className="ml-auto h-4 w-10 animate-pulse rounded-full bg-surface2" />
+        <span className="ml-auto h-4 w-10 animate-pulse rounded-full bg-skeleton" />
       </div>
       <span className="h-7 w-36 animate-pulse rounded-full bg-surface3" />
-      <span className="h-16 animate-pulse rounded-12 bg-surface2" />
+      <span className="h-16 animate-pulse rounded-12 bg-skeleton" />
       <div className="grid grid-cols-2 gap-2">
-        <span className="h-10 animate-pulse rounded-16 bg-surface2" />
-        <span className="h-10 animate-pulse rounded-16 bg-surface2" />
+        <span className="h-10 animate-pulse rounded-16 bg-skeleton" />
+        <span className="h-10 animate-pulse rounded-16 bg-skeleton" />
       </div>
-      <span className="h-3 w-40 animate-pulse rounded-full bg-surface2" />
+      <span className="h-3 w-40 animate-pulse rounded-full bg-skeleton" />
     </div>
   );
 }

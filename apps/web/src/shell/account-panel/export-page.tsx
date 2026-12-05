@@ -28,7 +28,7 @@ export function ExportPage() {
   return (
     <div>
       <PageHeader title={EXPORT_KEY.title} back="main" />
-      <p className="mb-4 flex items-start gap-2 rounded-12 bg-warning-secondary p-3 text-body-3 text-warning [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0">
+      <p className="mb-4 flex items-start gap-2 rounded-12 bg-warning-secondary p-3 text-body-3 text-warning-ink [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0">
         <TriangleAlert />
         {EXPORT_KEY.warning}
       </p>

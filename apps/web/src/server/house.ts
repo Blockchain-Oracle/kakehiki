@@ -59,9 +59,29 @@ export interface HouseAgent {
   usdc: number | null;
   /** Its latest decisions, newest first, as its topic holds them; null when the mirror didn't answer. */
   decisions: TopicDecision[] | null;
+  /** Where the next page of its decisions starts (`/api/house/decisions?before=`), null when these are all. */
+  decisionsNext: number | null;
   /** Its latest hold or resume of new risk: why it holds, when it does. */
   hold: TopicDecision | null;
 }
+
+/**
+ * The House agent's decisions under a sequence number on its topic, newest first: the page after the ones the House
+ * read shows, and the cursor for the one after it (null at the first decision).
+ */
+export async function readHouseDecisions(
+  net: Network,
+  before: number,
+): Promise<{ decisions: TopicDecision[]; next: number | null }> {
+  const topic = OUR_ACCOUNTS[net].houseTopic;
+  if (!topic) return { decisions: [], next: null };
+  const { decisions } = await topicDecisions(net, topic, { shown: DECISIONS_SHOWN, holdPages: 3, before });
+  return { decisions, next: nextDecisions(decisions) };
+}
+
+/** Where the next page of decisions starts: under the oldest of a full page, or nowhere after a short one. */
+export const nextDecisions = (decisions: readonly TopicDecision[]) =>
+  decisions.length >= DECISIONS_SHOWN ? (decisions.at(-1)?.sequence ?? null) : null;
 
 /** The House agent as the page shows it: its account, topic, balances and latest decisions from its topic. */
 export async function readHouseAgent(net: Network): Promise<HouseAgent | null> {
@@ -81,6 +101,7 @@ export async function readHouseAgent(net: Network): Promise<HouseAgent | null> {
     hbar: info ? info.tinybars / 1e8 : null,
     usdc: usdc ? usdc.balance / USDC_UNITS : null,
     decisions: record?.decisions ?? null,
+    decisionsNext: record ? nextDecisions(record.decisions) : null,
     hold: record?.hold ?? null,
   };
 }

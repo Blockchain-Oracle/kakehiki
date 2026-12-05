@@ -16,6 +16,8 @@
   --surface2: #f9f9f9;
   --surface2-hovered: #f2f2f2;
   --surface3: rgb(19 19 19 / 0.08);
+  /* Placeholder blocks while something loads: surface2 is all but white on white in light. */
+  --skeleton: rgb(19 19 19 / 0.06);
   --surface3-hovered: rgb(19 19 19 / 0.1);
   --surface3-solid: #f2f2f2;
   --surface4: rgb(255 255 255 / 0.64);
@@ -36,6 +38,8 @@
   --success-hovered: #06742c;
   --success-secondary: rgb(15 194 68 / 0.06);
   --warning: #996f01;
+  /* Amber for text: the tone measures 4.3:1 on the amber tint and on surface2 in light. */
+  --warning-ink: #8a6400;
   --warning-secondary: rgb(255 191 23 / 0.1);
   --critical: #e10f0f;
   --critical-hovered: #bf0d0d;
@@ -71,6 +75,7 @@
   --surface2: #1f1f1f;
   --surface2-hovered: #242424;
   --surface3: rgb(255 255 255 / 0.12);
+  --skeleton: #1f1f1f;
   --surface3-hovered: rgb(255 255 255 / 0.16);
   --surface3-solid: #393939;
   --surface4: rgb(255 255 255 / 0.2);
@@ -87,6 +92,7 @@
   --success-hovered: #15863c;
   --success-secondary: rgb(33 201 94 / 0.12);
   --warning: #ffbf17;
+  --warning-ink: #ffbf17;
   --warning-secondary: rgb(255 191 23 / 0.08);
   --critical: #ff593c;
   --critical-hovered: #ff401f;
@@ -107,6 +113,7 @@
   --color-surface2: var(--surface2);
   --color-surface2-hovered: var(--surface2-hovered);
   --color-surface3: var(--surface3);
+  --color-skeleton: var(--skeleton);
   --color-surface3-hovered: var(--surface3-hovered);
   --color-surface3-solid: var(--surface3-solid);
   --color-surface4: var(--surface4);
@@ -126,6 +133,7 @@
   --color-success-hovered: var(--success-hovered);
   --color-success-secondary: var(--success-secondary);
   --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
   --color-warning-secondary: var(--warning-secondary);
   --color-critical: var(--critical);
   --color-critical-hovered: var(--critical-hovered);

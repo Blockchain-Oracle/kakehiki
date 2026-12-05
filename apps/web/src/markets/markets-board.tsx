@@ -81,7 +81,7 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-16 bg-warning-secondary px-4 py-3"
         >
-          <p className="text-body-3 text-warning">
+          <p className="text-body-3 text-warning-ink">
             {MARKETS.notUpdating(newest > 0 ? formatAgo(newest, nowMs).replace(" ago", "") : "a while")}
           </p>
           <Button variant="warning" emphasis="tertiary" size="xsmall" onClick={() => liveStream().retry()}>
@@ -180,7 +180,7 @@ export function MarketsSkeleton() {
       <div className="grid gap-6 xxl:grid-cols-[minmax(0,1fr)_360px] xxl:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           <HeroSkeleton />
-          <span aria-hidden className="h-9 w-full animate-pulse rounded-20 bg-surface2 md:w-80" />
+          <span aria-hidden className="h-9 w-full animate-pulse rounded-20 bg-skeleton md:w-80" />
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {["a", "b", "c", "d", "e", "f"].map((k) => (
               <SeriesCardSkeleton key={k} />
@@ -192,7 +192,7 @@ export function MarketsSkeleton() {
           {["a", "b", "c", "d", "e"].map((k) => (
             <span key={k} className="flex items-center gap-3 py-1">
               <span className="size-8 animate-pulse rounded-full bg-surface3" />
-              <span className="h-4 flex-1 animate-pulse rounded-full bg-surface2" />
+              <span className="h-4 flex-1 animate-pulse rounded-full bg-skeleton" />
             </span>
           ))}
         </div>

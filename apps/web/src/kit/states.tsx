@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react";
 import { SYSTEM } from "@/copy/web";
 import { Button } from "./button";
 import { cn } from "./cn";
@@ -20,7 +21,7 @@ export function RowsSkeleton({
       <span className="sr-only">{label}</span>
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: placeholders, never reordered
-        <span key={i} className="h-10 animate-pulse rounded-12 bg-surface2" />
+        <span key={i} className="h-10 animate-pulse rounded-12 bg-skeleton" />
       ))}
     </div>
   );
@@ -51,6 +52,7 @@ export function RetryNote({
     >
       <p className="text-body-3 text-neutral1">{text}</p>
       <Button size="xsmall" emphasis="secondary" onClick={onRetry}>
+        <RefreshCw aria-hidden />
         {SYSTEM.retry}
       </Button>
     </div>

@@ -134,7 +134,7 @@ function SeriesLive({
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-16 bg-warning-secondary px-4 py-3"
         >
-          <p className="text-body-3 text-warning">
+          <p className="text-body-3 text-warning-ink">
             {MARKETS.notUpdating(
               series.spotMs ? clock.ago(series.spotMs, nowMs).replace(" ago", "") : "a while",
             )}
@@ -379,18 +379,18 @@ export function SeriesSkeleton() {
   return (
     <div aria-busy className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-x-20">
       <div className="flex min-w-0 flex-col gap-6">
-        <span className="h-4 w-40 animate-pulse rounded-full bg-surface2" />
+        <span className="h-4 w-40 animate-pulse rounded-full bg-skeleton" />
         <span className="flex items-center gap-4">
           <span className="size-10 animate-pulse rounded-full bg-surface3" />
           <span className="h-7 w-72 animate-pulse rounded-full bg-surface3" />
         </span>
         <span className="flex gap-10">
-          <span className="h-12 w-40 animate-pulse rounded-12 bg-surface2" />
-          <span className="h-12 w-40 animate-pulse rounded-12 bg-surface2" />
+          <span className="h-12 w-40 animate-pulse rounded-12 bg-skeleton" />
+          <span className="h-12 w-40 animate-pulse rounded-12 bg-skeleton" />
         </span>
-        <span className="h-[220px] animate-pulse rounded-16 bg-surface2 md:h-[360px]" />
+        <span className="h-[220px] animate-pulse rounded-16 bg-skeleton md:h-[360px]" />
       </div>
-      <div className="hidden h-[520px] animate-pulse rounded-24 bg-surface2 xl:block" />
+      <div className="hidden h-[520px] animate-pulse rounded-24 bg-skeleton xl:block" />
     </div>
   );
 }

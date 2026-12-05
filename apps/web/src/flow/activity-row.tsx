@@ -189,12 +189,12 @@ export function ActivitySkeleton({ count }: { count: number }) {
     <div aria-hidden className="flex flex-col">
       {SKELETON_KEYS.slice(0, count).map((key) => (
         <span key={key} className="flex min-h-16 items-center gap-3">
-          <span className="size-10 shrink-0 animate-pulse rounded-full bg-surface2" />
+          <span className="size-10 shrink-0 animate-pulse rounded-full bg-skeleton" />
           <span className="flex flex-1 flex-col gap-1.5">
-            <span className="h-4 w-2/5 animate-pulse rounded-8 bg-surface2" />
-            <span className="h-3 w-1/4 animate-pulse rounded-8 bg-surface2" />
+            <span className="h-4 w-2/5 animate-pulse rounded-8 bg-skeleton" />
+            <span className="h-3 w-1/4 animate-pulse rounded-8 bg-skeleton" />
           </span>
-          <span className="h-4 w-16 animate-pulse rounded-8 bg-surface2" />
+          <span className="h-4 w-16 animate-pulse rounded-8 bg-skeleton" />
         </span>
       ))}
     </div>

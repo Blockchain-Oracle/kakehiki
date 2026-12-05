@@ -139,18 +139,18 @@ export function HeroSkeleton() {
         <span className="size-10 animate-pulse rounded-full bg-surface3" />
         <span className="flex flex-col gap-1.5">
           <span className="h-5 w-40 animate-pulse rounded-full bg-surface3" />
-          <span className="h-3.5 w-28 animate-pulse rounded-full bg-surface2" />
+          <span className="h-3.5 w-28 animate-pulse rounded-full bg-skeleton" />
         </span>
-        <span className="ml-auto h-8 w-36 animate-pulse rounded-full bg-surface2" />
+        <span className="ml-auto h-8 w-36 animate-pulse rounded-full bg-skeleton" />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <span className="h-12 animate-pulse rounded-12 bg-surface2" />
-        <span className="h-12 animate-pulse rounded-12 bg-surface2" />
+        <span className="h-12 animate-pulse rounded-12 bg-skeleton" />
+        <span className="h-12 animate-pulse rounded-12 bg-skeleton" />
       </div>
-      <span className="h-40 animate-pulse rounded-16 bg-surface2" />
+      <span className="h-40 animate-pulse rounded-16 bg-skeleton" />
       <div className="grid grid-cols-2 gap-2">
-        <span className="h-14 animate-pulse rounded-16 bg-surface2" />
-        <span className="h-14 animate-pulse rounded-16 bg-surface2" />
+        <span className="h-14 animate-pulse rounded-16 bg-skeleton" />
+        <span className="h-14 animate-pulse rounded-16 bg-skeleton" />
       </div>
     </div>
   );

@@ -1,19 +1,23 @@
 "use client";
 
-import type { VaultStatus } from "@kakehiki/core";
+import type { Network, VaultStatus } from "@kakehiki/core";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Info } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useClock } from "@/clock/use-clock";
-import { HOUSE } from "@/copy/web";
+import { HOUSE, SYSTEM } from "@/copy/web";
 import { formatUsd } from "@/format";
+import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { HashscanLink } from "@/kit/hashscan-link";
 import { SpanTabs } from "@/kit/span-tabs";
 import { Tooltip } from "@/kit/tooltip";
+import { useOnline } from "@/live/online";
 import { withNow } from "@/portfolio/use-value-history";
 import { ValueChange } from "@/portfolio/value-change";
 import { ValueChart } from "@/portfolio/value-chart";
 import type { HouseAnswer } from "@/server/house";
+import { hashscanAt } from "@/wallet/sign";
 import { type ValuePoint, valueChange } from "@/wallet/value";
 import { dollars, NAV_RANGES, type NavRange } from "./model";
 
@@ -27,21 +31,27 @@ const STALE_MS = 2 * 60_000;
  * moment's capital in the header.
  */
 export function Capital({
+  net,
   vault,
   house,
   range,
   onRange,
   nowMs,
+  onRetry,
   className,
 }: {
+  net: Network;
   vault: VaultStatus;
   house: UseQueryResult<HouseAnswer>;
   range: NavRange;
   onRange: (range: NavRange) => void;
   nowMs: number;
+  /** Read the vault again, when its reading has gone stale. */
+  onRetry: () => void;
   className?: string;
 }) {
   const clock = useClock();
+  const online = useOnline();
   const [hovered, setHovered] = useState<ValuePoint | null>(null);
   const navNow = dollars(vault.nav);
   const points =
@@ -50,7 +60,10 @@ export function Capital({
   const change = line.length > 1 ? valueChange(line, navNow) : null;
   const first = line[0];
   const last = line.at(-1);
-  const stale = nowMs - vault.readAtMs > STALE_MS;
+  // Offline, the last reading is all there is: it reads as stale at once, its age counting from then.
+  const stale = !online || nowMs - vault.readAtMs > STALE_MS;
+  const deposits = house.data?.deposits ?? null;
+  const seed = deposits?.length === 1 ? deposits[0] : null;
 
   return (
     <section aria-labelledby="house-capital" className={cn("flex flex-col gap-4", className)}>
@@ -73,9 +86,15 @@ export function Capital({
         ) : (
           <div className="flex flex-wrap items-center gap-x-3">
             <ValueChange change={change} over={HOUSE.over[range]} />
-            <span className={cn("text-body-3 tabular-nums", stale ? "text-warning" : "text-neutral2")}>
+            <span className={cn("text-body-3 tabular-nums", stale ? "text-warning-ink" : "text-neutral2")}>
               {(stale ? HOUSE.stale : HOUSE.readAt)(clock.ago(vault.readAtMs, nowMs))}
             </span>
+            {stale && online ? (
+              <Button size="xsmall" emphasis="secondary" onClick={onRetry}>
+                <RefreshCw aria-hidden />
+                {SYSTEM.retry}
+              </Button>
+            ) : null}
           </div>
         )}
       </div>
@@ -93,7 +112,7 @@ export function Capital({
           <div
             role="status"
             aria-label={HOUSE.capital}
-            className="size-full animate-pulse rounded-16 bg-surface2"
+            className="size-full animate-pulse rounded-16 bg-skeleton"
           />
         ) : first && last && line.length > 1 ? (
           <ValueChart
@@ -123,7 +142,16 @@ export function Capital({
         {MONEY_ROWS.map((key) => (
           <div key={key} className="flex flex-col justify-between gap-0.5">
             <dt className="text-body-4 text-neutral2">{HOUSE.money[key]}</dt>
-            <dd className="text-body-1 text-neutral1 tabular-nums">{formatUsd(dollars(vault[key]))}</dd>
+            <dd className="text-body-1 text-neutral1 tabular-nums">
+              {key === "principal" && seed ? (
+                // The seed is a deposit on chain: its amount opens it, as "Seeded with" does in Safety checks.
+                <HashscanLink href={hashscanAt(net, seed.consensus)} quiet className="inline-flex">
+                  {formatUsd(dollars(vault[key]))}
+                </HashscanLink>
+              ) : (
+                formatUsd(dollars(vault[key]))
+              )}
+            </dd>
           </div>
         ))}
       </dl>
@@ -132,11 +160,28 @@ export function Capital({
 }
 
 export function CapitalSkeleton({ className }: { className?: string }) {
+  // The capital's own shape: its label, amount and change, the chart, the range row and the vault's amounts.
   return (
     <div aria-hidden className={cn("flex flex-col gap-4", className)}>
-      <span className="h-4 w-28 animate-pulse rounded-8 bg-surface2" />
-      <span className="h-14 w-56 animate-pulse rounded-16 bg-surface2" />
-      <span className="h-44 animate-pulse rounded-16 bg-surface2 md:h-56" />
+      <div className="flex flex-col gap-2">
+        <span className="h-4 w-28 animate-pulse rounded-8 bg-skeleton" />
+        <span className="h-12 w-56 animate-pulse rounded-16 bg-skeleton" />
+        <span className="h-4 w-44 animate-pulse rounded-8 bg-skeleton" />
+      </div>
+      <span className="h-44 animate-pulse rounded-16 bg-skeleton md:h-56" />
+      <div className="flex gap-1">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="h-8 w-11 animate-pulse rounded-12 bg-skeleton" />
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-surface3 pt-5 sm:grid-cols-4">
+        {MONEY_ROWS.map((key) => (
+          <span key={key} className="flex flex-col gap-1.5">
+            <span className="h-3 w-16 animate-pulse rounded-8 bg-skeleton" />
+            <span className="h-5 w-20 animate-pulse rounded-8 bg-skeleton" />
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

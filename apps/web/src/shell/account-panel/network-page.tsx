@@ -45,7 +45,7 @@ export function NetworkPage() {
               <span className="min-w-0 flex-1">
                 <span className="block text-body-2 text-neutral1">{NETWORK_NAMES[id]}</span>
                 <span className="block text-body-3 text-neutral2">{blurb}</span>
-                {closed ? <span className="block pt-1 text-body-4 text-warning">{closed}</span> : null}
+                {closed ? <span className="block pt-1 text-body-4 text-warning-ink">{closed}</span> : null}
               </span>
               <Check className={cn("mt-0.5 size-5 shrink-0", chosen ? "text-neutral1" : "invisible")} />
             </button>

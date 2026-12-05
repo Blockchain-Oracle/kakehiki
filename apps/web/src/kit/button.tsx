@@ -33,9 +33,9 @@ const LOOKS: Record<`${ButtonVariant}-${ButtonEmphasis}`, string> = {
   "critical-tertiary": "border-surface3 text-critical hover:bg-critical-secondary",
   "critical-text": "text-critical hover:bg-critical-secondary",
   "warning-primary": "bg-warning text-surface1",
-  "warning-secondary": "bg-warning-secondary text-warning",
-  "warning-tertiary": "border-surface3 text-warning",
-  "warning-text": "text-warning",
+  "warning-secondary": "bg-warning-secondary text-warning-ink",
+  "warning-tertiary": "border-surface3 text-warning-ink",
+  "warning-text": "text-warning-ink",
 };
 
 export interface ButtonStyle {

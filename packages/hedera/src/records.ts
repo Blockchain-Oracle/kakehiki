@@ -75,19 +75,24 @@ export interface TopicDecision {
 /** Actions that start or end a hold on new risk: the latest of them is why the House holds or trades. */
 const HOLD_ACTIONS = new Set(["hold_new_risk", "resume_new_risk"]);
 
+/** An execution record lands a few messages after its decision: a page that starts below a sequence reads this far above it. */
+const EXECUTION_LAG = 50;
+
 /**
  * An agent's latest `shown` decisions, newest first, and its latest hold or resume decision, looked for up to
- * `holdPages` pages back (100 records a page) so a hold that started hours ago still has its reason.
+ * `holdPages` pages back (100 records a page) so a hold that started hours ago still has its reason. With `before`, the
+ * decisions under that sequence number: the next page of an older list.
  */
 export async function topicDecisions(
   network: Network,
   topic: EntityId,
-  opts: { shown: number; holdPages: number },
+  opts: { shown: number; holdPages: number; before?: number },
 ): Promise<{ decisions: TopicDecision[]; hold: TopicDecision | null }> {
   const decisions: TopicDecision[] = [];
   const executions = new Map<number, TopicExecution>();
   let hold: TopicDecision | null = null;
-  let path: string | null = `/topics/${topic}/messages?order=desc&limit=${PAGE}`;
+  const below = opts.before === undefined ? "" : `&sequencenumber=lt:${opts.before + EXECUTION_LAG}`;
+  let path: string | null = `/topics/${topic}/messages?order=desc&limit=${PAGE}${below}`;
   for (let page = 0; path !== null && page < Math.max(opts.holdPages, 1); page += 1) {
     const body: z.infer<typeof messagesSchema> | null = await mirrorGet(network, path, messagesSchema);
     if (!body) break;
@@ -130,10 +135,11 @@ export async function topicDecisions(
         model: d.model,
         execution: executions.get(d.n) ?? null,
       };
+      if (opts.before !== undefined && m.sequence_number >= opts.before) continue;
       if (decisions.length < opts.shown) decisions.push(row);
       if (hold === null && HOLD_ACTIONS.has(d.action)) hold = row;
     }
-    if (hold !== null && decisions.length >= opts.shown) break;
+    if ((hold !== null || opts.before !== undefined) && decisions.length >= opts.shown) break;
     path = body.links.next ? body.links.next.replace(/^\/api\/v1/, "") : null;
   }
   return { decisions, hold };

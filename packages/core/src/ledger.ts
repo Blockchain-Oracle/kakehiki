@@ -159,6 +159,8 @@ export interface LedgerCost {
   count: number;
   tinybar: string;
   usd: number;
+  /** The mirror's names for its transactions, most frequent first: what an "other" kind was. */
+  names: string[];
 }
 
 /** One transaction's fee, for the list under its kind: the mirror's name for it says what an "other" one was. */
@@ -283,7 +285,10 @@ export function buildLedgerDay(input: {
   }
 
   const zero = BigInt(0);
-  const kinds = new Map<CostKind, { count: number; tinybar: bigint; usd: number }>();
+  const kinds = new Map<
+    CostKind,
+    { count: number; tinybar: bigint; usd: number; names: Map<string, number> }
+  >();
   const topUps: LedgerTopUp[] = [];
   const sent: LedgerSent[] = [];
   const costTxs: LedgerCostTx[] = [];
@@ -301,10 +306,11 @@ export function buildLedgerDay(input: {
     const fee = toNetwork ? tx.fee - moved : tx.fee;
     const flow = toNetwork ? zero : moved;
     if (fee > zero) {
-      const sum = kinds.get(kind) ?? { count: 0, tinybar: zero, usd: 0 };
+      const sum = kinds.get(kind) ?? { count: 0, tinybar: zero, usd: 0, names: new Map() };
       sum.count += 1;
       sum.tinybar += fee;
       sum.usd += usd(fee);
+      sum.names.set(tx.name, (sum.names.get(tx.name) ?? 0) + 1);
       kinds.set(kind, sum);
       costTxs.push({ kind, name: tx.name, tinybar: fee.toString(), tx: tx.id, atMs: tx.atMs });
       spent += fee;
@@ -348,8 +354,9 @@ export function buildLedgerDay(input: {
     fees: { total: fees.toString(), rows: [...input.fees] },
     costs: {
       kinds: COST_KINDS.filter((k) => kinds.has(k)).map((kind) => {
-        const s = kinds.get(kind) as { count: number; tinybar: bigint; usd: number };
-        return { kind, count: s.count, tinybar: s.tinybar.toString(), usd: s.usd };
+        const s = kinds.get(kind) as NonNullable<ReturnType<typeof kinds.get>>;
+        const names = [...s.names].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+        return { kind, count: s.count, tinybar: s.tinybar.toString(), usd: s.usd, names };
       }),
       tinybar: spent.toString(),
       usd: costUsd,

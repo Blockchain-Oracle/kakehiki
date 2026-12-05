@@ -10,6 +10,7 @@ import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { Modal } from "@/kit/sheet";
+import { RetryNote } from "@/kit/states";
 import type { BoundaryProof, RoundProof } from "@/server/proof";
 import { hashscanTopic, hashscanTx } from "@/wallet/sign";
 import { formatPrice } from "./format";
@@ -97,19 +98,14 @@ export function ProofSheet({
           <VerifyBlock verdict={verdict} onVerify={() => void verify(proof.data)} />
         </div>
       ) : proof.isError ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-16 bg-surface2 p-4">
-          <p className="text-body-3 text-neutral1">{PROOF.loadFailed}</p>
-          <Button size="xsmall" emphasis="secondary" onClick={() => void proof.refetch()}>
-            {PROOF.retry}
-          </Button>
-        </div>
+        <RetryNote text={PROOF.loadFailed} onRetry={() => void proof.refetch()} />
       ) : (
         <div role="status" aria-busy className="flex flex-col gap-3">
           <span className="sr-only">{PROOF.loading}</span>
-          <span className="h-8 w-40 animate-pulse rounded-12 bg-surface2" />
-          <span className="h-28 animate-pulse rounded-16 bg-surface2" />
-          <span className="h-28 animate-pulse rounded-16 bg-surface2" />
-          <span className="h-12 animate-pulse rounded-16 bg-surface2" />
+          <span className="h-8 w-40 animate-pulse rounded-12 bg-skeleton" />
+          <span className="h-28 animate-pulse rounded-16 bg-skeleton" />
+          <span className="h-28 animate-pulse rounded-16 bg-skeleton" />
+          <span className="h-12 animate-pulse rounded-16 bg-skeleton" />
         </div>
       )}
     </Modal>
@@ -193,7 +189,13 @@ function BoundaryBlock({
               )}
             </HashscanLink>
           ) : (
-            <span className="text-neutral2">{b.archive ? PROOF.hcsPending : PROOF.missing}</span>
+            <span className="text-neutral2">
+              {b.archive
+                ? PROOF.hcsPending
+                : b.chain
+                  ? `${PROOF.archiveNone}. ${PROOF.archiveNoneVerify}.`
+                  : PROOF.archiveNone}
+            </span>
           )}
         </Row>
         {price ? (

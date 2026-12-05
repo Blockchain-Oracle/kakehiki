@@ -105,7 +105,7 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
             {ACCOUNT.retry}
           </button>
         ) : current === undefined ? (
-          <span aria-hidden className="h-5 w-24 animate-pulse rounded-8 bg-surface2" />
+          <span aria-hidden className="h-5 w-24 animate-pulse rounded-8 bg-skeleton" />
         ) : (
           <span className="shrink-0 text-body-2 text-neutral1 tabular-nums">
             {has ? SPENDING.current(money(formatUsdc(current))) : SPENDING.none}
