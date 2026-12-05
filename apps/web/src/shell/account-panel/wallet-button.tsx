@@ -40,7 +40,7 @@ export function WalletButton({
         type="button"
         {...props}
         className={cn(
-          "flex min-h-10 max-w-48 min-w-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-button-3 text-neutral1 transition-colors hover:bg-surface2 data-[popup-open]:bg-surface2",
+          "flex min-h-10 max-w-48 min-w-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 max-sm:pr-1 text-button-3 text-neutral1 transition-colors hover:bg-surface2 data-[popup-open]:bg-surface2",
           className,
         )}
       >
@@ -57,7 +57,7 @@ export function WalletButton({
             <span className="sr-only"> · {id}</span>
           </span>
         ) : (
-          <span className="truncate font-mono">{id}</span>
+          <span className="truncate font-mono max-sm:sr-only">{id}</span>
         )}
       </button>
     );
