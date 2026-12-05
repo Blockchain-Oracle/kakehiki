@@ -7,10 +7,11 @@ import { cn } from "@/kit/cn";
 
 const TABS = [
   { href: "/portfolio", label: PORTFOLIO.tabs.overview },
+  { href: "/portfolio/calls", label: PORTFOLIO.tabs.calls },
   { href: "/portfolio/activity", label: PORTFOLIO.tabs.activity },
 ] as const;
 
-/** Portfolio's tabs, underlined like a wallet's portfolio; Calls join with markets, Agents and Borrow with theirs. */
+/** Portfolio's tabs, underlined like a wallet's portfolio; Agents and Borrow join with theirs. */
 export function PortfolioTabs() {
   const pathname = usePathname();
   return (

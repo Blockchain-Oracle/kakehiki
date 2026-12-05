@@ -84,7 +84,7 @@ function Rows({ account }: { account: ActiveAccount }) {
 
   return (
     <div>
-      <div role="toolbar" aria-label={ACTIVITY.title} className="flex flex-wrap items-center gap-2 pb-4">
+      <div role="toolbar" aria-label={ACTIVITY.title} className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
         {FILTERS.map((option) => (
           <button
             key={option}
@@ -92,7 +92,7 @@ function Rows({ account }: { account: ActiveAccount }) {
             aria-pressed={filter === option}
             onClick={() => setFilter(option)}
             className={cn(
-              "min-h-9 rounded-full border px-3 text-button-3 transition-colors",
+              "min-h-9 shrink-0 rounded-full border px-3 text-button-3 transition-colors",
               filter === option
                 ? "border-neutral1 bg-surface2 text-neutral1"
                 : "border-surface3 text-neutral2 hover:bg-surface2 hover:text-neutral1",
@@ -102,7 +102,7 @@ function Rows({ account }: { account: ActiveAccount }) {
           </button>
         ))}
         {pending > 0 ? (
-          <span className="ml-auto flex items-center gap-1.5 text-body-3 text-accent1-ink">
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-body-3 text-accent1-ink">
             <span
               aria-hidden
               className="size-3.5 animate-spin rounded-full border-2 border-accent1 border-r-transparent"
