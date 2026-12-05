@@ -1,4 +1,4 @@
-import { ASSETS, type Asset, bookKey, type VaultStatus } from "@kakehiki/core";
+import { ASSETS, type Asset, bookKey, LEDGER_FIRST_DAY, type VaultStatus } from "@kakehiki/core";
 import { formatUsd } from "@/format";
 import type { Board } from "@/server/market";
 
@@ -99,7 +99,7 @@ export const shiftDay = (day: string, by: number) =>
   utcDayOf(Date.parse(`${day}T00:00:00.000Z`) + by * 86_400_000);
 
 /** The first day the House kept books on any network. */
-export const FIRST_BOOKS_DAY = "2026-12-01";
+export const FIRST_BOOKS_DAY = LEDGER_FIRST_DAY;
 
 const DAY_LABEL = new Intl.DateTimeFormat(undefined, {
   weekday: "short",

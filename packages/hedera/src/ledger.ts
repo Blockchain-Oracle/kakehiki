@@ -1,4 +1,20 @@
-import type { AgentTx, EntityId, Network } from "@kakehiki/core";
+import {
+  type AgentTx,
+  buildLedgerDay,
+  type CostMap,
+  DAY_MS,
+  DEPLOYMENTS,
+  dayStartMs,
+  type EntityId,
+  entityIdToEvmAddress,
+  hourOf,
+  LEDGER_SETTLE_MS,
+  type LedgerCallIn,
+  type LedgerDay,
+  type LedgerFee,
+  NETWORK_CONFIG,
+  type Network,
+} from "@kakehiki/core";
 import { z } from "zod";
 import { mirrorGet } from "./mirror";
 
@@ -146,4 +162,70 @@ export async function evmAliasOf(network: Network, account: EntityId): Promise<s
   const alias = body?.evm_address ? body.evm_address.toLowerCase() : null;
   aliases.set(key, alias);
   return alias;
+}
+
+/**
+ * One UTC day of the House's books from the database's part (its calls, the fees the vault paid, the test accounts,
+ * its thinking, the agents we run) and the mirror node's (every transaction on its account, each hour's HBAR rate,
+ * our accounts' EVM aliases). The House page and the worker that posts each finished day both build it here.
+ */
+export async function houseLedgerDay(args: {
+  net: Network;
+  day: string;
+  nowMs: number;
+  house: EntityId;
+  topic: EntityId | null;
+  ourIds: readonly EntityId[];
+  calls: readonly LedgerCallIn[];
+  fees: readonly LedgerFee[];
+  testAddresses: ReadonlySet<string>;
+  thinking: { decisions: number; withModel: number; paymentTx: string | null };
+  agentsOurs: readonly string[];
+}): Promise<LedgerDay> {
+  const { net, day, nowMs, house, topic } = args;
+  const fromMs = dayStartMs(day);
+  const toMs = Math.min(fromMs + DAY_MS, nowMs);
+  const txs = await agentTransactions(net, house, fromMs, toMs);
+
+  // Every address a call from one of our own accounts can come from: its alias and its long-zero form.
+  const ourAll = [...args.ourIds, ...(args.agentsOurs as EntityId[])];
+  const aliases = await Promise.all(ourAll.map((id) => evmAliasOf(net, id).catch(() => null)));
+  const oursEvm = new Set<string>(args.testAddresses);
+  for (const [i, id] of ourAll.entries()) {
+    oursEvm.add(entityIdToEvmAddress(id).toLowerCase());
+    const alias = aliases[i];
+    if (alias) oursEvm.add(alias);
+  }
+
+  const hours = [...new Set(txs.map((t) => hourOf(t.atMs)))];
+  const rates = new Map<number, number>();
+  await Promise.all(hours.map(async (h) => rates.set(h, await usdPerHbarAt(net, h))));
+  const fallback = rates.size > 0 ? ([...rates.values()].at(-1) ?? 0) : 0;
+
+  // Costs on any deployment's contracts count: an older version's rounds still settle after a new one goes live.
+  const versions = Object.values(DEPLOYMENTS[net].versions);
+  const swap = NETWORK_CONFIG[net].saucerswap;
+  const costMap: CostMap = {
+    topic,
+    priceGates: versions.map((v) => v.contracts.PriceGate.id as EntityId),
+    roundBooks: versions.map((v) => v.contracts.RoundBook.id as EntityId),
+    vaults: versions.map((v) => v.contracts.HouseVault.id as EntityId),
+    swaps: [swap.v1Router, swap.v2SwapRouter, swap.whbarHelper],
+    tokens: [NETWORK_CONFIG[net].usdc, NETWORK_CONFIG[net].whbar],
+  };
+
+  return buildLedgerDay({
+    day,
+    nowMs,
+    settleMs: LEDGER_SETTLE_MS,
+    calls: args.calls,
+    ours: oursEvm,
+    ourIds: new Set(ourAll),
+    fees: args.fees,
+    txs,
+    costMap,
+    usdPerHbar: (hour) => rates.get(hour) ?? fallback,
+    // The House decides by written rules: a decision made with a model has its cost logged by the agents' brain.
+    thinking: { ...args.thinking, usd: 0 },
+  });
 }

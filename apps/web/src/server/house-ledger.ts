@@ -1,31 +1,16 @@
 import {
-  buildLedgerDay,
-  type CostMap,
   currentDeployment,
   DAY_MS,
-  DEPLOYMENTS,
   dayStartMs,
   type EntityId,
-  entityIdToEvmAddress,
-  hourOf,
   type LedgerDay,
-  NETWORK_CONFIG,
   type Network,
   OUR_ACCOUNTS,
 } from "@kakehiki/core";
-import {
-  agentAccountsOwnedBy,
-  agentThinking,
-  houseFees,
-  ledgerCalls,
-  ledgerPost,
-  testAccountAddresses,
-} from "@kakehiki/db";
-import { agentTransactions, evmAliasOf, usdPerHbarAt } from "@kakehiki/hedera";
+import { ledgerInputs, ledgerPost } from "@kakehiki/db";
+import { houseLedgerDay } from "@kakehiki/hedera";
 import { db } from "./db";
 
-/** After midnight, how long until the indexer and the mirror node hold the whole day and its numbers stop moving. */
-const SETTLE_MS = 10 * 60_000;
 /** Today's ledger is read again at most this often. */
 const TODAY_TTL_MS = 60_000;
 /** Finished days kept in memory. */
@@ -91,62 +76,17 @@ async function read(
 ): Promise<HouseLedger> {
   const fromMs = dayStartMs(day);
   const toMs = Math.min(fromMs + DAY_MS, nowMs);
-  const version = deployment.version;
-  const [calls, fees, testAddresses, txs, thinking, post, agentsOurs] = await Promise.all([
-    ledgerCalls(db(), net, version, fromMs, toMs),
-    houseFees(db(), net, version, fromMs, toMs),
-    testAccountAddresses(db(), net),
-    agentTransactions(net, house, fromMs, toMs),
-    agentThinking(db(), net, house, fromMs, toMs, day),
-    topic ? ledgerPost(db(), net, topic, day) : Promise.resolve(null),
-    agentAccountsOwnedBy(db(), net, ourIds),
-  ]);
-
-  // Every address a call from one of our own accounts can come from: its alias and its long-zero form.
-  const ourAll = [...ourIds, ...(agentsOurs as EntityId[])];
-  const aliases = await Promise.all(ourAll.map((id) => evmAliasOf(net, id).catch(() => null)));
-  const oursEvm = new Set<string>(testAddresses);
-  for (const [i, id] of ourAll.entries()) {
-    oursEvm.add(entityIdToEvmAddress(id).toLowerCase());
-    const alias = aliases[i];
-    if (alias) oursEvm.add(alias);
-  }
-
-  const hours = [...new Set(txs.map((t) => hourOf(t.atMs)))];
-  const rates = new Map<number, number>();
-  await Promise.all(hours.map(async (h) => rates.set(h, await usdPerHbarAt(net, h))));
-  const fallback = rates.size > 0 ? ([...rates.values()].at(-1) ?? 0) : 0;
-
-  // Costs on any deployment's contracts count: an older version's rounds still settle after a new one goes live.
-  const versions = Object.values(DEPLOYMENTS[net].versions);
-  const swap = NETWORK_CONFIG[net].saucerswap;
-  const costMap: CostMap = {
+  const { post, ...inputs } = await ledgerInputs(
+    db(),
+    net,
+    deployment.version,
+    house,
     topic,
-    priceGates: versions.map((v) => v.contracts.PriceGate.id as EntityId),
-    roundBooks: versions.map((v) => v.contracts.RoundBook.id as EntityId),
-    vaults: versions.map((v) => v.contracts.HouseVault.id as EntityId),
-    swaps: [swap.v1Router, swap.v2SwapRouter, swap.whbarHelper],
-    tokens: [NETWORK_CONFIG[net].usdc, NETWORK_CONFIG[net].whbar],
-  };
-
-  const ledger = buildLedgerDay({
+    ourIds,
+    fromMs,
+    toMs,
     day,
-    nowMs,
-    settleMs: SETTLE_MS,
-    calls,
-    ours: oursEvm,
-    ourIds: new Set(ourAll),
-    fees,
-    txs,
-    costMap,
-    usdPerHbar: (hour) => rates.get(hour) ?? fallback,
-    // The House decides by written rules: a decision made with a model has its cost logged by the agents' brain.
-    thinking: {
-      decisions: thinking.decisions,
-      withModel: thinking.withModel,
-      usd: 0,
-      paymentTx: thinking.paymentTx,
-    },
-  });
+  );
+  const ledger = await houseLedgerDay({ net, day, nowMs, house, topic, ourIds, ...inputs });
   return { ledger, house, topic, post };
 }

@@ -132,6 +132,9 @@ export interface LedgerFields {
   spent: string;
   spentUsd: string;
   kinds: Record<string, string>;
+  /** HBAR it bought with its own USDC, and HBAR it sent out (into the pool), tinybars. */
+  bought: string;
+  sent: string;
   /** HBAR it received, tinybars: in all, and the part from accounts we fund. */
   toppedUp: string;
   toppedUpOurs: string;
@@ -154,6 +157,8 @@ export function ledgerRecord(f: LedgerFields, prev: Sha256 | null): string {
     spent: f.spent,
     spentUsd: f.spentUsd,
     kinds: f.kinds,
+    bought: f.bought,
+    sent: f.sent,
     toppedUp: f.toppedUp,
     toppedUpOurs: f.toppedUpOurs,
     thinking: {

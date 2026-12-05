@@ -1,6 +1,7 @@
 import type { Asset } from "./assets";
 import type { EntityId } from "./ids";
 import type { Cadence } from "./market";
+import { canonicalJson, type LedgerFields, sha256 } from "./records";
 
 /**
  * The House's books for one UTC day (A8, R50–R52, R55, R58), built from what the indexer and the mirror node already
@@ -208,6 +209,11 @@ export const TINYBARS = 100_000_000;
 const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
 
+/** The first day the House kept books: the ledger, the page and the topic go back no further. */
+export const LEDGER_FIRST_DAY = "2026-12-01";
+/** After midnight, how long until the indexer and the mirror node hold the whole day and its numbers stop moving. */
+export const LEDGER_SETTLE_MS = 10 * 60_000;
+
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const dayStartMs = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
 /** The hour an exchange rate is read for. */
@@ -338,4 +344,34 @@ export function buildLedgerDay(input: {
 /** A ledger day's call rows in a fixed form: the hash the day's HCS record carries, so the table can be checked. */
 export function ledgerRows(day: LedgerDay): unknown[] {
   return day.calls.map((c) => [c.positionId, c.owner, c.funding, c.end, c.house, c.enteredTx]);
+}
+
+/** A finished day's record fields (R58), from the same build the page shows, so the two always agree. */
+export async function ledgerFields(day: LedgerDay, agent: EntityId, ts: number): Promise<LedgerFields> {
+  const sum = (rows: readonly { tinybar: string }[]) =>
+    rows.reduce((t, r) => t + BigInt(r.tinybar), BigInt(0));
+  return {
+    agent,
+    day: day.day,
+    ts,
+    calls: day.calls.length,
+    ours: day.revenue.ours,
+    outside: day.revenue.outside,
+    fees: day.fees.total,
+    feeCount: day.fees.rows.length,
+    spent: day.costs.tinybar,
+    spentUsd: day.costs.usd.toFixed(6),
+    kinds: Object.fromEntries(day.costs.kinds.map((k) => [k.kind, k.tinybar])),
+    bought: day.bought.tinybar,
+    sent: sum(day.sent).toString(),
+    toppedUp: sum(day.topUps).toString(),
+    toppedUpOurs: sum(day.topUps.filter((t) => t.funding === "ours")).toString(),
+    thinking: {
+      decisions: day.thinking.decisions,
+      model: day.thinking.withModel,
+      usd: day.thinking.usd.toFixed(6),
+      tx: day.thinking.paymentTx,
+    },
+    rows: await sha256(canonicalJson(ledgerRows(day))),
+  };
 }

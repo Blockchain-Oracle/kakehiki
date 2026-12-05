@@ -341,3 +341,26 @@ export async function agentAccountsOwnedBy(
     .where(and(eq(agents.net, net), inArray(agents.ownerAccount, [...owners]), isNotNull(agents.accountId)));
   return rows.map((r) => r.account).filter((a): a is string => a !== null);
 }
+
+/** Everything the House's books for one window need from the database, read side by side. */
+export async function ledgerInputs(
+  db: Db,
+  net: Network,
+  version: string,
+  house: string,
+  topic: string | null,
+  ourIds: readonly string[],
+  fromMs: number,
+  toMs: number,
+  day: string,
+) {
+  const [calls, fees, testAddresses, thinking, post, agentsOurs] = await Promise.all([
+    ledgerCalls(db, net, version, fromMs, toMs),
+    houseFees(db, net, version, fromMs, toMs),
+    testAccountAddresses(db, net),
+    agentThinking(db, net, house, fromMs, toMs, day),
+    topic ? ledgerPost(db, net, topic, day) : Promise.resolve(null),
+    agentAccountsOwnedBy(db, net, ourIds),
+  ]);
+  return { calls, fees, testAddresses, thinking, post, agentsOurs };
+}
