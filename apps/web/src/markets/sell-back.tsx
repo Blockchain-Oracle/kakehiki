@@ -8,6 +8,7 @@ import { FLOW, MARKETS, REVIEW, SELL } from "@/copy/web";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { HashscanLink } from "@/kit/hashscan-link";
 import { Modal } from "@/kit/sheet";
 import { useOnline } from "@/live/online";
 import { notify } from "@/shell/alerts";
@@ -31,7 +32,6 @@ import { fillData, useProofTape } from "./self-fill";
 import {
   FillNote,
   feeLine,
-  HashScanLink,
   HOLD_S,
   HoldRing,
   Notice,
@@ -358,7 +358,9 @@ export function SellBack({
             <Notice tone="neutral">
               {endCopy(stage.end, net)}
               <span className="mt-2 flex">
-                <HashScanLink href={hashscanTx(net, stage.txId)} />
+                <HashscanLink href={hashscanTx(net, stage.txId)} className="text-body-3">
+                  {FLOW.onHashScan}
+                </HashscanLink>
               </span>
             </Notice>
           ) : at >= 0 ? (
@@ -420,7 +422,9 @@ export function SellBack({
                   </span>
                   {stage.txId ? (
                     <span className="mt-2 flex">
-                      <HashScanLink href={hashscanTx(net, stage.txId)} />
+                      <HashscanLink href={hashscanTx(net, stage.txId)} className="text-body-3">
+                        {FLOW.onHashScan}
+                      </HashscanLink>
                     </span>
                   ) : null}
                 </Notice>

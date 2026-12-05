@@ -2,11 +2,12 @@
 
 import type { Asset, Cadence, Network } from "@kakehiki/core";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, CircleX, ExternalLink, ShieldCheck } from "lucide-react";
+import { CircleCheck, CircleX, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { MARKETS, PROOF, SERIES } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { HashscanLink } from "@/kit/hashscan-link";
 import { Modal } from "@/kit/sheet";
 import type { BoundaryProof, RoundProof } from "@/server/proof";
 import { hashscanTopic, hashscanTx } from "@/wallet/sign";
@@ -175,25 +176,19 @@ function BoundaryBlock({
       <dl className="flex flex-col gap-1.5 text-body-4">
         {b.chain ? (
           <Row label={PROOF.chain}>
-            <Hashscan href={hashscanTx(net, b.chain.txHash)} />
+            <HashscanLink href={hashscanTx(net, b.chain.txHash)}>{PROOF.hashscan}</HashscanLink>
             <span className="text-neutral2">{b.chain.bandChecked ? PROOF.chainBand : PROOF.chainNoBand}</span>
           </Row>
         ) : null}
         {feedOnly ? <p className="text-neutral2">{PROOF.feedOnly}</p> : null}
         <Row label={PROOF.archived}>
           {b.archive?.topicId && b.archive.sequence !== null ? (
-            <a
-              href={hashscanTopic(net, b.archive.topicId)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-accent1-ink hover:underline"
-            >
+            <HashscanLink href={hashscanTopic(net, b.archive.topicId)}>
               {(b.archive.mode === "full" ? PROOF.hcsFull : PROOF.hcsHash)(
                 b.archive.topicId,
                 b.archive.sequence,
               )}
-              <ExternalLink aria-hidden className="size-3" />
-            </a>
+            </HashscanLink>
           ) : (
             <span className="text-neutral2">{b.archive ? PROOF.hcsPending : PROOF.missing}</span>
           )}
@@ -221,27 +216,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function Hashscan({ href }: { href: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 text-accent1-ink hover:underline"
-    >
-      {PROOF.hashscan}
-      <ExternalLink aria-hidden className="size-3" />
-    </a>
-  );
-}
-
 function SettleLine({ net, proof }: { net: Network; proof: RoundProof }) {
   const r = proof.round;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 text-body-3">
       <span className="text-neutral2">{r?.status === "voided" ? PROOF.voided : PROOF.settle}</span>
       {r?.finishedTx ? (
-        <Hashscan href={hashscanTx(net, r.finishedTx)} />
+        <HashscanLink href={hashscanTx(net, r.finishedTx)}>{PROOF.hashscan}</HashscanLink>
       ) : r ? (
         <span className="text-neutral2">{PROOF.notFinished}</span>
       ) : (

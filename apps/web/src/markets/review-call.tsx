@@ -19,6 +19,7 @@ import { formatUsdc as usdcAmount } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { HashscanLink } from "@/kit/hashscan-link";
 import { Modal } from "@/kit/sheet";
 import { TokenLogo } from "@/kit/token-logo";
 import { useOnline } from "@/live/online";
@@ -48,7 +49,6 @@ import { fillData, useProofTape } from "./self-fill";
 import {
   FillNote,
   feeLine,
-  HashScanLink,
   HOLD_S,
   HoldRing,
   Notice,
@@ -822,7 +822,11 @@ function Refused({
             {c.fixCopy}
           </Button>
         ) : null}
-        {stage.txId ? <HashScanLink href={hashscanTx(net, stage.txId)} /> : null}
+        {stage.txId ? (
+          <HashscanLink href={hashscanTx(net, stage.txId)} className="text-body-3">
+            {FLOW.onHashScan}
+          </HashscanLink>
+        ) : null}
       </span>
     </Notice>
   );
@@ -849,7 +853,9 @@ function Ended({
         <X strokeWidth={3} />
       </span>
       <p className="text-subheading-1 text-neutral1">{endCopy(end, stake)}</p>
-      <HashScanLink href={hashscanTx(net, txId)} />
+      <HashscanLink href={hashscanTx(net, txId)} className="text-body-3">
+        {FLOW.onHashScan}
+      </HashscanLink>
     </div>
   );
 }

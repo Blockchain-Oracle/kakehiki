@@ -1,7 +1,7 @@
 "use client";
 
 import { MARKET } from "@kakehiki/core";
-import { Check, CircleAlert, ExternalLink, X } from "lucide-react";
+import { Check, CircleAlert, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { FLOW, failureCopy, REVIEW } from "@/copy/web";
 import type { FlowPhase } from "@/flow/run";
@@ -232,20 +232,6 @@ export function Notice({
         {action ? <div className="mt-2 flex flex-wrap items-center gap-3">{action}</div> : null}
       </div>
     </div>
-  );
-}
-
-export function HashScanLink({ href }: { href: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 text-body-3 text-accent1-ink hover:underline"
-    >
-      {FLOW.onHashScan}
-      <ExternalLink aria-hidden className="size-3.5" />
-    </a>
   );
 }
 

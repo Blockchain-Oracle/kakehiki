@@ -7,7 +7,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Droplet,
-  ExternalLink,
   KeyRound,
   Power,
   Settings,
@@ -36,6 +35,7 @@ import { Amount } from "@/kit/amount";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { CopyButton } from "@/kit/copy-button";
+import { HashscanMark } from "@/kit/hashscan-link";
 import { IconButton } from "@/kit/icon-button";
 import { LOGO_DATA } from "@/kit/logo-data";
 import { useOnline } from "@/live/online";
@@ -147,7 +147,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
               title={ACCOUNT.onHashScan}
               className="inline-flex size-8 items-center justify-center rounded-8 text-neutral2 transition-colors hover:bg-surface2 hover:text-neutral1 [&_svg]:size-4"
             >
-              <ExternalLink />
+              <HashscanMark className="size-4" />
             </a>
           ) : null}
         </div>

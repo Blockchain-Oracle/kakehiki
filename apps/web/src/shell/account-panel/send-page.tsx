@@ -11,6 +11,7 @@ import { useMoneyAction } from "@/flow/use-money-action";
 import { formatHbar, formatUsdc, shortAddress, toUnits, USDC_DECIMALS } from "@/format";
 import { Button, buttonClass } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { HashscanLink } from "@/kit/hashscan-link";
 import { Segmented } from "@/kit/segmented";
 import { TokenLogo } from "@/kit/token-logo";
 import { useOnline } from "@/live/online";
@@ -157,14 +158,9 @@ export function SendPage({ account }: { account: ActiveAccount }) {
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <CircleCheck className="size-12 text-success" />
           <p className="text-subheading-1 text-neutral1">{SEND.sent(format(units), token, shownTo)}</p>
-          <a
-            href={hashscanTx(network, txId)}
-            target="_blank"
-            rel="noopener"
-            className="text-body-3 text-accent1-ink"
-          >
+          <HashscanLink href={hashscanTx(network, txId)} className="text-body-3">
             {ACCOUNT.onHashScan}
-          </a>
+          </HashscanLink>
         </div>
         <div className="flex gap-2">
           <Link

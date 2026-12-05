@@ -8,6 +8,7 @@ import { ACCOUNT, TEST_ACCOUNT_COPY } from "@/copy/web";
 import { formatHbar, formatUsdc } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { HashscanLink } from "@/kit/hashscan-link";
 import { LOGO_DATA } from "@/kit/logo-data";
 import { Modal } from "@/kit/sheet";
 import { TokenLogo } from "@/kit/token-logo";
@@ -180,14 +181,9 @@ function Step({ id, state, txId }: { id: TestStepId; state: StepState; txId: str
         {TEST_ACCOUNT_COPY.steps[id]}
       </span>
       {txId ? (
-        <a
-          href={hashscanTx("testnet", txId)}
-          target="_blank"
-          rel="noopener"
-          className="rounded-8 px-1.5 py-1 text-body-4 text-neutral2 hover:bg-surface2 hover:text-neutral1"
-        >
+        <HashscanLink href={hashscanTx("testnet", txId)} quiet className="rounded-8 px-1.5 py-1 text-body-4">
           HashScan
-        </a>
+        </HashscanLink>
       ) : null}
     </li>
   );

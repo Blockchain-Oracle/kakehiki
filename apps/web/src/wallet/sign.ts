@@ -175,3 +175,12 @@ export function hashscanTopic(network: Network, topicId: string): string {
 export function hashscanAccount(network: Network, id: EntityId | string): string {
   return `${NETWORK_CONFIG[network].hashscanUrl}/account/${id}`;
 }
+
+export function hashscanContract(network: Network, id: EntityId | string): string {
+  return `${NETWORK_CONFIG[network].hashscanUrl}/contract/${id}`;
+}
+
+/** A topic message's transaction on HashScan, found by its consensus timestamp (`1796491464.056739104`). */
+export function hashscanAt(network: Network, consensus: string): string {
+  return `${NETWORK_CONFIG[network].hashscanUrl}/transaction/${consensus}`;
+}
