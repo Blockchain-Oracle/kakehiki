@@ -9,6 +9,7 @@ import { MARKETS, PROOF, SERIES } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
+import { Parts, partsOf } from "@/kit/parts";
 import { Modal } from "@/kit/sheet";
 import { RetryNote } from "@/kit/states";
 import type { BoundaryProof, RoundProof } from "@/server/proof";
@@ -86,7 +87,9 @@ export function ProofSheet({
       onOpenChange={(open) => (open ? undefined : onClose())}
       title={PROOF.title}
       description={
-        round ? PROOF.description(`${asset} ${clock.window(round.startMs, round.endMs)}`) : undefined
+        round
+          ? PROOF.description(`${asset} ${clock.window(round.startMs, round.endMs)}`, clock.zoneName)
+          : undefined
       }
     >
       {proof.data ? (
@@ -187,11 +190,15 @@ function BoundaryBlock({
         {feedOnly ? <p className="text-neutral2">{PROOF.feedOnly}</p> : null}
         <Row label={PROOF.archived}>
           {b.archive?.topicId && b.archive.sequence !== null ? (
-            <HashscanLink href={hashscanTopic(net, b.archive.topicId)}>
-              {(b.archive.mode === "full" ? PROOF.hcsFull : PROOF.hcsHash)(
-                b.archive.topicId,
-                b.archive.sequence,
-              )}
+            <HashscanLink href={hashscanTopic(net, b.archive.topicId)} wrap>
+              <Parts
+                parts={partsOf(
+                  (b.archive.mode === "full" ? PROOF.hcsFull : PROOF.hcsHash)(
+                    b.archive.topicId,
+                    b.archive.sequence,
+                  ),
+                )}
+              />
             </HashscanLink>
           ) : (
             <span className="text-neutral2">{b.archive ? PROOF.hcsPending : PROOF.archiveNone}</span>

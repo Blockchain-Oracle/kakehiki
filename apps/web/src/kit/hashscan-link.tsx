@@ -24,6 +24,7 @@ export function HashscanLink({
   children,
   label,
   quiet = false,
+  wrap = false,
   className,
 }: {
   href: string;
@@ -31,6 +32,8 @@ export function HashscanLink({
   /** The whole link's name for screen readers, when its words alone don't say it's HashScan. */
   label?: string;
   quiet?: boolean;
+  /** A label that must stay whole (a topic and its message number): it wraps rather than ending in an ellipsis. */
+  wrap?: boolean;
   className?: string;
 }) {
   return (
@@ -46,7 +49,7 @@ export function HashscanLink({
       )}
     >
       <HashscanMark />
-      <span className="truncate">{children}</span>
+      <span className={wrap ? "min-w-0" : "truncate"}>{children}</span>
     </a>
   );
 }

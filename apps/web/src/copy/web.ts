@@ -663,7 +663,8 @@ export const SERIES = {
 /** A round's proof (from any result): both prices with every record of them, Chainlink beside, and Verify (A4). */
 export const PROOF = {
   title: "Round proof",
-  description: (round: string) => `${round} · Verify checks every record against Hedera from your browser`,
+  description: (round: string, zone: string) =>
+    `${round} · times ${zone} · Verify checks every record against Hedera from your browser`,
   open: "Opening price",
   close: "Closing price",
   observed: (time: string) => `Supra · ${time}`,
@@ -987,7 +988,7 @@ export const HOUSE = {
   capitalHelpLabel: "What House capital counts",
   over: { "1D": "past 24 h", "1W": "past week", All: "since it opened" } as const,
   /** When a line starts inside its range (the vault or the account is younger than it): where it really starts. */
-  overSince: (time: string) => `since ${time}`,
+  overSince: (time: string, zone: string) => `since ${time} ${zone}`,
   ranges: { "1D": "1D", "1W": "1W", All: "All" } as const,
   rangeLabel: "Chart span",
   chartLabel: (over: string, from: string, to: string) => `House capital ${over}: from ${from} to ${to}`,
@@ -1169,8 +1170,9 @@ export const HOUSE = {
     dayEnd: "At 24:00 UTC",
     vaultRead: (time: string) => `The vault's reading at ${time}`,
     beforeVault: "Before this vault opened",
+    beforeAgent: "Before this account opened",
     addsUp: "Adds up with the rows above",
-    addsUpRounded: "Adds up with the rows above, before each drops its fraction of a cent",
+    addsUpRounded: "Adds up · each row above drops its fraction of a cent",
     openCalls: (amount: string) => `${amount} sits in calls open at either end`,
     deposited: (amount: string) => `with ${amount} deposited`,
     notInRows: (amount: string) => `${amount} HBAR isn't in these rows`,
@@ -1196,6 +1198,8 @@ export const HOUSE = {
     fundingChip: { ours: "By us", outside: "Outside" } as const,
     noCalls: "No calls finished on this day",
     noCallsBody: "Rounds still ran: their costs are above.",
+    /** A day with neither calls nor costs: the House's first, before any round ran. */
+    noRoundsBody: "No rounds ran this day.",
     more: "Show more",
     loading: "Loading the ledger",
     failed: "Couldn't read the ledger from our index or the mirror node",

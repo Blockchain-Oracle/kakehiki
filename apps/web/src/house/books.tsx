@@ -128,7 +128,11 @@ export function Books({ net }: { net: Network }) {
           className={cn("flex flex-col gap-6 transition-opacity", query.isPlaceholderData && "opacity-60")}
         >
           <Statement net={net} books={shown} />
-          <Calls net={net} calls={shown.ledger.calls} />
+          <Calls
+            net={net}
+            calls={shown.ledger.calls}
+            roundsRan={BigInt(shown.ledger.costs.tinybar) > BigInt(0)}
+          />
         </div>
       )}
     </div>
@@ -181,7 +185,8 @@ function Amount({
   return (
     <span className="flex shrink-0 flex-col items-end text-right tabular-nums">
       <span className={cn(strong ? "text-body-1" : "text-body-2", tone)}>{value}</span>
-      {sub ? <span className="text-body-4 text-neutral2">{sub}</span> : null}
+      {/* On a phone a long sub-line wraps, so the note beside it keeps room. */}
+      {sub ? <span className="text-body-4 text-neutral2 max-md:max-w-32">{sub}</span> : null}
     </span>
   );
 }
@@ -333,6 +338,13 @@ function AddsUp({ rounded }: { rounded?: boolean }) {
 function Opening({ books }: { books: HouseBooks }) {
   const clock = useClock();
   const { capital, hbar, usdc, openMs } = books.balances;
+  // The House agent's account opened during this day: what it held at midnight is what it held before it existed.
+  const agentNote = (read: boolean) =>
+    !read
+      ? HOUSE.books.unreadBalance
+      : (books.balances.agentOpenedMs ?? null) !== null
+        ? HOUSE.books.beforeAgent
+        : HOUSE.books.dayStart;
   return (
     <Group title={HOUSE.books.groups.opening}>
       <Line
@@ -346,12 +358,12 @@ function Opening({ books }: { books: HouseBooks }) {
       />
       <Line
         label={HOUSE.books.agentHbar}
-        note={hbar.open ? HOUSE.books.dayStart : HOUSE.books.unreadBalance}
+        note={agentNote(hbar.open !== null)}
         value={hbar.open ? hbarText(hbar.open) : "–"}
       />
       <Line
         label={HOUSE.books.agentUsdc}
-        note={usdc.open ? HOUSE.books.dayStart : HOUSE.books.unreadBalance}
+        note={agentNote(usdc.open !== null)}
         value={usdc.open ? formatUsd(dollars(usdc.open)) : "–"}
       />
     </Group>
@@ -425,7 +437,17 @@ function Closing({ books }: { books: HouseBooks }) {
       ledger.bought.rows.reduce((n, b) => n + BigInt(b.usdc), BigInt(0)) +
       ledger.sent.reduce((n, s) => n + BigInt(s.usdc), BigInt(0));
     const gap = change - rows;
-    usdcNote = gap === BigInt(0) ? <AddsUp /> : HOUSE.books.usdcNotInRows(formatSignedUsd(dollars(gap)));
+    // The rows show whole cents (fees, then each swap's USDC as its row sums it): a cent off says so, like the vault's.
+    const shown =
+      centsShown(ledger.fees.total) +
+      centsShown(ledger.bought.rows.reduce((n, b) => n + BigInt(b.usdc), BigInt(0))) +
+      centsShown(ledger.sent.reduce((n, s) => n + BigInt(s.usdc), BigInt(0)));
+    usdcNote =
+      gap === BigInt(0) ? (
+        <AddsUp rounded={shown !== centsShown(change)} />
+      ) : (
+        HOUSE.books.usdcNotInRows(formatSignedUsd(dollars(gap)))
+      );
     usdcSub = formatSignedUsd(dollars(change));
   }
 
@@ -809,7 +831,7 @@ function RoundName({ call, logo }: { call: LedgerCallRow; logo: string }) {
 }
 
 /** Every call that finished that day: its caller and who funded them, how it ended, and what it left the House. */
-function Calls({ net, calls }: { net: Network; calls: LedgerCallRow[] }) {
+function Calls({ net, calls, roundsRan }: { net: Network; calls: LedgerCallRow[]; roundsRan: boolean }) {
   const clock = useClock();
   const [count, setCount] = useState(ROWS_PAGE);
   const rows = [...calls].sort((a, b) => b.finishedAtMs - a.finishedAtMs);
@@ -821,7 +843,10 @@ function Calls({ net, calls }: { net: Network; calls: LedgerCallRow[] }) {
         <span className="text-neutral2"> · {calls.length}</span>
       </h3>
       {rows.length === 0 ? (
-        <EmptyNote title={HOUSE.books.noCalls} body={HOUSE.books.noCallsBody} />
+        <EmptyNote
+          title={HOUSE.books.noCalls}
+          body={roundsRan ? HOUSE.books.noCallsBody : HOUSE.books.noRoundsBody}
+        />
       ) : (
         <>
           <table className="hidden w-full text-left text-body-3 tabular-nums lg:table">

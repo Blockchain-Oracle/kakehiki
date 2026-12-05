@@ -20,11 +20,14 @@ const RANGE_SLACK = 1 / 24;
  */
 export function overLabel(range: NavRange, firstMs: number | null, nowMs: number, clock: Clock): string {
   const span = RANGE_MS[range];
-  if (span === null || firstMs === null || firstMs - (nowMs - span) <= span * RANGE_SLACK)
-    return HOUSE.over[range];
+  if (firstMs === null) return HOUSE.over[range];
+  // A range's own words while its line fills it; All has no span, so it always says where its line starts (our
+  // index can start reading a vault later than it opened).
+  if (span !== null && firstMs - (nowMs - span) <= span * RANGE_SLACK) return HOUSE.over[range];
   const sameDay = clock.monthDay(firstMs) === clock.monthDay(nowMs);
   return HOUSE.overSince(
     sameDay ? clock.clock(firstMs) : `${clock.monthDay(firstMs)} ${clock.clock(firstMs)}`,
+    clock.zoneName,
   );
 }
 

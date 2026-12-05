@@ -23,7 +23,7 @@ export function Nav() {
         scrolled ? "border-surface3 bg-surface1" : "border-transparent bg-transparent",
       )}
     >
-      <div className="flex h-(--nav-height) items-center justify-between gap-3 px-4 md:px-3 xxl:grid xxl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="flex h-(--nav-height) items-center justify-between gap-3 px-4 md:px-3 min-[90rem]:grid min-[90rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {/* On phones the logo and its menu never give way: the wallet button on the right truncates instead. */}
         <div className="flex min-w-0 items-center gap-2 max-md:shrink-0">
           <ProductMenu />

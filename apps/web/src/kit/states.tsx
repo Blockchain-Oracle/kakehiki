@@ -16,12 +16,24 @@ export function RowsSkeleton({
   count?: number;
   className?: string;
 }) {
+  // Shaped like the rows it stands for (a mark, a name with a line under it on phones, an amount), about their
+  // height at each width, so the list doesn't jump when they arrive.
   return (
-    <div role="status" aria-busy className={cn("flex flex-col gap-2", className)}>
+    <div role="status" aria-busy className={cn("flex flex-col", className)}>
       <span className="sr-only">{label}</span>
       {Array.from({ length: count }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: placeholders, never reordered
-        <span key={i} className="h-10 animate-pulse rounded-12 bg-skeleton" />
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders, never reordered
+          key={i}
+          className="flex items-center gap-3 border-surface3 border-t py-3 first:border-t-0 lg:py-3.5"
+        >
+          <span className="size-5 shrink-0 animate-pulse rounded-full bg-skeleton" />
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className="h-3.5 w-40 max-w-full animate-pulse rounded-8 bg-skeleton" />
+            <span className="h-3 w-24 animate-pulse rounded-8 bg-skeleton lg:hidden" />
+          </span>
+          <span className="h-3.5 w-14 shrink-0 animate-pulse rounded-8 bg-skeleton" />
+        </div>
       ))}
     </div>
   );

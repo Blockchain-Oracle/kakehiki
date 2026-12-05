@@ -42,6 +42,8 @@ export interface LedgerBalances {
   deposited: string | null;
   /** Each of those deposits, oldest first, with who sent it. */
   deposits: VaultDepositRow[] | null;
+  /** When the House agent's account was made, if during this day: its opening balances are from before it existed. */
+  agentOpenedMs: number | null;
 }
 
 /** A deposit into the vault during the day: the seed, or capital added later. */
@@ -174,12 +176,13 @@ async function readBalances(
 ): Promise<LedgerBalances> {
   const vault = deployment.contracts.HouseVault.id as EntityId;
   const usdc = NETWORK_CONFIG[net].usdc;
-  const [open, close, capitalOpen, capitalClose, deposits] = await Promise.all([
+  const [open, close, capitalOpen, capitalClose, deposits, createdMs] = await Promise.all([
     exactlyAt(net, house, openMs, usdc).catch(() => null),
     exactlyAt(net, house, closeMs, usdc).catch(() => null),
     navAt(db(), net, deployment.version, openMs).then(reading, () => null),
     navAt(db(), net, deployment.version, closeMs).then(reading, () => null),
     vaultDeposits(net, vault, openMs, closeMs).catch(() => null),
+    accountCreatedMs(net, house).catch(() => null),
   ]);
   const closeSeconds = closeMs / 1000;
   const inDay = deposits?.filter((d) => Number(d.consensus) < closeSeconds) ?? null;
@@ -208,5 +211,6 @@ async function readBalances(
     capital: { open: capitalOpen, close: capitalClose },
     deposited: inDay?.reduce((sum, d) => sum + d.amount, 0n).toString() ?? null,
     deposits: rows,
+    agentOpenedMs: createdMs !== null && createdMs > openMs && createdMs < closeMs ? createdMs : null,
   };
 }
