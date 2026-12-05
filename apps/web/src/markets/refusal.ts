@@ -52,6 +52,8 @@ export function refusalCondition(
     stake: bigint;
     /** The vault's spending limit for this account now, base units. */
     allowance: bigint | undefined;
+    /** When the live round's opening price turns final on chain, as the page reads it; null when not recorded yet. */
+    liveOpensAtMs: number | null;
     nowMs: number;
     /** When the vault's day began (its drawdown anchor), for "back at {time}". */
     anchorAtMs: number | null;
@@ -71,8 +73,12 @@ export function refusalCondition(
         nextTime: formatClock(ctx.nextStartMs),
         ...slug,
       });
-    case "RoundLiveNotOpen":
-      return condition("round-live-not-open", net, { s: 5 });
+    case "RoundLiveNotOpen": {
+      // The chain checks with its own clock, which can trail the page's by a few seconds: never "0 s".
+      const s =
+        ctx.liveOpensAtMs === null ? 5 : Math.max(1, Math.ceil((ctx.liveOpensAtMs - ctx.nowMs) / 1000));
+      return condition("round-live-not-open", net, { s });
+    }
     case "RoundLiveClosed":
     case "RoundClosed":
       return condition("round-live-closed", net, {

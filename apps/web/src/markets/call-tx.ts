@@ -174,6 +174,16 @@ export type DryRun =
   | { kind: "refused"; revert: Hex | null; message: string };
 
 /**
+ * How often a review whose dry run was refused asks again while it stays open: a refusal can clear on its own (the
+ * opening price turns final, the House resumes), and the mirror node's clock trails consensus by a few seconds.
+ */
+export const RECHECK_REFUSAL_MS = 3_000;
+
+/** A dry-run query's `refetchInterval`: again while refused, never once it passes. */
+export const recheckWhileRefused = (query: { state: { data?: { run: DryRun } } }) =>
+  query.state.data?.run.kind === "refused" ? RECHECK_REFUSAL_MS : false;
+
+/**
  * Runs the call on the mirror node as `from` would send it: the gas it needs, with headroom, or the contract's own
  * refusal. Nothing is signed. A mirror node that doesn't answer throws: the page says so rather than guessing.
  */

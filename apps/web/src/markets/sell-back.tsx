@@ -14,7 +14,15 @@ import { notify } from "@/shell/alerts";
 import { hashscanTx, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
 import { AssetLogo } from "./asset-logo";
-import { callerOf, dryRun, feeHbar, gasPriceTinybars, prepareBookCall, sellData } from "./call-tx";
+import {
+  callerOf,
+  dryRun,
+  feeHbar,
+  gasPriceTinybars,
+  prepareBookCall,
+  recheckWhileRefused,
+  sellData,
+} from "./call-tx";
 import { formatCents, formatUsdc, formatWindow } from "./format";
 import { sellTerms } from "./position-model";
 import { decodeRefusal } from "./refusal";
@@ -162,6 +170,7 @@ export function SellBack({
     },
     enabled: Boolean(position && hold && from && reviewing),
     staleTime: Number.POSITIVE_INFINITY,
+    refetchInterval: recheckWhileRefused,
     retry: false,
   });
   const gasPrice = useQuery({

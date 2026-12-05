@@ -37,10 +37,11 @@ import {
   liveLimit,
   prepareBookCall,
   readQuoteNext,
+  recheckWhileRefused,
   usdcUnits,
 } from "./call-tx";
 import { formatCents, formatClock, formatCountdown, formatPays, formatUsdc, formatWindow } from "./format";
-import { ASSET_SLUG } from "./model";
+import { ASSET_SLUG, finalAt } from "./model";
 import { decodeRefusal, refusalCondition } from "./refusal";
 import { enteredOf, type RequestEnd, requestEnd, requestOf, revertOf, untilFound } from "./request-watch";
 import { fillData, useProofTape } from "./self-fill";
@@ -266,6 +267,8 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
     },
     enabled: Boolean(ticket.reviewOpen && reviewing && input && from && !needsAllow && !needsLimit),
     staleTime: Number.POSITIVE_INFINITY,
+    // A refusal can clear while the review is open (the opening price turns final, the House resumes): ask again.
+    refetchInterval: recheckWhileRefused,
     retry: false,
   });
   const gasPrice = useQuery({
@@ -295,6 +298,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
           heldPrice: hold.price,
           stake: hold.stake,
           allowance: ticket.spendingLimit,
+          liveOpensAtMs: finalAt(series.live.strike),
           nowMs,
           anchorAtMs: ticket.status?.vault?.anchorAtMs ?? null,
         })
@@ -328,6 +332,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
     heldPrice: h.price,
     stake: h.stake,
     allowance: ticket.spendingLimit,
+    liveOpensAtMs: finalAt(series.live.strike),
     nowMs: Date.now(),
     anchorAtMs: ticket.status?.vault?.anchorAtMs ?? null,
   });
