@@ -135,7 +135,9 @@ export class Archive {
       ...(mode === "full" ? { proofs } : { proofHashes: proofs.map((p) => keccak256(p)) }),
     };
     const at = new Date(boundaryMs).toISOString().slice(11, 19);
-    console.log(`[archive:${this.network}] ${at}: posting ${mode} (${rows.length} pairs, ${proofs.length} proofs)`);
+    console.log(
+      `[archive:${this.network}] ${at}: posting ${mode} (${rows.length} pairs, ${proofs.length} proofs)`,
+    );
     const submitted = await submitTopicMessage(this.client, this.role.topicId, JSON.stringify(message));
     console.log(
       `[archive:${this.network}] ${at}: ${this.role.topicId} #${submitted.sequence} (${submitted.chunks} chunks)`,
