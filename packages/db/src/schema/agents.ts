@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -105,6 +106,11 @@ export const decisions = pgTable(
     executionSeq: integer("execution_seq"),
     executionState: flowStateEnum("execution_state"),
     executionTxId: text("execution_tx_id"),
+    /**
+     * Every transaction signed for this decision, stored before it is sent, so a decision interrupted mid-way (a
+     * restart, a lost receipt) is closed later from these hashes' receipts rather than guessed at.
+     */
+    sentTxs: text("sent_txs").array().default(sql`'{}'::text[]`).notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

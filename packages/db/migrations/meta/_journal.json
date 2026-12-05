@@ -36,6 +36,13 @@
       "when": 1796430736764,
       "tag": "0004_agent_records",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796432018251,
+      "tag": "0005_decision_sent_txs",
+      "breakpoints": true
     }
   ]
 }
