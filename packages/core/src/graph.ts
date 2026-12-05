@@ -72,6 +72,11 @@ export const CONDITIONS = {
     fix: "place:/portfolio",
     fixCopy: "Open it",
   }, // (R05 §3 "One test wallet per visitor")
+  "test-account-ip-limit": {
+    copy: "Test accounts from your network are used up today · connect a wallet instead",
+    fix: "connect",
+    fixCopy: "Connect a wallet",
+  }, // TEST_ACCOUNT.perIpPerDay; a judge code lifts it
   "session-restoring": { copy: "Reconnecting your wallet…", fix: null, fixCopy: null }, // shown, never an error
   "readiness-unknown": { copy: "Couldn't read your account · Retry", fix: "step:retry", fixCopy: "Retry" }, // D55: the mirror node didn't answer; never guessed
   "ed25519-native": {

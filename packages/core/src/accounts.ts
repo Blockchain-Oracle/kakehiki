@@ -45,3 +45,12 @@ export const MIN_FEE_HBAR = 2;
 
 /** HBAR has 8 decimals (tinybars). */
 export const HBAR_DECIMALS = 8;
+
+/**
+ * Where a connected wallet gets test money itself (research/03 §6): Hedera's web faucet (100 test HBAR per account a
+ * day) and Circle's (20 test USDC every 2 hours). Both ask the person to prove they're human, so the page links out.
+ */
+export const TEST_FAUCETS = {
+  hbar: "https://portal.hedera.com/faucet",
+  usdc: "https://faucet.circle.com",
+} as const;
