@@ -4,6 +4,7 @@
  * same way. Places' names and blurbs live with their routes in `src/shell/places.ts`.
  */
 export const NAV = {
+  skip: "Skip to content",
   home: "Kakehiki home",
   menu: "Menu",
   openMenu: "Open menu",

@@ -1,4 +1,5 @@
 import { type ReactNode, Suspense } from "react";
+import { NAV } from "@/copy/web";
 import { TooltipProvider } from "@/kit/tooltip";
 import { CommandPalette } from "./command-palette";
 import { Nav } from "./nav";
@@ -15,13 +16,22 @@ export function Shell({ children }: { children: ReactNode }) {
       <ShellStateProvider>
         <NetworkSwitchProvider>
           <SettingsSync />
+          {/* The first stop for the keyboard: past the nav's nine stops to the page. */}
+          <a
+            href="#content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-(--z-toast) focus:rounded-12 focus:bg-surface1 focus:px-4 focus:py-2 focus:text-button-3 focus:text-neutral1 focus:shadow-medium focus:outline-2 focus:outline-neutral1"
+          >
+            {NAV.skip}
+          </a>
           <Nav />
           {/* Reads the URL's query, so it waits for the request (Cache Components). */}
           <Suspense fallback={null}>
             <NetworkLinkNotice />
           </Suspense>
           <OfflineNotice />
-          {children}
+          <div id="content" tabIndex={-1} className="outline-none">
+            {children}
+          </div>
           <CommandPalette />
           <Toaster />
         </NetworkSwitchProvider>
