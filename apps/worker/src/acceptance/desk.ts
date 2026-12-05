@@ -51,6 +51,9 @@ const POLL_MS = 1_000;
 /** How often the desk's recorder reads Supra while a request may need filling: twice per observation step. */
 const TAPE_EVERY_MS = 500;
 export const S = 1_000;
+/** How long, and how often, a call refused as "not yet" is asked again (`send`'s `notYet`). */
+const NOT_YET_WAIT_MS = 60 * S;
+const NOT_YET_RETRY_MS = 3 * S;
 /** What the desk approves the vault for: far above any run's stakes, so one approval lasts. */
 const APPROVE_USDC = 1_000_000_000n;
 /** The relay's passing faults on a read, as opposed to the contract's own revert. */
@@ -182,12 +185,23 @@ export class Desk {
     }
   }
 
-  /** Sends a call as the trader; a refusal or a revert stops the run with the contract's own error. */
+  /**
+   * Sends a call as the trader; a refusal or a revert stops the run with the contract's own error. A refusal named
+   * in `notYet` is asked again for up to a minute: the relay estimates on the mirror node's latest block, which can
+   * trail consensus by 10 s or more, so a call the chain would take can still look early there (the keeper does the
+   * same with these errors).
+   */
   async send<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
     action: string,
     call: Call<A, F>,
+    notYet: readonly string[] = [],
   ): Promise<SendResult & { kind: "mined" }> {
-    const result = await this.signer.send(call, PRIORITY.admin);
+    const until = Date.now() + NOT_YET_WAIT_MS;
+    let result = await this.signer.send(call, PRIORITY.admin);
+    while (result.kind === "refused" && notYet.includes(result.error) && Date.now() < until) {
+      await sleep(NOT_YET_RETRY_MS);
+      result = await this.signer.send(call, PRIORITY.admin);
+    }
     if (result.kind === "refused") {
       throw new Error(`${action} refused: ${result.error}${result.args ? ` ${result.args.join(", ")}` : ""}`);
     }
@@ -669,23 +683,21 @@ export class Desk {
   async expire(requestId: bigint): Promise<Hex> {
     const t = await this.requestedAt(requestId);
     await sleep((t + MARKET.requestTtlS + 2) * S - Date.now());
-    const result = await this.send(`expire request #${requestId}`, {
-      address: this.book,
-      abi: roundBookAbi,
-      functionName: "expire",
-      args: [requestId],
-    });
+    const result = await this.send(
+      `expire request #${requestId}`,
+      { address: this.book, abi: roundBookAbi, functionName: "expire", args: [requestId] },
+      ["RequestStillLive"],
+    );
     return result.hash;
   }
 
   /** Collects what positions are owed (a win, or a voided round's refund), finishing their rounds first. */
   async collect(positionIds: readonly bigint[], label = "collect"): Promise<Hex> {
-    const result = await this.send(`${label} #${positionIds.join(", #")}`, {
-      address: this.book,
-      abi: roundBookAbi,
-      functionName: "collect",
-      args: [[...positionIds]],
-    });
+    const result = await this.send(
+      `${label} #${positionIds.join(", #")}`,
+      { address: this.book, abi: roundBookAbi, functionName: "collect", args: [[...positionIds]] },
+      ["RoundNotOver"],
+    );
     return result.hash;
   }
 
