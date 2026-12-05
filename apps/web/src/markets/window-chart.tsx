@@ -1,0 +1,467 @@
+"use client";
+
+import type { Asset } from "@kakehiki/core";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/kit/cn";
+import { liveStream } from "@/live/stream";
+import { formatClock, formatPrice, formatSigned } from "@/markets/format";
+
+/**
+ * The Window chart (the product's signature): one round's price against its price to beat. A dashed line at the
+ * price to beat, the price green above it and red below with a soft fill, the time left washed out to the right, open
+ * and close marks, a pulsing head with its price, and a crosshair readout. Drawn on a canvas from the tab's live
+ * stream, redrawn when a second arrives and while the head pulses; the y range eases instead of jumping.
+ */
+export interface WindowChartProps {
+  asset: Asset;
+  startMs: number;
+  endMs: number;
+  strike: number | null;
+  /** Shown before the round starts: a quarter of the round's length by default, so a new round is never empty. */
+  leadInMs?: number;
+  /** A round after this one to sketch as a ghost band (the next lane's round on a series page). */
+  ghost?: { startMs: number; endMs: number } | null;
+  /** The settled closing price: the head stops at the close mark. */
+  close?: number | null;
+  /** "spark": a card's small line, no labels, no crosshair, no pulse. */
+  variant?: "full" | "spark";
+  className?: string;
+  label: string;
+}
+
+interface Palette {
+  up: string;
+  down: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  line: string;
+  wash: string;
+  surface: string;
+  accent: string;
+  mono: string;
+}
+
+const PAD = {
+  full: { top: 16, right: 92, bottom: 22, left: 8 },
+  spark: { top: 4, right: 4, bottom: 4, left: 4 },
+};
+const EASE = 0.18;
+const PULSE_MS = 1_600;
+
+function readPalette(el: HTMLElement): Palette {
+  const css = getComputedStyle(el);
+  const v = (name: string) => css.getPropertyValue(name).trim();
+  return {
+    up: v("--success"),
+    down: v("--critical"),
+    ink: v("--neutral1"),
+    ink2: v("--neutral2"),
+    ink3: v("--neutral3"),
+    line: v("--surface3"),
+    wash: v("--surface2"),
+    surface: v("--surface1"),
+    accent: v("--accent1"),
+    mono: v("--font-geist-mono") || "ui-monospace, monospace",
+  };
+}
+
+/** `rgb()`/hex colour with an alpha, for fills drawn from the theme's solid colours. */
+function withAlpha(color: string, alpha: number): string {
+  if (color.startsWith("#")) {
+    const hex = color.length === 4 ? color.replace(/#(.)(.)(.)/, "#$1$1$2$2$3$3") : color;
+    const n = Number.parseInt(hex.slice(1, 7), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+  const m = color.match(/rgba?\(([^)]+)\)/);
+  if (!m?.[1]) return color;
+  const [r, g, b] = m[1].split(/[\s,/]+/);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function WindowChart({
+  asset,
+  startMs,
+  endMs,
+  strike,
+  leadInMs,
+  ghost = null,
+  close = null,
+  variant = "full",
+  className,
+  label,
+}: WindowChartProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [hover, setHover] = useState<{ x: number; ms: number; price: number } | null>(null);
+  const hoverRef = useRef<{ x: number } | null>(null);
+  // Props the frame loop reads without restarting it; a change redraws at once.
+  const props = useRef({ asset, startMs, endMs, strike, leadInMs, ghost, close, variant });
+  const kickRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    props.current = { asset, startMs, endMs, strike, leadInMs, ghost, close, variant };
+    kickRef.current();
+  });
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const canvas = canvasRef.current;
+    if (!wrap || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const stream = liveStream();
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let palette = readPalette(wrap);
+    let width = 0;
+    let height = 0;
+    let lo = Number.NaN;
+    let hi = Number.NaN;
+    let shownPrice = Number.NaN;
+    let frame = 0;
+    let visible = true;
+
+    const resize = () => {
+      const rect = wrap.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = rect.width;
+      height = rect.height;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const draw = (now: number) => {
+      const p = props.current;
+      const pad = PAD[p.variant];
+      const span = p.endMs - p.startMs;
+      const lead = p.leadInMs ?? span / 4;
+      const x0 = p.startMs - lead;
+      const x1 = p.ghost ? p.ghost.endMs : p.endMs;
+      const plotW = Math.max(width - pad.left - pad.right, 1);
+      const plotH = Math.max(height - pad.top - pad.bottom, 1);
+      const xOf = (ms: number) => pad.left + ((ms - x0) / (x1 - x0)) * plotW;
+
+      const { ms, price } = stream.points(p.asset);
+      // The part of the stream this window shows: from the lead-in to the close (or now).
+      const until = Math.min(p.endMs, Date.now());
+      let first = 0;
+      while (first < ms.length && (ms[first] as number) < x0) first += 1;
+      let last = ms.length - 1;
+      while (last >= first && (ms[last] as number) > until) last -= 1;
+
+      // The y range: every price shown and the price to beat, with room; eased toward its target.
+      let min = Number.POSITIVE_INFINITY;
+      let max = Number.NEGATIVE_INFINITY;
+      for (let i = first; i <= last; i += 1) {
+        const v = price[i] as number;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      if (p.strike !== null) {
+        min = Math.min(min, p.strike);
+        max = Math.max(max, p.strike);
+      }
+      if (!Number.isFinite(min)) {
+        min = 0;
+        max = 1;
+      }
+      const room = Math.max((max - min) * 0.18, max * 0.00005);
+      const targetLo = min - room;
+      const targetHi = max + room;
+      if (Number.isNaN(lo) || reduced) {
+        lo = targetLo;
+        hi = targetHi;
+      } else {
+        lo += (targetLo - lo) * EASE;
+        hi += (targetHi - hi) * EASE;
+      }
+      const easing = Math.abs(targetLo - lo) + Math.abs(targetHi - hi) > (hi - lo) * 0.002;
+      const yOf = (v: number) => pad.top + (1 - (v - lo) / (hi - lo)) * plotH;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Time left: washed out from now to the close.
+      const nowX = xOf(Math.min(Math.max(Date.now(), p.startMs), p.endMs));
+      if (Date.now() < p.endMs) {
+        ctx.fillStyle = withAlpha(palette.wash, 0.7);
+        ctx.fillRect(nowX, pad.top - 4, xOf(p.endMs) - nowX, plotH + 8);
+      }
+      // The ghost round (next lane): a band after the close.
+      if (p.ghost) {
+        ctx.fillStyle = withAlpha(palette.accent, 0.06);
+        ctx.fillRect(xOf(p.ghost.startMs), pad.top - 4, xOf(p.ghost.endMs) - xOf(p.ghost.startMs), plotH + 8);
+      }
+      // Open and close marks.
+      if (p.variant === "full") {
+        ctx.strokeStyle = palette.line;
+        ctx.lineWidth = 1;
+        for (const at of [p.startMs, p.endMs]) {
+          const x = Math.round(xOf(at)) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(x, pad.top - 4);
+          ctx.lineTo(x, pad.top + plotH + 4);
+          ctx.stroke();
+        }
+        ctx.fillStyle = palette.ink3;
+        ctx.font = `11px ${palette.mono}`;
+        ctx.textBaseline = "top";
+        ctx.textAlign = "center";
+        ctx.fillText(formatClock(p.startMs), xOf(p.startMs), height - 16);
+        ctx.fillText(formatClock(p.endMs), xOf(p.endMs), height - 16);
+      }
+
+      const strikeY = p.strike !== null ? yOf(p.strike) : null;
+
+      // The line, green above the price to beat and red below, with a soft fill to it.
+      if (last >= first) {
+        const path = new Path2D();
+        for (let i = first; i <= last; i += 1) {
+          const x = xOf(ms[i] as number);
+          const y = yOf(price[i] as number);
+          if (i === first) path.moveTo(x, y);
+          else path.lineTo(x, y);
+        }
+        const lastX = xOf(ms[last] as number);
+        const firstX = xOf(ms[first] as number);
+        const lw = p.variant === "spark" ? 1.5 : 2;
+        if (strikeY === null) {
+          ctx.strokeStyle = palette.ink2;
+          ctx.lineWidth = lw;
+          ctx.stroke(path);
+        } else {
+          for (const [color, above] of [
+            [palette.up, true],
+            [palette.down, false],
+          ] as const) {
+            ctx.save();
+            ctx.beginPath();
+            if (above) ctx.rect(0, 0, width, strikeY);
+            else ctx.rect(0, strikeY, width, height - strikeY);
+            ctx.clip();
+            const fill = new Path2D(path);
+            fill.lineTo(lastX, strikeY);
+            fill.lineTo(firstX, strikeY);
+            fill.closePath();
+            const gradient = ctx.createLinearGradient(
+              0,
+              above ? pad.top : strikeY,
+              0,
+              above ? strikeY : pad.top + plotH,
+            );
+            gradient.addColorStop(above ? 0 : 1, withAlpha(color, 0.16));
+            gradient.addColorStop(above ? 1 : 0, withAlpha(color, 0.02));
+            ctx.fillStyle = gradient;
+            ctx.fill(fill);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            ctx.lineJoin = "round";
+            ctx.stroke(path);
+            ctx.restore();
+          }
+        }
+      }
+
+      // The price to beat: a dashed line with its value.
+      if (strikeY !== null && p.strike !== null) {
+        ctx.save();
+        ctx.setLineDash(p.variant === "spark" ? [3, 3] : [5, 4]);
+        ctx.strokeStyle = palette.ink3;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, Math.round(strikeY) + 0.5);
+        ctx.lineTo(pad.left + plotW, Math.round(strikeY) + 0.5);
+        ctx.stroke();
+        ctx.restore();
+        if (p.variant === "full")
+          pill(ctx, palette, width - pad.right + 8, strikeY, formatPrice(p.strike), "quiet");
+      }
+
+      // The head: the newest second, pulsing, with its price.
+      let pulsing = false;
+      if (last >= first) {
+        const headMs = ms[last] as number;
+        const headPrice = price[last] as number;
+        const hx = xOf(headMs);
+        const hy = yOf(headPrice);
+        const color = p.strike === null ? palette.ink : headPrice >= p.strike ? palette.up : palette.down;
+        const live = Date.now() < p.endMs && now - headMs < 10_000 && p.close == null;
+        if (live && !reduced && p.variant === "full") {
+          const t = (now % PULSE_MS) / PULSE_MS;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 4 + t * 10, 0, Math.PI * 2);
+          ctx.fillStyle = withAlpha(color, 0.28 * (1 - t));
+          ctx.fill();
+          pulsing = true;
+        }
+        ctx.beginPath();
+        ctx.arc(hx, hy, p.variant === "spark" ? 2.5 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        if (p.variant === "full") {
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = palette.surface;
+          ctx.stroke();
+          if (Number.isNaN(shownPrice) || reduced) shownPrice = headPrice;
+          else shownPrice += (headPrice - shownPrice) * 0.25;
+          const rolling = Math.abs(headPrice - shownPrice) > Math.abs(headPrice) * 1e-9;
+          pulsing ||= rolling;
+          // Keep the head's label clear of the price-to-beat label.
+          const labelY =
+            strikeY !== null && Math.abs(hy - strikeY) < 20 ? strikeY + (hy < strikeY ? -20 : 20) : hy;
+          pill(ctx, palette, width - pad.right + 8, labelY, formatPrice(shownPrice), "head", color);
+        }
+      }
+
+      // The crosshair.
+      const h = hoverRef.current;
+      if (h && p.variant === "full") {
+        ctx.strokeStyle = palette.ink3;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(h.x) + 0.5, pad.top - 4);
+        ctx.lineTo(Math.round(h.x) + 0.5, pad.top + plotH + 4);
+        ctx.stroke();
+      }
+
+      return pulsing || easing;
+    };
+
+    const loop = (now: number) => {
+      frame = 0;
+      if (!visible) return;
+      const again = draw(now);
+      if (again) frame = requestAnimationFrame(loop);
+    };
+    const kick = () => {
+      if (!frame && visible) frame = requestAnimationFrame(loop);
+    };
+    kickRef.current = kick;
+
+    // Hover: the second under the pointer, read back as a readout.
+    const onMove = (event: PointerEvent) => {
+      if (props.current.variant !== "full") return;
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const p = props.current;
+      const pad = PAD.full;
+      const span = p.endMs - p.startMs;
+      const x0 = p.startMs - (p.leadInMs ?? span / 4);
+      const x1 = p.ghost ? p.ghost.endMs : p.endMs;
+      const at = x0 + ((x - pad.left) / Math.max(width - pad.left - pad.right, 1)) * (x1 - x0);
+      const { ms, price } = stream.points(p.asset);
+      let best = -1;
+      let bestD = Number.POSITIVE_INFINITY;
+      for (let i = ms.length - 1; i >= 0; i -= 1) {
+        const d = Math.abs((ms[i] as number) - at);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+        if ((ms[i] as number) < at - 5_000) break;
+      }
+      if (best < 0 || bestD > 3_000) {
+        hoverRef.current = null;
+        setHover(null);
+      } else {
+        const bx = pad.left + (((ms[best] as number) - x0) / (x1 - x0)) * (width - pad.left - pad.right);
+        hoverRef.current = { x: bx };
+        setHover({ x: bx, ms: ms[best] as number, price: price[best] as number });
+      }
+      kick();
+    };
+    const onLeave = () => {
+      hoverRef.current = null;
+      setHover(null);
+      kick();
+    };
+
+    resize();
+    kick();
+    const ro = new ResizeObserver(() => {
+      resize();
+      kick();
+    });
+    ro.observe(wrap);
+    const io = new IntersectionObserver(([entry]) => {
+      visible = entry?.isIntersecting ?? true;
+      if (visible) kick();
+    });
+    io.observe(wrap);
+    const theme = new MutationObserver(() => {
+      palette = readPalette(wrap);
+      kick();
+    });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    const unsubscribe = stream.subscribe(kick);
+    // The wash and the head move with the clock even when no second arrives.
+    const clock = setInterval(kick, 1_000);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerleave", onLeave);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      io.disconnect();
+      theme.disconnect();
+      unsubscribe();
+      clearInterval(clock);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerleave", onLeave);
+      kickRef.current = () => {};
+    };
+  }, []);
+
+  return (
+    <div ref={wrapRef} className={cn("relative w-full select-none", className)}>
+      <canvas ref={canvasRef} role="img" aria-label={label} className="absolute inset-0 touch-pan-y" />
+      {hover && variant === "full" ? (
+        <div
+          className="pointer-events-none absolute top-0 z-1 -translate-x-1/2 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
+          style={{ left: Math.min(Math.max(hover.x, 90), (wrapRef.current?.clientWidth ?? 0) - 90) }}
+        >
+          {formatClock(hover.ms, true)} · {formatPrice(hover.price)}
+          {strike !== null ? (
+            <span className={hover.price >= strike ? "text-up" : "text-down"}>
+              {" "}
+              · {formatSigned(hover.price - strike)} vs line
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A price label at the right edge: quiet for the price to beat, filled in the side's colour for the head. */
+function pill(
+  ctx: CanvasRenderingContext2D,
+  palette: Palette,
+  x: number,
+  y: number,
+  text: string,
+  kind: "quiet" | "head",
+  color?: string,
+) {
+  ctx.font = `500 11px ${palette.mono}`;
+  const w = ctx.measureText(text).width + 12;
+  const h = 18;
+  const top = Math.round(y - h / 2);
+  ctx.beginPath();
+  ctx.roundRect(x, top, w, h, 6);
+  if (kind === "head" && color) {
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+  } else {
+    ctx.fillStyle = palette.surface;
+    ctx.fill();
+    ctx.strokeStyle = palette.line;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = palette.ink2;
+  }
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 6, top + h / 2 + 0.5);
+}
