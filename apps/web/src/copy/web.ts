@@ -1163,7 +1163,7 @@ export const HOUSE = {
     vaultRead: (time: string) => `The vault's reading at ${time}`,
     beforeVault: "Before this vault opened",
     addsUp: "Adds up with the rows above",
-    addsUpRounded: "Adds up with the rows above, before each is rounded to the cent",
+    addsUpRounded: "Adds up with the rows above, before each drops its fraction of a cent",
     openCalls: (amount: string) => `${amount} sits in calls open at either end`,
     deposited: (amount: string) => `with ${amount} deposited`,
     notInRows: (amount: string) => `${amount} HBAR isn't in these rows`,

@@ -41,7 +41,16 @@ const READ_SLACK_MS = 2 * 60_000;
 const sumTinybar = (rows: readonly { tinybar: string }[]) => rows.reduce((n, r) => n + Number(r.tinybar), 0);
 /** A settlement fee to a hundredth of a cent ($0.0042, $0.0300): fees run under a cent, and a list keeps one precision. */
 const usdFine = (base: string) => `$${dollars(base).toFixed(4)}`;
-const cents = (usd: number) => Math.round(usd * 100);
+/** USDC base units in a cent (6 decimals). */
+const BASE_PER_CENT = BigInt(10_000);
+/** Half a cent in base units: a gap under it is no gap, since nothing on the page shows less than a cent. */
+const HALF_CENT = BigInt(5_000);
+/**
+ * The whole cents an amount shows on screen: cut toward zero like formatUsd (3.589 reads 3.58), counted in base
+ * units because a float can't hold every cent (0.29 * 100 is 28.999…).
+ */
+const centsShown = (base: string | bigint) => BigInt(base) / BASE_PER_CENT;
+const absBig = (n: bigint) => (n < BigInt(0) ? -n : n);
 /** A time on the UTC clock ("00:10"), for the day's own boundaries. */
 const utcClock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 
@@ -363,20 +372,23 @@ function Closing({ books }: { books: HouseBooks }) {
   let capitalSub: string | undefined;
   if (capital.close) capitalNote = readNote(clock, capital.close.ms, closeMs, HOUSE.books.dayEnd);
   if (capital.open && capital.close && balances.deposited !== null) {
-    const change = dollars(capital.close.nav) - dollars(capital.open.nav);
-    const deposited = dollars(balances.deposited);
-    const rest = change - (dollars(ledger.revenue.total) - dollars(ledger.fees.total) + deposited);
-    // The rows show cents: say so when the cents on screen are a cent off the change though the amounts close.
+    // In base units, so the check is exact; dollars only for what's shown.
+    const changeBase = BigInt(capital.close.nav) - BigInt(capital.open.nav);
+    const depositedBase = BigInt(balances.deposited);
+    const restBase = changeBase - (BigInt(ledger.revenue.total) - BigInt(ledger.fees.total) + depositedBase);
+    const change = dollars(changeBase);
+    const deposited = dollars(depositedBase);
+    // The rows show whole cents: say so when the cents on screen are a cent off the change though the amounts close.
     const shown =
-      cents(dollars(ledger.revenue.outside)) +
-      cents(dollars(ledger.revenue.ours)) -
-      cents(dollars(ledger.fees.total)) +
-      cents(deposited);
+      centsShown(ledger.revenue.outside) +
+      centsShown(ledger.revenue.ours) -
+      centsShown(ledger.fees.total) +
+      centsShown(depositedBase);
     capitalNote =
-      Math.abs(rest) < 0.005 ? (
-        <AddsUp rounded={shown !== cents(change)} />
+      absBig(restBase) < HALF_CENT ? (
+        <AddsUp rounded={shown !== centsShown(changeBase)} />
       ) : (
-        HOUSE.books.openCalls(formatSignedUsd(rest))
+        HOUSE.books.openCalls(formatSignedUsd(dollars(restBase)))
       );
     capitalSub =
       deposited > 0
