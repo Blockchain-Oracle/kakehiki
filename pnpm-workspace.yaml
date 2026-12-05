@@ -31,6 +31,9 @@ catalog:
   wagmi: 3.7.12
   "@tanstack/react-query": 5.108.4
   ethers: 6.17.0
+  # Agent faces: the Critters style (CC0) drawn from a seed, the same picture wherever it is rendered.
+  "@dicebear/core": 11.2.0
+  "@dicebear/styles": 11.2.0
 
 allowBuilds:
   sharp: false
