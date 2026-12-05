@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
-import { THEME_SCRIPT } from "@/theme/theme";
+import { HEAD_SCRIPT } from "@/settings/device";
 import { WalletProvider } from "@/wallet/WalletProvider";
 import "./globals.css";
 
@@ -24,11 +24,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // The theme script sets the `dark` class before React hydrates.
+    // The head script sets the theme, the network and hidden amounts on <html> before first paint.
     <html lang="en" className={`${inter.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <head>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed string from our own code, no input */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
       </head>
       <body>
         <WalletProvider>{children}</WalletProvider>
