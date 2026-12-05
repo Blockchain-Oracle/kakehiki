@@ -64,15 +64,21 @@ const METAMASK_TARGET: PairingTarget = {
 /** Any other phone wallet: the bare `wc:` link, which the phone hands to whichever wallet app takes it. */
 const ANY_TARGET: PairingTarget = { identity: WALLETCONNECT, deepLink: (uri) => uri };
 
+/**
+ * A connector's EIP-6963 ids. wagmi makes each announced wallet's connector with `id` set to its `rdns` and leaves
+ * `rdns` itself empty; a connector built with `injected({ target })` may set `rdns`. Both are read.
+ */
+function rdnsOf(connector: Connector): string[] {
+  return [connector.rdns ?? [], connector.id].flat();
+}
+
 /** The list, in the panel's order: HashPack, Kabila, MetaMask, other detected wallets, then any phone wallet. */
 export function useWalletOptions(phone: boolean): WalletOption[] {
   const connectors = useConnectors();
   const recent = typeof window === "undefined" ? null : recentWallet();
-  const browser = connectors.filter((c) => {
-    if (c.id === WALLETCONNECT_CONNECTOR_ID) return false;
-    const rdns = [c.rdns ?? []].flat();
-    return !rdns.some((r) => NATIVE_RDNS.has(r));
-  });
+  const browser = connectors.filter(
+    (c) => c.id !== WALLETCONNECT_CONNECTOR_ID && !rdnsOf(c).some((r) => NATIVE_RDNS.has(r)),
+  );
   // The generic connector is window.ethereum; drop it once a wallet has announced itself properly (EIP-6963).
   const announced = browser.filter((c) => c.id !== "injected");
   const injected = announced.length
@@ -88,7 +94,7 @@ export function useWalletOptions(phone: boolean): WalletOption[] {
     wallet,
     recent: recent === wallet.id,
   }));
-  const metamask = injected.find((c) => [c.rdns ?? []].flat().includes(METAMASK_RDNS));
+  const metamask = injected.find((c) => rdnsOf(c).includes(METAMASK_RDNS));
   const ordered = metamask ? [metamask, ...injected.filter((c) => c !== metamask)] : injected;
   if (!metamask) {
     options.push(

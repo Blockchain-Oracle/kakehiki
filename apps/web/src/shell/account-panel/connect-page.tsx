@@ -1,10 +1,10 @@
 "use client";
 
-import { Settings } from "lucide-react";
+import { Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
-import { CONNECT, PANEL, SYSTEM } from "@/copy/web";
+import { ACCOUNT, CONNECT, PANEL, SYSTEM } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { IconButton } from "@/kit/icon-button";
@@ -12,6 +12,7 @@ import { useIsPhone } from "@/kit/use-media-query";
 import { WalletLogo } from "@/kit/wallet-logo";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
+import { useConnections } from "@/wallet/active-account";
 import {
   chooseTestAccount,
   connectBrowserWallet,
@@ -33,7 +34,16 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { network } = useDeviceSettings();
   const phone = useIsPhone();
   const online = useOnline();
-  const options = useWalletOptions(phone);
+  const { all } = useConnections();
+  // Only what would add an account: a browser wallet not yet connected, a QR or app wallet while no WalletConnect
+  // session is live (there is one at a time), the test account while it isn't listed.
+  const sessionLive = all.some((account) => account.source === "walletconnect");
+  const options = useWalletOptions(phone).filter((option) =>
+    option.kind === "injected"
+      ? !all.some((account) => account.key === `injected:${option.connector.id}`)
+      : option.kind === "install" || !sessionLive,
+  );
+  const offerTest = network === "testnet" && !all.some((account) => account.source === "test");
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<WalletOption | null>(null);
 
@@ -85,9 +95,17 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
     );
   }
 
+  // Switch wallet's list with everything already connected: nothing left to add.
+  if (embedded && options.length === 0 && !offerTest) return null;
+
   return (
     <div>
-      {embedded ? null : (
+      {embedded ? (
+        <h3 className="flex items-center gap-2 pb-3 text-body-3 text-neutral2 [&_svg]:size-4">
+          <Plus />
+          {ACCOUNT.addWallet}
+        </h3>
+      ) : (
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-subheading-1">{CONNECT.title}</h2>
           <IconButton label={PANEL.settings} size="small" onClick={() => setPanelPage("settings")}>
@@ -95,7 +113,7 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
           </IconButton>
         </div>
       )}
-      <ul className="overflow-hidden rounded-16 bg-surface2">
+      <ul className={cn("overflow-hidden rounded-16 bg-surface2", options.length === 0 && "hidden")}>
         {options.map((option, index) => (
           <Fragment key={option.key}>
             {index > 0 ? <li aria-hidden className="mx-4 h-px bg-surface3" /> : null}
@@ -111,9 +129,9 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
           </Fragment>
         ))}
       </ul>
-      {network === "testnet" ? (
+      {offerTest ? (
         <>
-          <div className="my-3 flex items-center gap-3 text-body-3 text-neutral3">
+          <div className="my-3 flex items-center gap-3 text-body-3 text-neutral2">
             <span className="h-px flex-1 bg-surface3" />
             {CONNECT.or}
             <span className="h-px flex-1 bg-surface3" />

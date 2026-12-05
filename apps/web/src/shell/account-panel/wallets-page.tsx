@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus } from "lucide-react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { ACCOUNT, CONNECT } from "@/copy/web";
 import { shortAddress } from "@/format";
@@ -14,7 +14,7 @@ import { PageHeader } from "./page-header";
 
 /**
  * Switch wallet: every account connected here (a wallet and the test account can both be), the active one checked;
- * choosing another makes it the one the app acts as. Below them, the same list as Connect, to add another wallet.
+ * choosing another makes it the one the app acts as. Below them, the Connect list less what is already connected.
  */
 export function WalletsPage() {
   const { setPanelPage } = useShell();
@@ -62,10 +62,6 @@ export function WalletsPage() {
           );
         })}
       </ul>
-      <h3 className="flex items-center gap-2 pb-3 text-body-3 text-neutral2 [&_svg]:size-4">
-        <Plus />
-        {ACCOUNT.addWallet}
-      </h3>
       <ConnectPage embedded />
     </div>
   );
