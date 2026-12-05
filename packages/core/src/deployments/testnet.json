@@ -1,5 +1,5 @@
 {
-  "current": "v1",
+  "current": "v2",
   "versions": {
     "v1": {
       "chainId": 296,
@@ -39,6 +39,47 @@
           "address": "0x868b6dEEdD28298CC4B58b04FFA4ea2CbB929D56",
           "id": "0.0.11735838",
           "tx": "0xfaf0316af935c053e7c47c181b53f5107f1e13d6df877334edfed56f791124b0"
+        }
+      }
+    },
+    "v2": {
+      "chainId": 296,
+      "commit": "025194c",
+      "deployedAt": "2026-12-05T00:21:13.856Z",
+      "fromBlock": 43940984,
+      "owner": "0xEcf11A7d4eb3BB72D6eC78b6A2755581ff421990",
+      "guardian": "0xEcf11A7d4eb3BB72D6eC78b6A2755581ff421990",
+      "house": null,
+      "sigmaBps": {
+        "BTC": 22915,
+        "ETH": 23014,
+        "HBAR": 27266
+      },
+      "contracts": {
+        "RoundBook": {
+          "address": "0xa080723C785ef5dfDc20B7474D433FC3405A8756",
+          "id": "0.0.11736959",
+          "tx": "0xaa5cc545d8a0fdc341784163f26fe5e9fd80ebb39e77287cfbc562bf72ea90c0"
+        },
+        "HouseVault": {
+          "address": "0xDbC6AE64A33EDaA0B3611F9f2C4a78234413B277",
+          "id": "0.0.11736956",
+          "tx": "0xa449445df9157f31365c4642813f1252a2e1c111ecc70c17c3c1cf63e8dfd2b3"
+        },
+        "PriceGate": {
+          "address": "0xc38713bD16455989446F667e4F4815d34ef2A864",
+          "id": "0.0.11736954",
+          "tx": "0xd4a921307e318f8b78b3382d27833609832d9903fcd45ee94471de6103cdae63"
+        },
+        "AgentPolicy": {
+          "address": "0xC47E7f24fC8C4E243218138dCe09f5DD3f9fdC76",
+          "id": "0.0.11736958",
+          "tx": "0xb37999eabe60d4704df43946fd1db4ae494412507c047e39dab232a3ca060f75"
+        },
+        "LivePricing": {
+          "address": "0x868b6dEEdD28298CC4B58b04FFA4ea2CbB929D56",
+          "id": "0.0.11735838",
+          "tx": null
         }
       }
     }
