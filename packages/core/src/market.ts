@@ -61,8 +61,11 @@ export const PRICE_RULES = {
   /** A price this far from Chainlink is refused, while Chainlink is under a day old (SETTLEMENT_BAND_*). */
   settlementBandBps: 1_500,
   settlementBandMaxAgeS: 86_400,
-  /** A fill is refused when the oracle is this far from a Chainlink under 10 minutes old (QUOTE_BAND_*). */
-  quoteBandBps: 25,
+  /**
+   * A fill is refused when the oracle is this far from a Chainlink under 10 minutes old (QUOTE_BAND_*): wide, because
+   * Chainlink updates only on a 0.5% move and trails Supra in fast markets (D49, spike.md #19).
+   */
+  quoteBandBps: 500,
   quoteBandMaxAgeS: 600,
 } as const;
 

@@ -254,10 +254,10 @@ contract RoundBookTest is KakehikiTest {
     function test_live_aFillOnADivergedOracleIsRefunded() public {
         _openLive(T);
         uint64 id = _request(alice, BTC, 300, T, true, 1e6, 0.95e18);
-        // Supra 50 bps under a fresh Chainlink: the Up price is at the floor, so only the band refuses it.
+        // Supra 6% under a fresh Chainlink: the Up price is at the floor, so only the band refuses it.
         vm.expectEmit(address(book));
         emit RoundBook.NotFilled(id, false, 1, 0.05e18, (T + 32) * 1000 + 200);
-        _fill(id, BTC, P_BTC * 995 / 1000);
+        _fill(id, BTC, P_BTC * 94 / 100);
         assertEq(usdc.balanceOf(alice), 100e6);
     }
 

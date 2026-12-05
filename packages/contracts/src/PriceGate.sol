@@ -23,7 +23,11 @@ contract PriceGate {
     uint256 public constant LOST_AFTER_S = 600;
     uint256 public constant SETTLEMENT_BAND_BPS = 1_500;
     uint256 public constant SETTLEMENT_BAND_MAX_AGE_S = 1 days;
-    uint256 public constant QUOTE_BAND_BPS = 25;
+    /// @notice A fill is refused when a Chainlink answer under 10 minutes old is more than 5% away. Chainlink updates
+    /// only on a 0.5% move and trails Supra in fast markets (spike.md #19: over 4.4 h, Supra was more than 25 bps from a
+    /// fresh Chainlink in 38-45% of seconds and the closer of the two to Coinbase in 84-93% of the wide gaps), so this
+    /// band catches a broken feed, not a move (D49).
+    uint256 public constant QUOTE_BAND_BPS = 500;
     uint256 public constant QUOTE_BAND_MAX_AGE_S = 10 minutes;
     uint256 internal constant BPS = 10_000;
     uint256 internal constant MAX_DECIMALS = 18;
@@ -87,7 +91,7 @@ contract PriceGate {
     }
 
     /// @notice Verifies a proof and returns its observation for `pair`, for a fill. `diverged` is true when a fresh
-    /// Chainlink answer (under 10 min) is more than 25 bps away: a fill must not open a position on that price.
+    /// Chainlink answer (under 10 min) is more than 5% away: a fill must not open or close a position on that price.
     function observe(bytes calldata proof, uint32 pair)
         external
         returns (uint256 price, uint256 decimals, uint256 observedMs, bool diverged)

@@ -188,13 +188,18 @@ contract PriceGateTest is KakehikiTest {
         assertEq(gate.recordPrice(T, _proof(feeds)), 3);
     }
 
-    function test_quoteBandFlagsAFillTwentyFiveBpsAway() public {
+    function test_quoteBandFlagsAFillFivePercentAway() public {
         vm.warp(T + 200);
         (,,, bool diverged) = gate.observe(_btcAt(MS + 200_000), PAIR_BTC);
         assertFalse(diverged);
-        (,,, diverged) = gate.observe(_proof(_feed(PAIR_BTC, P_BTC * 10_026 / 10_000, MS)), PAIR_BTC);
+        (,,, diverged) = gate.observe(_proof(_feed(PAIR_BTC, P_BTC * 10_501 / 10_000, MS)), PAIR_BTC);
         assertTrue(diverged);
-        (,,, diverged) = gate.observe(_proof(_feed(PAIR_BTC, P_BTC * 10_024 / 10_000, MS)), PAIR_BTC);
+        (,,, diverged) = gate.observe(_proof(_feed(PAIR_BTC, P_BTC * 9_499 / 10_000, MS)), PAIR_BTC);
+        assertTrue(diverged);
+        // A Chainlink that trails a fast market by its own 0.5% trigger, or a few times that, is not a broken feed.
+        (,,, diverged) = gate.observe(_proof(_feed(PAIR_BTC, P_BTC * 10_499 / 10_000, MS)), PAIR_BTC);
+        assertFalse(diverged);
+        (,,, diverged) = gate.observe(_proof(_feed(PAIR_BTC, P_BTC * 10_035 / 10_000, MS)), PAIR_BTC);
         assertFalse(diverged);
         // Off once Chainlink is more than 10 minutes old.
         vm.warp(T - 100 + 10 minutes + 1);
