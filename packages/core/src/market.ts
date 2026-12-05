@@ -47,6 +47,12 @@ export const MARKET = {
   maxSkew: 0.1,
   /** The oracle lag the live lane's spread prices in (LAG_S). */
   lagS: 2,
+  /**
+   * How far a live fill may land from the price the review held, per share (D53): an entry's limit is the held price
+   * plus this, a sell-back's minimum the held price minus this. Past it the fill refuses: the stake comes back, or the
+   * position stays. The contracts take any limit; this is what the app and its agents send.
+   */
+  heldPriceSlack: 0.02,
   /** Bounds on the House's settings: σ per asset, the next lane's tie tilt, the tie half step against the strike. */
   minSigmaBps: 3_000,
   maxSigmaBps: 30_000,

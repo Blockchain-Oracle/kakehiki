@@ -417,8 +417,8 @@ export class Desk {
   }
 
   /**
-   * Asks for a live entry at the quote plus `slackCents` (the app sends its quote plus 2¢), waits for anyone to
-   * fill or refuse it, and returns how it ended with the fill's details from the mirror.
+   * Asks for a live entry at the quote plus `slack` (the app sends its held price plus `MARKET.heldPriceSlack`),
+   * waits for anyone to fill or refuse it, and returns how it ended with the fill's details from the mirror.
    */
   async enterLive(
     asset: Asset,
@@ -426,7 +426,7 @@ export class Desk {
     startTs: number,
     up: boolean,
     stake: bigint,
-    slackCents = 2,
+    slack: number = MARKET.heldPriceSlack,
   ): Promise<{
     requestId: bigint;
     status: (typeof REQUEST_STATUS)[number];
@@ -434,7 +434,7 @@ export class Desk {
     quoted: number;
   }> {
     const { price: quoted } = await this.liveQuote(asset, cadence, startTs, up);
-    const maxPrice = Math.min(quoted + slackCents / 100, MARKET.ceilingPrice);
+    const maxPrice = Math.min(quoted + slack, MARKET.ceilingPrice);
     const requestId = await this.requestLive(asset, cadence, startTs, up, stake, maxPrice);
     const status = await this.untilSettled(requestId, (MARKET.requestTtlS + 30) * S);
     if (status !== "filled") return { requestId, status, held: null, quoted };
@@ -515,6 +515,7 @@ export class Desk {
   async endedBy(
     requestId: bigint,
     eventName: "NotFilled" | "RequestExpired",
+    sell = false,
   ): Promise<{ hash: Hex; paid: bigint }> {
     const [topic0, topic1] = encodeEventTopics({
       abi: roundBookAbi,
@@ -529,7 +530,10 @@ export class Desk {
         Date.now() + 60 * S,
         `&topic0=${topic0}&topic1=${topic1}`,
       );
-      const ended = logs.find((log) => log.event.eventName === eventName);
+      // Entries and sell-backs number their requests apart, so the same id can end once each way.
+      const ended = logs.find(
+        (log) => log.event.eventName === eventName && (log.event.args as { sell: boolean }).sell === sell,
+      );
       if (ended) return { hash: ended.hash, paid: await this.paidIn(ended.hash) };
       await sleep(2 * POLL_MS);
     }
@@ -699,16 +703,23 @@ export class Desk {
     return { price, proceeds: price * dollars(held.payout) };
   }
 
-  /** Asks the House to buy a position back for at least `minProceeds`, and waits for the fill or refusal. */
+  /**
+   * Asks the House to buy a position back at its quote minus `slack` per share at worst (the app's minimum, D53),
+   * and waits for the fill or refusal.
+   */
   async sellBack(
     held: Held,
-    minProceeds: bigint,
+    slack: number = MARKET.heldPriceSlack,
   ): Promise<{
     sellId: bigint;
     status: (typeof REQUEST_STATUS)[number];
+    quoted: { price: number; proceeds: number };
+    minProceeds: bigint;
     proceeds: bigint;
     hash: Hex | null;
   }> {
+    const quoted = await this.sellQuote(held);
+    const minProceeds = (held.payout * wadOf(Math.max(quoted.price - slack, 0))) / 10n ** 18n;
     const result = await this.send(`sell back position #${held.positionId} for ≥ ${dollars(minProceeds)}`, {
       address: this.book,
       abi: roundBookAbi,
@@ -729,7 +740,7 @@ export class Desk {
       const s = (await this.read(this.book, roundBookAbi, "sells", [sellId])) as { status: number };
       status = REQUEST_STATUS[s.status] ?? "none";
     }
-    if (status !== "filled") return { sellId, status, proceeds: 0n, hash: null };
+    if (status !== "filled") return { sellId, status, quoted, minProceeds, proceeds: 0n, hash: null };
     const [topic0, topic1] = encodeEventTopics({
       abi: roundBookAbi,
       eventName: "SoldBack",
@@ -747,6 +758,8 @@ export class Desk {
         return {
           sellId,
           status,
+          quoted,
+          minProceeds,
           proceeds: (sold.event.args as { proceeds: bigint }).proceeds,
           hash: sold.hash,
         };
