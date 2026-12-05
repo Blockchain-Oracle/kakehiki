@@ -15,13 +15,14 @@ import type { Board } from "@/server/market";
 import { useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
 import { AssetLogo } from "./asset-logo";
+import { faces } from "./chart-faces";
 import { EndsIn } from "./ends-in";
 import { formatAgo, formatCents, formatClock, formatPrice, formatSigned, formatWindow } from "./format";
 import { seriesHref } from "./model";
 import { type ProofRound, ProofSheet } from "./proof-sheet";
 import { ReviewCall } from "./review-call";
 import { SeriesChart } from "./series-chart";
-import { type SeriesExtra, SeriesHistory } from "./series-history";
+import { type SeriesExtra, SeriesHistory, useSeriesPages } from "./series-history";
 import { freshStatus, type SeriesNow, seriesNow } from "./series-now";
 import { Stamp } from "./stamp";
 import { blocked } from "./stop-copy";
@@ -108,6 +109,20 @@ function SeriesLive({
     active?.accountId ? entityIdToEvmAddress(active.accountId as EntityId).toLowerCase() : undefined,
   ].filter((a): a is string => typeof a === "string");
   const cadenceLabel = MARKETS.cadence[series.cadence];
+  // The live round's calls for the chart's faces: the series' own list, and the market's latest (read as the board
+  // refreshes) for any call newer than it.
+  const pages = useSeriesPages(net, series, extra);
+  const calls = [
+    ...new Map(
+      [...(pages.data?.pages[0]?.calls ?? []), ...board.calls].map((c) => [c.positionId, c]),
+    ).values(),
+  ];
+  const roundFaces = faces(
+    calls,
+    { asset: series.asset, cadence: series.cadence, startMs: series.live.startMs },
+    board.house,
+    mine,
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -132,7 +147,7 @@ function SeriesLive({
         <div className="flex min-w-0 flex-col gap-6">
           <Header series={series} nowMs={nowMs} />
           <RoundSummary series={series} />
-          <SeriesChart series={series} className="h-[220px] md:h-[360px]" />
+          <SeriesChart series={series} faces={roundFaces} className="h-[220px] md:h-[360px]" />
           <LastRound series={series} />
           <YourCalls ticket={ticket} onProof={setProofOf} />
 

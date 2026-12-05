@@ -8,6 +8,7 @@ import { useState } from "react";
 import { MARKETS, SERIES } from "@/copy/web";
 import { cn } from "@/kit/cn";
 import { BarsChart } from "./bars-chart";
+import type { ChartFace } from "./chart-faces";
 import { type Bar, HISTORY_INTERVALS, type HistoryInterval, INTERVAL_NAMES } from "./history";
 import type { SeriesNow } from "./series-now";
 import { WindowChart } from "./window-chart";
@@ -29,7 +30,16 @@ async function fetchHistory(asset: string, interval: HistoryInterval): Promise<B
  * history at 1m · 5m · 1h · 1d, each as a line or candles. History keeps moving with the live seconds, and the price
  * to beat stays drawn across every view.
  */
-export function SeriesChart({ series, className }: { series: SeriesNow; className?: string }) {
+export function SeriesChart({
+  series,
+  faces,
+  className,
+}: {
+  series: SeriesNow;
+  /** The live round's calls, as faces on the line. */
+  faces?: readonly ChartFace[];
+  className?: string;
+}) {
   const [range, setRange] = useState<Range>("round");
   const [style, setStyle] = useState<Style>("line");
   const history = useQuery({
@@ -56,6 +66,7 @@ export function SeriesChart({ series, className }: { series: SeriesNow; classNam
             endMs={series.live.endMs}
             strike={strike}
             ghost={{ startMs: series.next.startMs, endMs: series.next.endMs }}
+            faces={faces}
             className="h-full"
             label={label}
           />

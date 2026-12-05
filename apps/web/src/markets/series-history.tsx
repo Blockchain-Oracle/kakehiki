@@ -52,6 +52,41 @@ const STAMP: Record<ReturnType<typeof roundResult>, { text: string; tone: string
 };
 
 /**
+ * A series' rounds and its latest calls, a page at a time: the first page follows the live round (so a round that ends
+ * moves into the table by itself) and is read again until the round that just ended has its result. Shared by the
+ * history tabs and the round chart's faces (one cache entry, one read).
+ */
+export function useSeriesPages(net: Network, series: SeriesNow, extra: SeriesExtra | null) {
+  const slug = ASSET_SLUG[series.asset];
+  const serverLive = extra ? windowsAt(series.cadence, extra.readAtMs).live.startMs : null;
+  return useInfiniteQuery({
+    queryKey: ["series", net, series.asset, series.cadence, series.live.startMs],
+    queryFn: async ({ pageParam }): Promise<Page> => {
+      const before = pageParam === null ? "" : `&before=${pageParam}`;
+      const response = await fetch(
+        `/api/market/series?net=${net}&asset=${slug}&cadence=${series.cadence}${before}`,
+      );
+      if (!response.ok) throw new Error(`series ${response.status}`);
+      return (await response.json()) as Page;
+    },
+    initialPageParam: null as number | null,
+    getNextPageParam: (last) => last.past.before,
+    initialData:
+      extra && serverLive === series.live.startMs
+        ? { pages: [{ past: extra.past, calls: extra.calls }], pageParams: [null] }
+        : undefined,
+    // The round that just ended waits for its closing price and settlement: read again until it has them.
+    refetchInterval: (query) => {
+      const newest = query.state.data?.pages[0]?.past.rounds[0];
+      return newest &&
+        (roundResult(newest) === "settling" || roundResult(newest) === "waiting" || !newest.close)
+        ? 10_000
+        : false;
+    },
+  });
+}
+
+/**
  * Under the chart: the series' past rounds (every round, 20 a page, with its prices, result and where the result
  * comes from), its latest calls by anyone, and how a round works. The first page follows the live round, so a round
  * that ends moves into the table by itself.
@@ -77,33 +112,7 @@ export function SeriesHistory({
 }) {
   const [tab, setTab] = useState<Tab>("past");
   const queryClient = useQueryClient();
-  const slug = ASSET_SLUG[series.asset];
-  const serverLive = extra ? windowsAt(series.cadence, extra.readAtMs).live.startMs : null;
-  const past = useInfiniteQuery({
-    queryKey: ["series", net, series.asset, series.cadence, series.live.startMs],
-    queryFn: async ({ pageParam }): Promise<Page> => {
-      const before = pageParam === null ? "" : `&before=${pageParam}`;
-      const response = await fetch(
-        `/api/market/series?net=${net}&asset=${slug}&cadence=${series.cadence}${before}`,
-      );
-      if (!response.ok) throw new Error(`series ${response.status}`);
-      return (await response.json()) as Page;
-    },
-    initialPageParam: null as number | null,
-    getNextPageParam: (last) => last.past.before,
-    initialData:
-      extra && serverLive === series.live.startMs
-        ? { pages: [{ past: extra.past, calls: extra.calls }], pageParams: [null] }
-        : undefined,
-    // The round that just ended waits for its closing price and settlement: read again until it has them.
-    refetchInterval: (query) => {
-      const newest = query.state.data?.pages[0]?.past.rounds[0];
-      return newest &&
-        (roundResult(newest) === "settling" || roundResult(newest) === "waiting" || !newest.close)
-        ? 10_000
-        : false;
-    },
-  });
+  const past = useSeriesPages(net, series, extra);
   const refresh = useCallback(
     () => void queryClient.invalidateQueries({ queryKey: ["series", net, series.asset, series.cadence] }),
     [queryClient, net, series.asset, series.cadence],
