@@ -221,7 +221,7 @@ function Fix({
     // No account at this address yet: HBAR sent to it makes one (the faucet does it on Testnet).
     if (!snapshot) {
       return network === "testnet" ? (
-        <a href={TEST_FAUCETS.hbar} target="_blank" rel="noopener" className="text-button-3 text-accent1">
+        <a href={TEST_FAUCETS.hbar} target="_blank" rel="noopener" className="text-button-3 text-accent1-ink">
           {fixCopy}
         </a>
       ) : (
@@ -246,7 +246,7 @@ function Fix({
       );
     }
     return network === "testnet" ? (
-      <a href={TEST_FAUCETS.hbar} target="_blank" rel="noopener" className="text-button-3 text-accent1">
+      <a href={TEST_FAUCETS.hbar} target="_blank" rel="noopener" className="text-button-3 text-accent1-ink">
         {fixCopy}
       </a>
     ) : (

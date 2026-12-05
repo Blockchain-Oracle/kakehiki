@@ -169,7 +169,7 @@ function RecentActivity({ accountId, resolving }: { accountId: string | null; re
       )}
       <Link
         href="/portfolio/activity"
-        className="-mx-2 mt-2 inline-flex min-h-10 items-center gap-2 rounded-12 px-2 text-body-2 text-accent1 hover:bg-surface2 [&_svg]:size-4"
+        className="-mx-2 mt-2 inline-flex min-h-10 items-center gap-2 rounded-12 px-2 text-body-2 text-accent1-ink hover:bg-surface2 [&_svg]:size-4"
       >
         {ACTIVITY.seeAll}
         <ArrowRight />

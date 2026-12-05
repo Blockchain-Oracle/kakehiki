@@ -11,7 +11,7 @@ function withLinks(text: string): ReactNode[] {
     const [whole, label, href] = match;
     parts.push(text.slice(last, match.index));
     parts.push(
-      <a key={href} href={href} target="_blank" rel="noreferrer" className="text-accent1 hover:underline">
+      <a key={href} href={href} target="_blank" rel="noreferrer" className="text-accent1-ink hover:underline">
         {label}
       </a>,
     );

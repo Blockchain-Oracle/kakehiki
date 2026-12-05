@@ -228,7 +228,7 @@ function Funded({ usdcMissing, onFirstRound }: { usdcMissing: boolean; onFirstRo
       {usdcMissing ? (
         <p className="pt-3 text-body-3 text-neutral2">
           {TEST_ACCOUNT_COPY.usdcMissing}{" "}
-          <a href={TEST_FAUCETS.usdc} target="_blank" rel="noopener" className="text-accent1">
+          <a href={TEST_FAUCETS.usdc} target="_blank" rel="noopener" className="text-accent1-ink">
             {TEST_ACCOUNT_COPY.circleFaucet}
           </a>
         </p>

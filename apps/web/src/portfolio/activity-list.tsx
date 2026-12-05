@@ -85,7 +85,7 @@ function Rows({ account }: { account: ActiveAccount }) {
           </button>
         ))}
         {pending > 0 ? (
-          <span className="ml-auto flex items-center gap-1.5 text-body-3 text-accent1">
+          <span className="ml-auto flex items-center gap-1.5 text-body-3 text-accent1-ink">
             <span
               aria-hidden
               className="size-3.5 animate-spin rounded-full border-2 border-accent1 border-r-transparent"

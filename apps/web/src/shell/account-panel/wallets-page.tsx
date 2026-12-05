@@ -56,7 +56,7 @@ export function WalletsPage() {
                     {networkName(account.walletNetwork)}
                   </span>
                 </span>
-                {chosen ? <Check className="size-5 text-accent1" /> : null}
+                {chosen ? <Check className="size-5 text-accent1-ink" /> : null}
               </button>
             </li>
           );

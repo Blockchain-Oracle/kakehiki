@@ -125,7 +125,7 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
                 className={cn(
                   "min-h-9 rounded-full border px-3 text-button-3 transition-colors",
                   preset === option
-                    ? "border-accent1 bg-accent2 text-accent1"
+                    ? "border-accent1 bg-accent2 text-accent1-ink"
                     : "border-surface3 text-neutral1 hover:bg-surface2",
                 )}
               >

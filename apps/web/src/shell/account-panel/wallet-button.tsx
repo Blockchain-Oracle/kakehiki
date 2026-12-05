@@ -48,7 +48,7 @@ export function WalletButton({
           <AccountAvatar seed={active.accountId ?? active.evmAddress ?? active.key} size={28} />
         </span>
         {pending > 0 ? (
-          <span className="flex min-w-0 items-center gap-1.5 text-accent1">
+          <span className="flex min-w-0 items-center gap-1.5 text-accent1-ink">
             <span
               aria-hidden
               className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent1 border-r-transparent"

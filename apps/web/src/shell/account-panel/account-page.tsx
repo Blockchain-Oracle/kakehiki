@@ -109,7 +109,7 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
       ) : null}
 
       <div className="mt-3">
-        {fresh === account.key ? <p className="text-body-3 text-accent1">{CONNECT.isThisYou}</p> : null}
+        {fresh === account.key ? <p className="text-body-3 text-accent1-ink">{CONNECT.isThisYou}</p> : null}
         <div className="flex items-center gap-1">
           <h2 className="truncate text-heading-3 text-neutral1">
             {accountId ?? shortAddress(account.evmAddress ?? "")}
@@ -259,7 +259,7 @@ function LatestActivity({ accountId }: { accountId: string }) {
     <section className="mt-5" aria-busy={pending > 0 || undefined}>
       <h3 className="pb-1 text-body-3 text-neutral2">
         {ACTIVITY.latest}
-        {pending > 0 ? <span className="text-accent1"> · {ACTIVITY.pending(pending)}</span> : null}
+        {pending > 0 ? <span className="text-accent1-ink"> · {ACTIVITY.pending(pending)}</span> : null}
       </h3>
       {activity.isError ? (
         <button
@@ -372,7 +372,7 @@ function ActionTile({
       onClick={onClick}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className="flex min-h-20 flex-col items-start justify-between gap-2 rounded-16 bg-surface2 p-3 text-left transition-colors hover:bg-surface3 disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-5 [&_svg]:text-accent1"
+      className="flex min-h-20 flex-col items-start justify-between gap-2 rounded-16 bg-surface2 p-3 text-left transition-colors hover:bg-surface3 disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-5 [&_svg]:text-accent1-ink"
     >
       {loading ? (
         <span

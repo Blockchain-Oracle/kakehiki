@@ -27,6 +27,8 @@
   --neutral3-hovered: rgb(19 19 19 / 0.55);
   --accent1: #ff37c7;
   --accent1-hovered: #e500a5;
+  /* Pink as text on white or on its tint: the brand pink measures about 3:1 there, this one 5.2:1 (4.9:1 on the tint). */
+  --accent1-ink: #cc0096;
   --accent2: rgb(255 55 199 / 0.08);
   --accent2-hovered: rgb(255 55 199 / 0.12);
   --accent2-solid: #fff3fc;
@@ -79,6 +81,8 @@
   --neutral3: rgb(255 255 255 / 0.38);
   --neutral3-hovered: rgb(255 255 255 / 0.58);
   --accent2-solid: #261621;
+  /* On dark the brand pink already reads at 5.4:1. */
+  --accent1-ink: #ff37c7;
   --success: #21c95e;
   --success-hovered: #15863c;
   --success-secondary: rgb(33 201 94 / 0.12);
@@ -114,6 +118,7 @@
   --color-neutral3-hovered: var(--neutral3-hovered);
   --color-accent1: var(--accent1);
   --color-accent1-hovered: var(--accent1-hovered);
+  --color-accent1-ink: var(--accent1-ink);
   --color-accent2: var(--accent2);
   --color-accent2-hovered: var(--accent2-hovered);
   --color-accent2-solid: var(--accent2-solid);

@@ -204,7 +204,7 @@ function WalletRow({
         <span
           className={cn(
             "rounded-6 px-1.5 py-0.5 text-body-4",
-            option.recent ? "bg-accent2 text-accent1" : "bg-surface3 text-neutral2",
+            option.recent ? "bg-accent2 text-accent1-ink" : "bg-surface3 text-neutral2",
           )}
         >
           {tag}

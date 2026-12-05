@@ -36,7 +36,7 @@ export function Toaster() {
           title: "text-body-2 text-neutral1",
           description: "text-body-3 text-neutral2",
           actionButton:
-            "shrink-0 self-center rounded-12 px-2 py-1 text-button-3 text-accent1 hover:bg-accent2",
+            "shrink-0 self-center rounded-12 px-2 py-1 text-button-3 text-accent1-ink hover:bg-accent2",
           icon: "mt-0.5 size-5 shrink-0 [&_svg]:size-5",
           error: "[&_[data-title]]:text-critical [&_[data-icon]]:text-critical",
           success: "[&_[data-icon]]:text-success",

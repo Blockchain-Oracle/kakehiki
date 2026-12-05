@@ -100,7 +100,7 @@ function MenuSection({
                 <span
                   className={cn(
                     "flex size-10 shrink-0 items-center justify-center rounded-12 bg-surface2 md:bg-surface1 [&_svg]:size-5",
-                    active ? "text-accent1" : "text-neutral1",
+                    active ? "text-accent1-ink" : "text-neutral1",
                   )}
                 >
                   <Icon />

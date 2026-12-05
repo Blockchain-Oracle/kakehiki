@@ -145,7 +145,7 @@ export function SendPage({ account }: { account: ActiveAccount }) {
             href={hashscanTx(network, txId)}
             target="_blank"
             rel="noopener"
-            className="text-body-3 text-accent1"
+            className="text-body-3 text-accent1-ink"
           >
             {ACCOUNT.onHashScan}
           </a>
