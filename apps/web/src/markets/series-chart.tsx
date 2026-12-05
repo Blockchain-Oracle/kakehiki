@@ -7,6 +7,7 @@ import { ChartCandlestick, ChartSpline } from "lucide-react";
 import { useState } from "react";
 import { MARKETS, SERIES } from "@/copy/web";
 import { cn } from "@/kit/cn";
+import { SpanTabs } from "@/kit/span-tabs";
 import { BarsChart } from "./bars-chart";
 import type { ChartFace } from "./chart-faces";
 import { type Bar, HISTORY_INTERVALS, type HistoryInterval, INTERVAL_NAMES } from "./history";
@@ -114,25 +115,7 @@ export function SeriesChart({
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <RadioGroup
-          value={range}
-          onValueChange={(next) => setRange(next as Range)}
-          aria-label={SERIES.chart.range}
-          className="flex gap-1"
-        >
-          {ranges.map((r) => (
-            <Radio.Root
-              key={r.value}
-              value={r.value}
-              className={cn(
-                "min-h-8 rounded-12 px-3 text-button-4 tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-neutral1",
-                "text-neutral2 hover:bg-surface2 hover:text-neutral1 data-checked:bg-surface3 data-checked:text-neutral1",
-              )}
-            >
-              {r.label}
-            </Radio.Root>
-          ))}
-        </RadioGroup>
+        <SpanTabs value={range} onValueChange={setRange} options={ranges} label={SERIES.chart.range} />
         <RadioGroup
           value={style}
           onValueChange={(next) => setStyle(next as Style)}
