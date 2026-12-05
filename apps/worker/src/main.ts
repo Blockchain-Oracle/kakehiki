@@ -4,13 +4,19 @@
  * market status (oracle age, Chainlink band, vault, breakers) and Coinbase candles. The archiver runs apart
  * (src/archiver.ts) with its own key and its own feed.
  */
-import { HOUSE_RULES, LEDGER_POST_EVERY_MS, NETWORKS } from "@kakehiki/core";
+import { HOUSE_RULES, LEDGER_POST_EVERY_MS, NETWORKS, NEWS_POLL_MS } from "@kakehiki/core";
 import { createDb, savePrices } from "@kakehiki/db";
 import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
 import { Reconciler } from "./activity/reconciler";
 import { DecisionLog } from "./agents/decisions";
 import { Journal } from "./agents/journal";
+import { hasMasterKey } from "./agents/keys";
+import { MarketView } from "./agents/market-view";
+import { NewsDesk } from "./agents/news-desk";
+import { PolicyWatch } from "./agents/policy-watch";
+import { Provisioner } from "./agents/provision";
+import { AgentRunner } from "./agents/runner";
 import { startIndexer } from "./chain/indexer";
 import { Funder } from "./funder/funder";
 import { createHealthState, startHealthServer } from "./health";
@@ -33,6 +39,10 @@ const SWEEPS_EVERY_MS = 30_000;
 const STATUS_EVERY_MS = 5_000;
 const FUNDER_EVERY_MS = 1_000;
 const RECONCILE_EVERY_MS = 15_000;
+const AGENTS_EVERY_MS = 5_000;
+const PROVISION_EVERY_MS = 3_000;
+const POLICY_EVERY_MS = 10_000;
+const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
 /** Each finished day of the House's books is posted to its topic on the first pass after it settles. */
 const TINYBARS_PER_HBAR = 100_000_000;
 
@@ -46,6 +56,11 @@ const health = createHealthState();
 const stopHealth = startHealthServer(health, pool);
 const stops: (() => void)[] = [startCandles(db)];
 const closers: (() => void)[] = [];
+
+// Headlines for every agent, once a minute (the keyless RSS set).
+const news = new NewsDesk(db);
+stops.push(every(NEWS_POLL_MS, () => news.tick()));
+health.sections.news = () => ({ lastReadMs: news.lastReadMs, failed: news.failed });
 
 for (const network of NETWORKS) {
   const store = new ProofStore();
@@ -77,6 +92,29 @@ for (const network of NETWORKS) {
   if (!market) {
     console.log(`[worker:${network}] no deployment: prices and status only`);
     continue;
+  }
+
+  // Agents (S03): published by the provisioner from the agents role (our operator pays each new account), live once
+  // their owner's policy is on chain, run by the runner from their own sealed keys.
+  const agentsRole = roleFromEnv("AGENTS", network);
+  if (agentsRole && hasMasterKey()) {
+    const provisioner = new Provisioner(db, network, agentsRole, APP_URL);
+    stops.push(every(PROVISION_EVERY_MS, () => provisioner.tick()));
+    const watch = new PolicyWatch(db, network, market);
+    stops.push(every(POLICY_EVERY_MS, () => watch.tick()));
+    const runner = new AgentRunner(db, network, market, new MarketView(db, network, market));
+    stops.push(every(AGENTS_EVERY_MS, () => runner.tick()));
+    closers.push(() => runner.close());
+    health.sections[`agents:${network}`] = () => ({
+      ...runner.health,
+      provisioner: provisioner.lastError,
+      policy: watch.lastError,
+    });
+    console.log(`[worker:${network}] agents from ${agentsRole.accountId}`);
+  } else {
+    console.warn(
+      `[worker:${network}] KAKEHIKI_AGENTS_${network.toUpperCase()}_* or the master key not set: no agents`,
+    );
   }
 
   const role = roleFromEnv("HOUSE", network);

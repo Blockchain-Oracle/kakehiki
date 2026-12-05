@@ -95,6 +95,8 @@ export class DecisionLog {
               },
               checks: { list: fields.checks, feeds: fields.feeds },
               model: fields.model,
+              memoryHash: fields.mem ?? null,
+              chance: fields.chance ?? null,
               prevHash: stored.prev,
               recordHash: stored.hash,
               executionState: fields.outcome === "act" ? "requested" : null,

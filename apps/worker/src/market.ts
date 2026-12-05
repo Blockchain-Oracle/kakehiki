@@ -43,7 +43,7 @@ export interface Role extends Operator {
  * KAKEHIKI_HOUSE_TESTNET_ACCOUNT, KAKEHIKI_HOUSE_TESTNET_KEY, KAKEHIKI_HOUSE_TESTNET_TOPIC (and ARCHIVER, MAINNET).
  * A role without its account and key doesn't run on that network; the poller and indexer still do.
  */
-export function roleFromEnv(role: "HOUSE" | "ARCHIVER" | "FUNDER", network: Network): Role | null {
+export function roleFromEnv(role: "HOUSE" | "ARCHIVER" | "FUNDER" | "AGENTS", network: Network): Role | null {
   const prefix = `KAKEHIKI_${role}_${network.toUpperCase()}`;
   const accountId = process.env[`${prefix}_ACCOUNT`];
   const key = process.env[`${prefix}_KEY`];
