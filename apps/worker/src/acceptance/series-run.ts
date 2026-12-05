@@ -12,13 +12,10 @@
  *   set -a; . ~/.secrets/kakehiki/roles-testnet.env; set +a
  *   cd apps/worker && pnpm exec tsx src/acceptance/series-run.ts [--stake 0.3]
  */
-import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { ASSETS, type Asset, NETWORK_CONFIG, roundBookAbi, SUPRA_PAIRS, usd } from "@kakehiki/core";
-import { publicClient } from "@kakehiki/hedera";
-import type { Hex } from "viem";
-import { privateKeyToAddress } from "viem/accounts";
-import { Desk, dollars, type Held, type MarketLog, S, share, sleep, utc } from "./desk";
+import { ASSETS, type Asset, SUPRA_PAIRS, usd } from "@kakehiki/core";
+import { Desk, dollars, type Held, S, share, sleep, utc } from "./desk";
+import { type Args, Ledger, scopeOf, writeRun } from "./report";
 
 const NETWORK = "testnet" as const;
 const FIVE = 300;
@@ -31,11 +28,13 @@ const LIVE_LAST_S = 75;
 /** Rounds pay from 31 s after their end; give the keeper this long. */
 const PAY_GRACE_S = 300;
 
-const { values } = parseArgs({ options: { stake: { type: "string" } } });
+const { values } = parseArgs({ options: { stake: { type: "string" }, resume: { type: "string" } } });
 const desk = Desk.fromEnv(NETWORK);
 const limits = await desk.limits();
 const stake = values.stake ? usd(Number(values.stake)) : limits.minStake;
-const startedMs = Date.now();
+/** `--resume <boundary seconds>`: the next-lane entries for that boundary are on chain; carry on from them. */
+const resumeAt = values.resume ? Number(values.resume) : null;
+const startedMs = resumeAt ? (resumeAt - NEXT_LEAD_S - 30) * S : Date.now();
 const usdcBefore = await desk.usdcBalance();
 const hbarBefore = await desk.hbarBalance();
 const need = 18n * stake;
@@ -47,19 +46,10 @@ console.log(
   `caps: ${dollars(limits.perTrade)} a trade, ${dollars(limits.perPosition)} a position, ${dollars(limits.perSide)} a side, ` +
     `${dollars(limits.openRiskCap)} open; stake ${dollars(stake)}`,
 );
-if (usdcBefore < need)
+if (!resumeAt && usdcBefore < need)
   throw new Error(`The run needs ${dollars(need)} USDC in flight; the trader has ${dollars(usdcBefore)}`);
 if (hbarBefore < 8) throw new Error(`The trader needs about 8 HBAR for gas; it has ${hbarBefore.toFixed(2)}`);
 await desk.allowVault(usd(50));
-
-// The coincident boundary: the next quarter hour with room to send the next-lane entries first.
-const nowS = Math.floor(Date.now() / S);
-let B = Math.ceil(nowS / FIFTEEN) * FIFTEEN;
-if (B - nowS < 75) B += FIFTEEN;
-console.log(
-  `boundary ${utc(B * S)} UTC: 5- and 15-minute rounds start together; entries from ${utc((B - NEXT_LEAD_S) * S)}`,
-);
-await sleep((B - NEXT_LEAD_S) * S - Date.now());
 
 const held: Held[] = [];
 const say = (h: Held, extra = "") =>
@@ -68,15 +58,32 @@ const say = (h: Held, extra = "") =>
       `${dollars(h.stake)} at ${share(h.price).toFixed(4)} pays ${dollars(h.payout)} · ${h.entryHash}${extra}`,
   );
 
-// 1. Next lane: both sides of all six series, every round starting at B.
-for (const asset of ASSETS) {
-  for (const cadence of [FIVE, FIFTEEN]) {
-    for (const up of [true, false]) {
-      if (Date.now() > (B - NEXT_LAST_S) * S)
-        throw new Error("The next lane closed before the twelve entries were in");
-      const h = await desk.enterNext(asset, cadence, B, up, stake);
-      held.push(h);
-      say(h);
+// The coincident boundary: the next quarter hour with room to send the next-lane entries first.
+const nowS = Math.floor(Date.now() / S);
+let B = resumeAt ?? Math.ceil(nowS / FIFTEEN) * FIFTEEN;
+if (resumeAt) {
+  if (B % FIFTEEN !== 0) throw new Error(`--resume ${B} is not a quarter-hour boundary`);
+  held.push(...(await desk.nextLaneSince(startedMs)).filter((h) => h.startTs === B));
+  console.log(`resuming at ${utc(B * S)} UTC with ${held.length} next-lane positions already on chain`);
+  for (const h of held) say(h);
+  if (held.length !== 12) throw new Error(`Expected the 12 next-lane positions at ${utc(B * S)}`);
+} else {
+  if (B - nowS < 75) B += FIFTEEN;
+  console.log(
+    `boundary ${utc(B * S)} UTC: 5- and 15-minute rounds start together; entries from ${utc((B - NEXT_LEAD_S) * S)}`,
+  );
+  await sleep((B - NEXT_LEAD_S) * S - Date.now());
+
+  // 1. Next lane: both sides of all six series, every round starting at B.
+  for (const asset of ASSETS) {
+    for (const cadence of [FIVE, FIFTEEN]) {
+      for (const up of [true, false]) {
+        if (Date.now() > (B - NEXT_LAST_S) * S)
+          throw new Error("The next lane closed before the twelve entries were in");
+        const h = await desk.enterNext(asset, cadence, B, up, stake);
+        held.push(h);
+        say(h);
+      }
     }
   }
 }
@@ -128,158 +135,46 @@ const outcomes = new Map([...fiveOutcomes, ...fifteenOutcomes]);
 await sleep(10 * S);
 const usdcAfter = await desk.usdcBalance();
 const hbarAfter = await desk.hbarBalance();
-const book = desk.contracts.RoundBook.address as Hex;
-const gate = desk.contracts.PriceGate.address as Hex;
-const [bookLogs, gateLogs] = await Promise.all([
-  desk.logs(book, startedMs - 5 * S, Date.now()),
-  desk.logs(gate, (B - 5) * S, Date.now()),
-]);
-const house = (
-  (await publicClient(NETWORK).readContract({
-    address: book,
-    abi: roundBookAbi,
-    functionName: "house",
-  })) as Hex
-).toLowerCase();
-const archiverKey = process.env.KAKEHIKI_ARCHIVER_TESTNET_KEY;
-const archiver = archiverKey ? privateKeyToAddress(archiverKey as Hex).toLowerCase() : null;
-const names = new Map<string, string>([
-  [desk.address.toLowerCase(), "trader"],
-  [house, "House"],
-]);
-if (archiver) names.set(archiver, "archiver");
-const senders = new Map<Hex, string>();
-async function who(hash: Hex): Promise<string> {
-  const known = senders.get(hash);
-  if (known) return known;
-  const from = await desk.senderOf(hash);
-  const name = from ? (names.get(from) ?? from) : "?";
-  senders.set(hash, name);
-  return name;
-}
-
-const positionIds = new Set(held.map((h) => h.positionId));
-const requestIds = new Set(held.flatMap((h) => (h.requestId ? [h.requestId] : [])));
 const roundIdx = new Set<number>();
 for (const h of held) roundIdx.add((await desk.position(h.positionId)).round);
-const boundaries = new Set([B, B + FIVE, B + FIFTEEN]);
-const pairs = new Set<number>(Object.values(SUPRA_PAIRS));
+const ledger = new Ledger(desk);
+const events = await ledger.events(
+  startedMs - 5 * S,
+  Date.now(),
+  scopeOf(held, roundIdx, [B, B + FIVE, B + FIFTEEN]),
+);
 
-type Args = Record<string, unknown>;
-const mine = (log: MarketLog): boolean => {
-  const a = (log.event.args ?? {}) as Args;
-  if (typeof a.position === "bigint" && positionIds.has(a.position)) return true;
-  if (typeof a.request === "bigint" && requestIds.has(a.request)) return true;
-  if (typeof a.round === "number" && roundIdx.has(a.round)) return true;
-  if (typeof a.boundaryTs === "bigint" && typeof a.pair === "number")
-    return boundaries.has(Number(a.boundaryTs)) && pairs.has(a.pair);
-  return false;
-};
-const ledger = [...bookLogs, ...gateLogs].filter(mine).sort((x, y) => x.timestamp.localeCompare(y.timestamp));
-
-const hashscan = (hash: Hex) =>
-  `[${hash.slice(0, 10)}…](${NETWORK_CONFIG[NETWORK].hashscanUrl}/transaction/${hash})`;
-const describe = (log: MarketLog): string => {
-  const a = (log.event.args ?? {}) as Args;
-  switch (log.event.eventName) {
-    case "Entered":
-      return `position #${a.position} in round ${a.round}: ${a.up ? "Up" : "Down"} ${dollars(a.stake as bigint)} at ${share(a.price as bigint).toFixed(4)}, pays ${dollars(a.payout as bigint)}`;
-    case "EntryRequested":
-      return `request #${a.request} in round ${a.round}: ${a.up ? "Up" : "Down"} ${dollars(a.stake as bigint)} ≤ ${share(a.maxPrice as bigint).toFixed(4)}, reserves ${dollars(a.reserved as bigint)}`;
-    case "EntryFilled":
-      return `request #${a.request} → position #${a.position} at ${share(a.price as bigint).toFixed(4)} (observed ${utc(Number(a.observedMs))}.${String(Number(a.observedMs) % 1000).padStart(3, "0")}), pays ${dollars(a.payout as bigint)}, refund ${dollars(a.refund as bigint)}`;
-    case "NotFilled":
-      return `request #${a.request} not filled (reason ${a.reason}) at ${share(a.price as bigint).toFixed(4)}`;
-    case "RequestExpired":
-      return `request #${a.request} expired, refunded`;
-    case "RoundOpened":
-      return `round ${a.round} opened: ${ASSETS[Number(a.asset)]} ${Number(a.cadence) / 60}m from ${utc(Number(a.startTs) * S)}`;
-    case "RoundSettled":
-      return `round ${a.round} settled ${a.upWon ? "Up" : "Down"}: ${a.startPrice} → ${a.endPrice}, winners ${dollars(a.winnersPaid as bigint)}, House ${dollars(a.houseResult as bigint)}`;
-    case "RoundVoided":
-      return `round ${a.round} voided, refunds ${dollars(a.refunds as bigint)}`;
-    case "PositionPaid":
-      return `position #${a.position} paid ${dollars(a.amount as bigint)}${a.refund ? " (refund)" : ""}, HTS code ${a.code}`;
-    case "PriceRecorded":
-      return `${Object.entries(SUPRA_PAIRS).find(([, p]) => p === a.pair)?.[0]} at ${utc(Number(a.boundaryTs) * S)}: ${a.price} (×10^-${a.decimals}), observed +${Number(a.observedMs) - Number(a.boundaryTs) * S} ms${a.replaced ? ", replacing a later one" : ""}`;
-    default:
-      return log.event.eventName ?? "?";
-  }
-};
-
-const lines: string[] = [];
-lines.push(
+const lines: string[] = [
   `# S01 acceptance #4: all six series around ${utc(B * S)} UTC, ${new Date(B * S).toISOString().slice(0, 10)}`,
-);
-lines.push("");
-lines.push(
-  `Market ${desk.version} on ${NETWORK} (RoundBook \`${book}\`). Trader \`${desk.accountId}\` (\`${desk.address}\`), stake ${dollars(stake)} USDC.`,
-);
-lines.push(
+  "",
+  `Market ${desk.version} on ${NETWORK} (RoundBook \`${desk.contracts.RoundBook.address}\`). Trader \`${desk.accountId}\` (\`${desk.address}\`), stake ${dollars(stake)} USDC.`,
   `USDC ${dollars(usdcBefore)} → ${dollars(usdcAfter)} (${dollars(usdcAfter - usdcBefore)}); HBAR ${hbarBefore.toFixed(2)} → ${hbarAfter.toFixed(2)}.`,
-);
+];
 if (anomalies.length > 0) lines.push("", "Asked again:", ...anomalies.map((a) => `- ${a}`));
-lines.push(
-  "",
-  "## Positions",
-  "",
-  "| # | Series | Lane | Side | Stake | Price | Pays | Result | Entry |",
-  "|---|---|---|---|---|---|---|---|---|",
-);
-for (const h of held) {
-  lines.push(
-    `| ${h.positionId} | ${h.asset} ${h.cadence / 60}m | ${h.lane} | ${h.up ? "Up" : "Down"} | ${dollars(h.stake)} | ${share(h.price).toFixed(4)} | ${dollars(h.payout)} | ${outcomes.get(h.positionId)} | ${hashscan(h.entryHash)} |`,
-  );
-}
-lines.push(
-  "",
-  "## Every transaction, in consensus order",
-  "",
-  "| Time (UTC) | Sender | Event | Tx |",
-  "|---|---|---|---|",
-);
-for (const log of ledger) {
-  const time = new Date(Number(log.timestamp.split(".")[0]) * S).toISOString().slice(11, 19);
-  lines.push(
-    `| ${time}.${log.timestamp.split(".")[1]?.slice(0, 3)} | ${await who(log.hash)} | ${describe(log)} | ${hashscan(log.hash)} |`,
-  );
-}
-lines.push(
-  "",
-  "## The trader's own transactions",
-  "",
-  "| Action | Gas used | Fee (HBAR) | Tx |",
-  "|---|---|---|---|",
-);
-for (const t of desk.sent)
-  lines.push(`| ${t.action} | ${t.gasUsed} | ${t.feeHbar.toFixed(4)} | ${hashscan(t.hash)} |`);
+lines.push("", "## Positions", "", ...ledger.positionTable(held, outcomes));
+lines.push("", "## Every transaction, in consensus order", "", ...(await ledger.eventTable(events)));
+lines.push("", "## The trader's own transactions", "", ...ledger.sentTable());
 
 // One price per pair at B opens both the 5- and the 15-minute round.
-const atB = ledger.filter(
-  (l) => l.event.eventName === "PriceRecorded" && Number((l.event.args as Args).boundaryTs) === B,
-);
 lines.push("", "## One proof, both rounds", "");
 for (const asset of ASSETS) {
-  const recorded = atB.filter((l) => (l.event.args as Args).pair === SUPRA_PAIRS[asset]);
+  const recorded = events.filter(
+    (l) =>
+      l.event.eventName === "PriceRecorded" &&
+      Number((l.event.args as Args).boundaryTs) === B &&
+      (l.event.args as Args).pair === SUPRA_PAIRS[asset],
+  );
   const opened = await Promise.all([FIVE, FIFTEEN].map((c) => desk.roundIndex(asset, c, B)));
   const starts = opened.map((idx) => {
-    const settled = ledger.find(
+    const settled = events.find(
       (l) => l.event.eventName === "RoundSettled" && (l.event.args as Args).round === idx,
     );
     return settled ? String((settled.event.args as Args).startPrice) : "not settled";
   });
   lines.push(
-    `- ${asset}: ${recorded.length} price recorded at ${utc(B * S)} (${recorded.map((l) => hashscan(l.hash)).join(", ")}); ` +
+    `- ${asset}: ${recorded.length} price recorded at ${utc(B * S)} (${recorded.map((l) => ledger.hashscan(l.hash)).join(", ")}); ` +
       `the 5-minute round ${opened[0]} and the 15-minute round ${opened[1]} settled from opening prices ${starts.join(" and ")}` +
       `${starts[0] === starts[1] ? ", the same" : ", DIFFERENT"}.`,
   );
 }
-
-const dir = new URL("../../../../context/acceptance/runs/", import.meta.url);
-mkdirSync(dir, { recursive: true });
-const file = new URL(
-  `S01-4-series-${new Date(B * S).toISOString().slice(0, 16).replace(/[:T]/g, "")}.md`,
-  dir,
-);
-writeFileSync(file, `${lines.join("\n")}\n`);
-console.log(`\n${lines.join("\n")}\n\nwritten to ${file.pathname}`);
+writeRun("S01-4-series", B, lines);
