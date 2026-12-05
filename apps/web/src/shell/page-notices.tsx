@@ -65,7 +65,7 @@ export function NetworkLinkNotice() {
             disabled={!online}
             onClick={() => requestSwitch(linked as Network)}
           >
-            {online ? notice.fixCopy : SYSTEM.offline}
+            {online ? notice.fixCopy : SYSTEM.offlineAction(notice.fixCopy)}
           </Button>
         ) : null
       }

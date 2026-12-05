@@ -61,7 +61,7 @@ export function TestnetBadge() {
               requestSwitch("mainnet");
             }}
           >
-            {online ? NETWORK.switchTo("Mainnet") : SYSTEM.offline}
+            {online ? NETWORK.switchTo("Mainnet") : SYSTEM.offlineAction(NETWORK.switchTo("Mainnet"))}
           </Button>
           <Button
             fill
