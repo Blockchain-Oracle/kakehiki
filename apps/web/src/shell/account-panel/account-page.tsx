@@ -54,7 +54,9 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
 
   const hbar = snapshot.data ? Number(snapshot.data.tinybars) / HBAR_UNIT : null;
   const usdc = snapshot.data?.usdc != null ? Number(snapshot.data.usdc) / USDC_UNIT : 0;
-  const total = hbar !== null && price.data !== undefined ? usdc + hbar * price.data : null;
+  // WHBAR is HBAR wrapped by SaucerSwap, one for one, so it is valued at HBAR's price.
+  const whbar = snapshot.data?.whbar ? Number(snapshot.data.whbar) / HBAR_UNIT : 0;
+  const total = hbar !== null && price.data !== undefined ? usdc + (hbar + whbar) * price.data : null;
   const money = (text: string) => (hideAmounts ? HIDDEN : text);
 
   return (
@@ -190,6 +192,15 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
           value={snapshot.data?.usdc != null ? money(formatUsd(usdc)) : null}
           missing={snapshot.data ? snapshot.data.usdc === null : false}
         />
+        {snapshot.data?.whbar ? (
+          <BalanceRow
+            logo="/logos/hbar.svg"
+            symbol="WHBAR"
+            amount={money(formatHbar(snapshot.data.whbar))}
+            value={price.data !== undefined ? money(formatUsd(whbar * price.data)) : null}
+            logoClass="dark:invert"
+          />
+        ) : null}
       </section>
 
       {/* Once the mirror has answered: an address with no account yet still gets its first step and its fix. */}

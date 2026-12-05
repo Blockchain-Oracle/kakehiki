@@ -100,11 +100,26 @@ export function setSpendingLimit({ account, network, native }: Signer, units: bi
   });
 }
 
-export type SendToken = "HBAR" | "USDC";
+export type SendToken = "HBAR" | "USDC" | "WHBAR";
+
+/** The HTS token behind a send token; null for HBAR itself. */
+function tokenOf(network: Network, token: SendToken): EntityId | null {
+  if (token === "USDC") return NETWORK_CONFIG[network].usdc;
+  if (token === "WHBAR") return NETWORK_CONFIG[network].whbar;
+  return null;
+}
+
+/** Whether an account can receive this token now: HBAR always; a token when associated or a free slot takes it. */
+export function canReceive(account: AccountSnapshot, token: SendToken): boolean {
+  if (token === "HBAR") return true;
+  const held = token === "USDC" ? account.usdc : account.whbar;
+  return held !== null || account.autoAssociations !== 0;
+}
 
 /** The most the test account can send: HBAR net of a fee reserve, USDC whole. */
 export function maxSendable(snapshot: AccountSnapshot, token: SendToken): bigint {
   if (token === "USDC") return snapshot.usdc ?? BigInt(0);
+  if (token === "WHBAR") return snapshot.whbar ?? BigInt(0);
   const reserve = KEEP_TINYBARS;
   return snapshot.tinybars > reserve ? snapshot.tinybars - reserve : BigInt(0);
 }
@@ -113,12 +128,12 @@ export function maxSendable(snapshot: AccountSnapshot, token: SendToken): bigint
 const WEIBARS_PER_TINYBAR = TEN ** BigInt(10);
 
 /**
- * Send HBAR or USDC to an account (`0.0.x`) or EVM address, signed by the account's own path: a native transfer for
- * the test key and HashPack or Kabila's Hedera side; through wagmi otherwise, as an HBAR value transfer or the USDC
- * token's ERC-20 `transfer`. An EVM address with no account yet gets one from the HBAR that arrives.
+ * Send HBAR, USDC or WHBAR to an account (`0.0.x`) or EVM address, signed by the account's own path: a native
+ * transfer for the test key and HashPack or Kabila's Hedera side; through wagmi otherwise, as an HBAR value transfer
+ * or the token's ERC-20 `transfer`. An EVM address with no account yet gets one from the HBAR that arrives.
  */
 export function sendFunds({ account, network, native }: Signer, to: string, token: SendToken, units: bigint) {
-  const usdc = NETWORK_CONFIG[network].usdc;
+  const tokenId = tokenOf(network, token);
   if (native) {
     const from = account.accountId as string;
     return executeNative(account, network, (h) => {
@@ -126,21 +141,21 @@ export function sendFunds({ account, network, native }: Signer, to: string, toke
         ? h.AccountId.fromEvmAddress(0, 0, to)
         : h.AccountId.fromString(to);
       const tx = new h.TransferTransaction();
-      if (token === "HBAR") {
+      if (!tokenId) {
         const amount = h.Hbar.fromTinybars(units.toString());
         return tx.addHbarTransfer(from, amount.negated()).addHbarTransfer(destination, amount);
       }
       return tx
-        .addTokenTransfer(usdc, from, -Number(units))
-        .addTokenTransfer(usdc, destination, Number(units));
+        .addTokenTransfer(tokenId, from, -Number(units))
+        .addTokenTransfer(tokenId, destination, Number(units));
     });
   }
   const recipient = (to.startsWith("0x") ? to : entityIdToEvmAddress(to as EntityId)) as `0x${string}`;
-  if (token === "HBAR") return sendEvmValue(account, network, recipient, units * WEIBARS_PER_TINYBAR);
+  if (!tokenId) return sendEvmValue(account, network, recipient, units * WEIBARS_PER_TINYBAR);
   // No fixed gas here: Hedera charges at least 80% of the limit, and a transfer needs about 39k gas (estimated live
   // on 5 Dec), not the ~770k that associate and approve do. viem estimates it through the relay.
   return writeEvm(account, network, {
-    address: entityIdToEvmAddress(usdc),
+    address: entityIdToEvmAddress(tokenId),
     abi: erc20Abi,
     functionName: "transfer",
     args: [recipient, units],
@@ -148,28 +163,33 @@ export function sendFunds({ account, network, native }: Signer, to: string, toke
 }
 
 /**
- * Keep my work: the test account's HBAR (less the fee) and USDC go to the wallet in one transfer. USDC moves only when
- * the wallet can take it (associated, or free token slots); otherwise it stays and the caller says so.
+ * Keep my work: the test account's HBAR (less the fee), USDC and WHBAR go to the wallet in one transfer. A token moves
+ * only when the wallet can take it (associated, or free token slots); otherwise it stays and the caller says so.
  */
 export function moveTestFunds(
   signer: Signer,
   from: AccountSnapshot,
   to: AccountSnapshot,
 ): Promise<{ txId: string; usdcMoved: boolean }> {
-  const usdc = NETWORK_CONFIG[signer.network].usdc;
   const hbar = maxSendable(from, "HBAR");
-  const usdcUnits = from.usdc ?? BigInt(0);
-  const usdcMoved = usdcUnits > BigInt(0) && (to.usdc !== null || to.autoAssociations !== 0);
+  const moves = (["USDC", "WHBAR"] as const)
+    .map((token) => ({
+      token,
+      tokenId: tokenOf(signer.network, token) as EntityId,
+      units: maxSendable(from, token),
+    }))
+    .filter((move) => move.units > BigInt(0) && canReceive(to, move.token));
+  const usdcMoved = moves.some((move) => move.token === "USDC");
   return executeNative(signer.account, signer.network, (h) => {
     const amount = h.Hbar.fromTinybars(hbar.toString());
     const tx = new h.TransferTransaction()
       .addHbarTransfer(from.accountId, amount.negated())
       .addHbarTransfer(to.accountId, amount);
-    if (usdcMoved) {
-      tx.addTokenTransfer(usdc, from.accountId, -Number(usdcUnits)).addTokenTransfer(
-        usdc,
+    for (const move of moves) {
+      tx.addTokenTransfer(move.tokenId, from.accountId, -Number(move.units)).addTokenTransfer(
+        move.tokenId,
         to.accountId,
-        Number(usdcUnits),
+        Number(move.units),
       );
     }
     return tx;

@@ -16,6 +16,8 @@ export interface AccountSnapshot {
   tinybars: bigint;
   /** USDC in base units, or null when the account can't hold USDC yet (`usdc-not-allowed`). */
   usdc: bigint | null;
+  /** SaucerSwap's wrapped HBAR (8 decimals), or null when the account doesn't hold it. */
+  whbar: bigint | null;
   /** Free token slots: -1 unlimited, 0 none (a token must be associated before it can arrive). */
   autoAssociations: number;
 }
@@ -50,16 +52,24 @@ export async function readAccount(network: Network, idOrAddress: string): Promis
     `/accounts/${idOrAddress.toLowerCase()}?transactions=false`,
   );
   if (!account) return null;
-  const usdcId = NETWORK_CONFIG[network].usdc;
-  const tokens = await get<TokensJson>(network, `/accounts/${account.account}/tokens?token.id=${usdcId}`);
-  const usdc = tokens?.tokens.find((t) => t.token_id === usdcId);
+  // One token per query: the mirror's `token.id` filter takes one id, and an account may hold hundreds of tokens.
+  const balance = async (tokenId: EntityId) => {
+    const found = await get<TokensJson>(network, `/accounts/${account.account}/tokens?token.id=${tokenId}`);
+    const row = found?.tokens.find((t) => t.token_id === tokenId);
+    return row ? BigInt(row.balance) : null;
+  };
+  const [usdc, whbar] = await Promise.all([
+    balance(NETWORK_CONFIG[network].usdc),
+    balance(NETWORK_CONFIG[network].whbar),
+  ]);
   const type = account.key?._type;
   return {
     accountId: account.account,
     evmAddress: (account.evm_address?.toLowerCase() as Hex | undefined) ?? null,
     keyType: !type ? null : type === "ECDSA_SECP256K1" || type === "ED25519" ? type : "other",
     tinybars: BigInt(account.balance.balance),
-    usdc: usdc ? BigInt(usdc.balance) : null,
+    usdc,
+    whbar,
     autoAssociations: account.max_automatic_token_associations,
   };
 }

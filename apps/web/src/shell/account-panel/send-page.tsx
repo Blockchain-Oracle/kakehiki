@@ -11,7 +11,7 @@ import { cn } from "@/kit/cn";
 import { Segmented } from "@/kit/segmented";
 import { useOnline } from "@/live/online";
 import { useDeviceSettings } from "@/settings/store";
-import { maxSendable, type SendToken, sendFunds } from "@/wallet/account-actions";
+import { canReceive, maxSendable, type SendToken, sendFunds } from "@/wallet/account-actions";
 import { type ActiveAccount, useAccountSnapshot } from "@/wallet/active-account";
 import { declined } from "@/wallet/connect";
 import { readAccount } from "@/wallet/mirror";
@@ -22,14 +22,15 @@ import { PageHeader } from "./page-header";
 const TOKENS = [
   { value: "HBAR" as const, label: "HBAR" },
   { value: "USDC" as const, label: "USDC" },
+  { value: "WHBAR" as const, label: "WHBAR" },
 ];
 const ID = /^0\.0\.\d+$/;
 const EVM = /^0x[0-9a-fA-F]{40}$/;
 const CHECK_AFTER_MS = 400;
 
 /**
- * Send from the account, signed by its own path (the test key here, or the wallet): pick HBAR or USDC, an amount with
- * Max (net of the fee), a destination checked as you type (format, not this account, exists, can hold USDC), review,
+ * Send from the account, signed by its own path (the test key here, or the wallet): pick HBAR, USDC or WHBAR, an amount
+ * with Max (net of the fee), a destination checked as you type (format, not this account, exists, can hold it), review,
  * then the sent line with its HashScan link.
  */
 export function SendPage({ account }: { account: ActiveAccount }) {
@@ -53,8 +54,9 @@ export function SendPage({ account }: { account: ActiveAccount }) {
     return () => window.clearTimeout(timer);
   }, [to]);
 
-  const decimals = token === "HBAR" ? HBAR_DECIMALS : USDC_DECIMALS;
-  const format = (units: bigint) => (token === "HBAR" ? formatHbar(units) : formatUsdc(units));
+  // WHBAR is HBAR wrapped by SaucerSwap: the same 8 decimals.
+  const decimals = token === "USDC" ? USDC_DECIMALS : HBAR_DECIMALS;
+  const format = (units: bigint) => (token === "USDC" ? formatUsdc(units) : formatHbar(units));
   const max = snapshot.data ? maxSendable(snapshot.data, token) : BigInt(0);
   const units = toUnits(amountText, decimals);
   const tooMuch = units !== null && units > max;
@@ -75,9 +77,8 @@ export function SendPage({ account }: { account: ActiveAccount }) {
   else if (wellFormed && destination.isPending) toHint = { text: SEND.checking, ok: true };
   else if (destination.isError) toHint = { text: SEND.unknown, ok: false };
   else if (wellFormed && target === null)
-    toHint = { text: token === "USDC" ? SEND.noAccountUsdc : SEND.noAccount, ok: token === "HBAR" };
-  else if (target && token === "USDC" && target.usdc === null && target.autoAssociations === 0)
-    toHint = { text: SEND.cantHoldUsdc, ok: false };
+    toHint = { text: token === "HBAR" ? SEND.noAccount : SEND.noAccountToken, ok: token === "HBAR" };
+  else if (target && !canReceive(target, token)) toHint = { text: SEND.cantHold(token), ok: false };
   else if (target) toHint = { text: SEND.found, ok: true };
 
   const ready =

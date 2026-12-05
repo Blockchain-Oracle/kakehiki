@@ -20,7 +20,7 @@ const ZERO = BigInt(0);
 
 /**
  * Keep my work: a wallet connects on Testnet while this browser's test account still holds funds, so we offer to move
- * them (HBAR less the fee, and USDC when the wallet can hold it) in one transfer the test key signs. Asked once per
+ * them (HBAR less the fee, and USDC and WHBAR when the wallet can hold them) in one transfer the test key signs. Asked once per
  * wallet; "Keep separate" leaves both as they are. The test account's agents move with it once agents exist (S04).
  */
 export function KeepWorkModal() {
@@ -50,12 +50,13 @@ export function KeepWorkModal() {
 
   // A wallet that was just connected (not one restored on load), on Testnet, with a funded test account here.
   useEffect(() => {
-    if (!fresh || fresh === "test" || network !== "testnet" || !testSnapshot.data) return;
+    const funds = testSnapshot.data;
+    if (!fresh || fresh === "test" || network !== "testnet" || !funds) return;
     const wallet = all.find((a) => a.key === fresh);
     if (!wallet?.accountId || wallet.walletNetwork !== "testnet") return;
     const asked = new Set((sessionStorage.getItem(ASKED) ?? "").split(",").filter(Boolean));
     if (asked.has(wallet.accountId)) return;
-    const holds = maxSendable(testSnapshot.data, "HBAR") > ZERO || (testSnapshot.data.usdc ?? ZERO) > ZERO;
+    const holds = (["HBAR", "USDC", "WHBAR"] as const).some((token) => maxSendable(funds, token) > ZERO);
     if (!holds) return;
     asked.add(wallet.accountId);
     sessionStorage.setItem(ASKED, [...asked].join(","));
@@ -106,6 +107,7 @@ export function KeepWorkModal() {
         <p className="pb-4 text-body-2 text-neutral1 tabular-nums">
           {formatHbar(maxSendable(data, "HBAR"))} HBAR
           {data.usdc && data.usdc > ZERO ? ` · ${formatUsdc(data.usdc)} USDC` : ""}
+          {data.whbar && data.whbar > ZERO ? ` · ${formatHbar(data.whbar)} WHBAR` : ""}
         </p>
       ) : null}
       <div className="flex gap-2">
