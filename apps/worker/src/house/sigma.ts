@@ -22,7 +22,8 @@ export async function measureSigma(
              (array_agg(price::float8 / 10 ^ decimals order by observed_ms desc))[1] as p
       from prices
       where net = ${network} and observed_ms > ${nowMs - windowS * 1000}
-      group by asset, observed_ms / ${bucketMs}
+      -- By position: repeating the bucket expression would bind a second parameter, which Postgres won't match.
+      group by 1, 2
     ), r as (
       select asset, ln(p / lag(p) over w) as ret, bucket - lag(bucket) over w as gap
       from b window w as (partition by asset order by bucket)

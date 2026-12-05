@@ -122,10 +122,7 @@ export class HouseAgent {
       await work();
       this.health.lastError = null;
     } catch (error) {
-      this.health.lastError = {
-        atMs: Date.now(),
-        message: error instanceof Error ? error.message : String(error),
-      };
+      this.health.lastError = { atMs: Date.now(), message: describe(error) };
       console.error(`[house:${this.market.network}]`, this.health.lastError.message);
     } finally {
       this.busy = false;
@@ -461,6 +458,15 @@ export class HouseAgent {
       inputs,
     });
   }
+}
+
+/** An error and its causes on one line: a failed query's own message is the database's, under the driver's. */
+function describe(error: unknown): string {
+  const parts: string[] = [];
+  for (let e: unknown = error; e && parts.length < 4; e = (e as { cause?: unknown }).cause) {
+    parts.push(e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e));
+  }
+  return parts.join(" ← ");
 }
 
 /**
