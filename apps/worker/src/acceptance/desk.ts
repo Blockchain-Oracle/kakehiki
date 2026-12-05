@@ -499,6 +499,51 @@ export class Desk {
     }
   }
 
+  /** A live request as RoundBook keeps it: the stake it escrowed and the payout it reserved when it landed (D34). */
+  async request(requestId: bigint): Promise<{ stake: bigint; maxPayout: bigint }> {
+    const r = (await this.read(this.book, roundBookAbi, "requests", [requestId])) as {
+      stake: bigint;
+      maxPayout: bigint;
+    };
+    return { stake: BigInt(r.stake), maxPayout: BigInt(r.maxPayout) };
+  }
+
+  /**
+   * The transaction that ended a live request with `eventName` (whoever sent it), from the mirror, and what the vault
+   * paid the trader in that same transaction: the refund, read apart from anything else arriving in the wallet.
+   */
+  async endedBy(
+    requestId: bigint,
+    eventName: "NotFilled" | "RequestExpired",
+  ): Promise<{ hash: Hex; paid: bigint }> {
+    const [topic0, topic1] = encodeEventTopics({
+      abi: roundBookAbi,
+      eventName,
+      args: { request: requestId },
+    } as never);
+    const now = Date.now();
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const logs = await this.logs(
+        this.book,
+        now - 5 * 60 * S,
+        Date.now() + 60 * S,
+        `&topic0=${topic0}&topic1=${topic1}`,
+      );
+      const ended = logs.find((log) => log.event.eventName === eventName);
+      if (ended) return { hash: ended.hash, paid: await this.paidIn(ended.hash) };
+      await sleep(2 * POLL_MS);
+    }
+    throw new Error(`No ${eventName} for request ${requestId} on the mirror`);
+  }
+
+  /** What the vault paid the trader in one transaction (its `Payment` events to the trader). */
+  async paidIn(hash: Hex): Promise<bigint> {
+    const receipt = await publicClient(this.network).getTransactionReceipt({ hash });
+    return parseEventLogs({ abi: houseVaultAbi, logs: receipt.logs, eventName: "Payment" })
+      .filter((p) => p.args.to.toLowerCase() === this.address.toLowerCase())
+      .reduce((sum, p) => sum + p.args.amount, 0n);
+  }
+
   /** The `EntryFilled` of a request, from the mirror (the filler is whoever sent it). */
   async fillOf(requestId: bigint): Promise<{
     position: bigint;
