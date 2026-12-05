@@ -16,6 +16,7 @@ import { useDeviceSettings } from "@/settings/store";
 import { readSpendingLimit } from "./account-actions";
 import { type AccountSnapshot, readAccount, readHbarUsd } from "./mirror";
 import { testAccountStore } from "./test-account";
+import { holdingsUsd } from "./value";
 import { useWalletConnectSession } from "./WalletProvider";
 import { WALLETCONNECT_CONNECTOR_ID } from "./walletconnect-connector";
 import { identityFromPeer, METAMASK, TEST_WALLET, type WalletIdentity } from "./wallets";
@@ -237,14 +238,6 @@ export function accountValue(snapshot: AccountSnapshot | null | undefined, hbarU
   const usdc = snapshot?.usdc != null ? Number(snapshot.usdc) / 10 ** USDC_DECIMALS : 0;
   const whbar = snapshot?.whbar ? Number(snapshot.whbar) / 10 ** HBAR_DECIMALS : 0;
   // The total adds the values as each row shows them (cut to the cent), so the parts always add up to it.
-  const total =
-    hbar !== null && hbarUsd !== undefined
-      ? cents(usdc) + cents(hbar * hbarUsd) + cents(whbar * hbarUsd)
-      : null;
+  const total = hbar !== null && hbarUsd !== undefined ? holdingsUsd({ hbar, usdc, whbar }, hbarUsd) : null;
   return { hbar, usdc, whbar, total };
-}
-
-/** A dollar value cut to the cent, as `formatUsd` shows it. */
-function cents(dollars: number): number {
-  return Math.trunc(dollars * 100 + 1e-9) / 100;
 }
