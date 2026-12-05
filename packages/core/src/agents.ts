@@ -1,4 +1,5 @@
-import type { Asset } from "./assets";
+import { z } from "zod";
+import { ASSETS, type Asset } from "./assets";
 
 /**
  * Agents (PLAN F11–F19, flows/agents.md): every number an agent, its runner, the stepper and the board read. The
@@ -174,3 +175,46 @@ export const erc8004IdentityAbi = [
     ],
   },
 ] as const;
+
+/**
+ * What the Create agent stepper makes (flows/agents.md §1), checked the same way by the stepper, the API that saves it
+ * and the worker that publishes it. Limits are dollars; the owner signs them on chain at publish (AgentPolicy and the
+ * USDC allowance), so these are what is asked for, and the contract is what enforces them.
+ */
+export const agentDraftSchema = z.object({
+  kind: z.enum(AGENT_KINDS),
+  name: z
+    .string()
+    .trim()
+    .min(AGENT_RULES.nameMin)
+    .max(AGENT_RULES.nameMax)
+    .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u, "Letters, numbers, spaces and . _ ' - only"),
+  bio: z.string().trim().max(AGENT_RULES.bioMax),
+  picture: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("face"), roll: z.number().int().min(0).max(10_000) }),
+    z.object({
+      kind: z.literal("upload"),
+      mime: z.enum(["image/png", "image/webp", "image/jpeg"]),
+      // 256 px, cut in the browser: far under the 5 MB the owner may choose from.
+      base64: z.string().max(400_000),
+    }),
+  ]),
+  persona: z.enum(Object.keys(PERSONAS) as [Persona, ...Persona[]]),
+  instructions: z.string().trim().max(600),
+  inputs: z.object({
+    assets: z.array(z.enum(ASSETS)).min(1),
+    cadences: z.array(z.enum(["5m", "15m"])).min(1),
+    sources: z.array(z.enum(NEWS_SOURCES.map((s) => s.id) as [NewsSourceId, ...NewsSourceId[]])).min(1),
+    moveBps: z.number().int().min(5).max(500),
+  }),
+  autonomy: z.enum(AUTONOMY),
+  limits: z.object({
+    perTradeUsd: z.number().positive().max(100),
+    perDayUsd: z.number().positive().max(1000),
+    budgetUsd: z.number().positive().max(10_000),
+    /** The UTC day number (days since 1970) its policy stops; 0 for no end. */
+    expiresDay: z.number().int().min(0),
+  }),
+  copiedFrom: z.string().uuid().nullish(),
+});
+export type AgentDraft = z.infer<typeof agentDraftSchema>;

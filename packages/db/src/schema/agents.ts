@@ -304,3 +304,26 @@ export const thinkingPayments = pgTable(
   },
   (t) => [uniqueIndex("thinking_payments_day_idx").on(t.agentId, t.day)],
 );
+
+/**
+ * A test read from the Create agent stepper (flows/agents.md §1, step 6): the web saves the draft, the worker runs one
+ * decision on live data with nothing sent (it holds the model key and the market view), and stores what the agent
+ * saw, would do, the gate's checks and the thinking cost. The page reads it back by id.
+ */
+export const agentTestReads = pgTable(
+  "agent_test_reads",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    net: netEnum().notNull(),
+    owner: text().notNull(),
+    draft: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** `waiting`, `running`, `done`, `failed`. */
+    state: text().notNull(),
+    result: jsonb().$type<Record<string, unknown> | null>(),
+    error: text(),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("agent_test_reads_state_idx").on(t.net, t.state, t.createdAt)],
+);

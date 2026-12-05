@@ -17,6 +17,7 @@ import { NewsDesk } from "./agents/news-desk";
 import { PolicyWatch } from "./agents/policy-watch";
 import { Provisioner } from "./agents/provision";
 import { AgentRunner } from "./agents/runner";
+import { TestReads } from "./agents/test-read";
 import { startIndexer } from "./chain/indexer";
 import { Funder } from "./funder/funder";
 import { createHealthState, startHealthServer } from "./health";
@@ -40,6 +41,8 @@ const STATUS_EVERY_MS = 5_000;
 const FUNDER_EVERY_MS = 1_000;
 const RECONCILE_EVERY_MS = 15_000;
 const AGENTS_EVERY_MS = 5_000;
+/** The stepper waits on a test read: picked up within this. */
+const TEST_READ_EVERY_MS = 1_500;
 const PROVISION_EVERY_MS = 3_000;
 const POLICY_EVERY_MS = 10_000;
 const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
@@ -102,13 +105,17 @@ for (const network of NETWORKS) {
     stops.push(every(PROVISION_EVERY_MS, () => provisioner.tick()));
     const watch = new PolicyWatch(db, network, market);
     stops.push(every(POLICY_EVERY_MS, () => watch.tick()));
-    const runner = new AgentRunner(db, network, market, new MarketView(db, network, market));
+    const view = new MarketView(db, network, market);
+    const runner = new AgentRunner(db, network, market, view);
     stops.push(every(AGENTS_EVERY_MS, () => runner.tick()));
+    const testReads = new TestReads(db, network, view);
+    stops.push(every(TEST_READ_EVERY_MS, () => testReads.tick()));
     closers.push(() => runner.close());
     health.sections[`agents:${network}`] = () => ({
       ...runner.health,
       provisioner: provisioner.lastError,
       policy: watch.lastError,
+      testReads: testReads.lastError,
     });
     console.log(`[worker:${network}] agents from ${agentsRole.accountId}`);
   } else {
