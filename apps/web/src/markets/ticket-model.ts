@@ -151,15 +151,16 @@ export function ladder(input: {
   if (fees && !fees.done && fees.condition) {
     return { kind: "fix", label: fees.condition.fixCopy ?? "", condition: fees.condition };
   }
+  // A stop holds every new call on the series: say so before anyone picks a side or types an amount.
+  if (stop) {
+    const oracle = stop.id === "oracle-stale" || stop.id === "oracle-diverged";
+    return { kind: "disabled", label: oracle ? labels.paused : labels.callsPaused, condition: stop };
+  }
   if (!input.side) return { kind: "disabled", label: labels.chooseSide, condition: null };
   if (input.amount <= 0) return { kind: "disabled", label: labels.enterAmount, condition: null };
   if (input.check) {
     const label = input.check.id === "balance-short" ? labels.notEnough : input.check.copy;
     return { kind: "disabled", label, condition: input.check };
-  }
-  if (stop) {
-    const oracle = stop.id === "oracle-stale" || stop.id === "oracle-diverged";
-    return { kind: "disabled", label: oracle ? labels.paused : labels.callsPaused, condition: stop };
   }
   if (input.closed) return { kind: "disabled", label: labels.closed, condition: input.closed };
   return { kind: "review", label: labels.review };

@@ -53,10 +53,13 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
     else if (button.kind === "fix") fix.run(button.condition);
     else if (button.kind === "review") ticket.setReviewOpen(true);
   };
+  // Why the button can't go, once; a series-wide stop is said even before an account is connected.
   const said: Condition | null =
     button.kind === "disabled" && button.condition && button.condition.id !== ticket.check?.id
       ? button.condition
-      : null;
+      : button.kind === "connect" || button.kind === "busy"
+        ? ticket.stop
+        : null;
 
   return (
     <section
