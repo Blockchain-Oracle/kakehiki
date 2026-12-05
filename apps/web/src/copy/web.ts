@@ -109,8 +109,15 @@ export const ACCOUNT = {
 /** The test account (flows/money.md §2), Testnet only. */
 export const TEST_ACCOUNT_COPY = {
   offerTitle: "Your own test account",
-  offerBody: (hbar: number, usdc: number) =>
-    `Hedera Testnet · ${hbar} test HBAR and ${usdc} test USDC · free. The key stays in this browser.`,
+  grant: (amount: number, symbol: string) => `${amount} test ${symbol}`,
+  offerLine: "Hedera Testnet · free · the key stays in this browser",
+  /** `{terms}` and `{privacy}` become links. */
+  legal: "By creating one you agree to the {terms} and {privacy}",
+  refusedTitles: {
+    "test-funds-out": "Test accounts paused",
+    "test-account-limit": "You already have one",
+    "test-account-ip-limit": "No more test accounts today",
+  },
   create: "Create",
   connectInstead: "Connect a wallet instead",
   creatingTitle: "Making your test account",

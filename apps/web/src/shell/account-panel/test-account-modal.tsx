@@ -10,6 +10,7 @@ import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { LOGO_DATA } from "@/kit/logo-data";
 import { Modal } from "@/kit/sheet";
+import { TokenLogo } from "@/kit/token-logo";
 import { markFresh, setActiveSource, useAccountSnapshot } from "@/wallet/active-account";
 import { hashscanTx } from "@/wallet/sign";
 import {
@@ -21,6 +22,7 @@ import {
 } from "@/wallet/test-account";
 import { TEST_WALLET } from "@/wallet/wallets";
 import { useShell } from "../shell-state";
+import { LegalLine } from "./legal-line";
 
 /** How long "You're funded" stays before the modal closes by itself. */
 const FUNDED_MS = 8_000;
@@ -69,7 +71,9 @@ export function TestAccountModal() {
       ? TEST_ACCOUNT_COPY.creatingTitle
       : state.status === "failed"
         ? TEST_ACCOUNT_COPY.failedTitle
-        : TEST_ACCOUNT_COPY.offerTitle;
+        : state.status === "refused" && state.condition
+          ? TEST_ACCOUNT_COPY.refusedTitles[state.condition]
+          : TEST_ACCOUNT_COPY.offerTitle;
 
   return (
     <Modal open={testAccountOpen} onOpenChange={close} title={title}>
@@ -114,9 +118,11 @@ export function TestAccountModal() {
         </div>
       ) : (
         <div>
-          <p className="text-body-2 text-neutral2">
-            {TEST_ACCOUNT_COPY.offerBody(TEST_ACCOUNT.grant.hbar, TEST_ACCOUNT.grant.usdc)}
-          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Grant amount={TEST_ACCOUNT.grant.hbar} symbol="HBAR" />
+            <Grant amount={TEST_ACCOUNT.grant.usdc} symbol="USDC" />
+          </div>
+          <p className="pt-3 text-body-3 text-neutral2">{TEST_ACCOUNT_COPY.offerLine}</p>
           <div className="mt-5 flex gap-2">
             <Button emphasis="secondary" fill onClick={toWallet}>
               {TEST_ACCOUNT_COPY.connectInstead}
@@ -130,9 +136,24 @@ export function TestAccountModal() {
               {TEST_ACCOUNT_COPY.create}
             </Button>
           </div>
+          <p className="pt-3 text-center text-body-4 text-neutral2">
+            <LegalLine template={TEST_ACCOUNT_COPY.legal} />
+          </p>
         </div>
       )}
     </Modal>
+  );
+}
+
+/** One token the test account starts with: its logo and the amount, the way a balance row shows it. */
+function Grant({ amount, symbol }: { amount: number; symbol: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-16 bg-surface2 p-3">
+      <TokenLogo symbol={symbol} className="size-8" />
+      <span className="text-body-2 text-neutral1 tabular-nums">
+        {TEST_ACCOUNT_COPY.grant(amount, symbol)}
+      </span>
+    </div>
   );
 }
 

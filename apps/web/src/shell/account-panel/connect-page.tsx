@@ -1,7 +1,6 @@
 "use client";
 
 import { Plus, Settings } from "lucide-react";
-import Link from "next/link";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { ACCOUNT, CONNECT, PANEL, SYSTEM } from "@/copy/web";
@@ -22,6 +21,7 @@ import {
   type WalletOption,
 } from "@/wallet/connect";
 import { useShell } from "../shell-state";
+import { LegalLine } from "./legal-line";
 
 /**
  * The panel before anything is connected: every wallet in one grouped list (HashPack and Kabila by QR or app, MetaMask
@@ -148,7 +148,7 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
       ) : null}
       {embedded ? null : (
         <p className="mt-4 text-center text-body-4 text-neutral2">
-          <Legal />
+          <LegalLine template={CONNECT.legal} />
         </p>
       )}
     </div>
@@ -211,24 +211,5 @@ function WalletRow({
         </span>
       ) : null}
     </button>
-  );
-}
-
-/** "By connecting you agree to the Terms and Privacy", with both as links. */
-function Legal() {
-  const [before, rest = ""] = CONNECT.legal.split("{terms}");
-  const [middle, after = ""] = rest.split("{privacy}");
-  return (
-    <>
-      {before}
-      <Link href="/terms" className="text-neutral1 underline-offset-2 hover:underline">
-        {CONNECT.terms}
-      </Link>
-      {middle}
-      <Link href="/privacy" className="text-neutral1 underline-offset-2 hover:underline">
-        {CONNECT.privacy}
-      </Link>
-      {after}
-    </>
   );
 }
