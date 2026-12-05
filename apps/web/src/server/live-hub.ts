@@ -76,10 +76,14 @@ class LiveHub {
     };
   }
 
-  /** The newest status row for a network: from the poll's memory while it runs, otherwise read now. */
+  /**
+   * The newest status row for a network: from the poll's memory while the poll keeps it fresh (someone streams that
+   * network), otherwise read now. The poll skips a network nobody streams, so its memory would otherwise go stale.
+   */
   async status(net: Network): Promise<{ status: LiveStatus; atMs: number } | null> {
     const known = this.statuses.get(net);
-    if (known) return known;
+    const polled = this.statusTimer !== null && (this.subscribers.get(net)?.size ?? 0) > 0;
+    if (known && polled) return known;
     const row = await readMarketStatus(db(), net);
     if (!row) return null;
     const fresh = { status: stripContracts(row.data), atMs: row.updatedAtMs };
