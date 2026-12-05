@@ -81,7 +81,12 @@ function watch(): () => void {
 export const deviceSettings = {
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
-    stopWatching ??= watch();
+    if (!stopWatching) {
+      // React may have rendered <html> afresh (a client render after a server error drops the attributes the head
+      // script set), so the first listener applies them again.
+      applyToDocument(deviceSettings.get());
+      stopWatching = watch();
+    }
     return () => {
       listeners.delete(listener);
       if (listeners.size === 0) {
