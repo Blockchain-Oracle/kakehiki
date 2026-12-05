@@ -2,7 +2,16 @@
 // files under /logos can't load). Run after changing a logo: node scripts/inline-logos.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 
-const LOGOS = { hashpack: "hashpack.png", kabila: "kabila.svg", metamask: "metamask.svg", walletconnect: "walletconnect.svg", hbar: "hbar.svg", usdc: "usdc.svg", btc: "btc.svg", eth: "eth.svg" };
+const LOGOS = {
+  hashpack: "hashpack.png",
+  kabila: "kabila.svg",
+  metamask: "metamask.svg",
+  walletconnect: "walletconnect.svg",
+  hbar: "hbar.svg",
+  usdc: "usdc.svg",
+  btc: "btc.svg",
+  eth: "eth.svg",
+};
 const TYPES = { png: "image/png", svg: "image/svg+xml" };
 const lines = Object.entries(LOGOS).map(([name, file]) => {
   const type = TYPES[file.split(".").pop()];
