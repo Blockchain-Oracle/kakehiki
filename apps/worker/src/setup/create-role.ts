@@ -1,14 +1,18 @@
 /**
- * Creates the Hedera account and HCS topic one of the worker's roles signs with: the House agent (the keeper; its
- * topic logs its pricing decisions) or the archiver (its topic carries boundary proofs, D39). Each gets its own
- * ECDSA key with an EVM alias, so the same key signs its Hedera-native and EVM transactions, and unlimited
- * automatic token associations, so it can hold USDC without a separate step.
+ * Creates the Hedera account one of the worker's roles signs with, or a trader for the acceptance runs:
+ * - house: the House agent (the keeper); its HCS topic logs its pricing decisions;
+ * - archiver: its topic carries boundary proofs (D39);
+ * - trader: a plain account like a wallet user's, no topic; `--usdc` moves test USDC to it from the operator
+ *   (testnet only), so the scripted runs trade real Circle USDC through the vault.
+ * Each gets its own ECDSA key with an EVM alias, so the same key signs its Hedera-native and EVM transactions, and
+ * unlimited automatic token associations, so it can hold USDC without a separate step.
  *
  * The key is written to the secrets file before the account exists, so a run that stops halfway never strands
  * funded HBAR; the account id and topic follow as each step lands. The key is never printed.
  *
  *   set -a; . ~/.secrets/kakehiki/hedera-testnet.env; set +a
  *   pnpm --filter @kakehiki/worker create-role --role house --network testnet --hbar 150
+ *   pnpm --filter @kakehiki/worker create-role --role trader --network testnet --hbar 20 --usdc 5.5
  *
  * Writes KAKEHIKI_<ROLE>_<NETWORK>_KEY, _ACCOUNT and _TOPIC to ~/.secrets/kakehiki/roles-<network>.env (mode 600).
  */
@@ -16,8 +20,16 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { AccountCreateTransaction, AccountId, Client, Hbar, PrivateKey } from "@hiero-ledger/sdk";
-import { type EntityId, NETWORKS } from "@kakehiki/core";
+import {
+  AccountCreateTransaction,
+  AccountId,
+  Client,
+  Hbar,
+  PrivateKey,
+  TokenId,
+  TransferTransaction,
+} from "@hiero-ledger/sdk";
+import { type EntityId, NETWORK_CONFIG, NETWORKS, usd } from "@kakehiki/core";
 import { accountInfo, createTopic, sdkClient, untilMirrored } from "@kakehiki/hedera";
 import type { Hex } from "viem";
 import { privateKeyToAddress } from "viem/accounts";
@@ -27,11 +39,20 @@ const MAX_ATTEMPTS = 30;
 const TOPIC_MEMO = { house: "kakehiki house decisions", archiver: "kakehiki boundary proofs" } as const;
 
 const { values } = parseArgs({
-  options: { role: { type: "string" }, network: { type: "string" }, hbar: { type: "string" } },
+  options: {
+    role: { type: "string" },
+    network: { type: "string" },
+    hbar: { type: "string" },
+    usdc: { type: "string" },
+  },
 });
-const role = z.enum(["house", "archiver"]).parse(values.role);
+const role = z.enum(["house", "archiver", "trader"]).parse(values.role);
 const network = z.enum(NETWORKS).parse(values.network);
 const hbar = z.coerce.number().positive().max(1_000).parse(values.hbar);
+const usdc = values.usdc === undefined ? null : z.coerce.number().positive().max(50).parse(values.usdc);
+if (usdc !== null && (role !== "trader" || network !== "testnet")) {
+  throw new Error("--usdc is for a testnet trader only");
+}
 
 const operatorId = process.env[`HEDERA_${network.toUpperCase()}_OPERATOR_ID`];
 const operatorKey = process.env[`HEDERA_${network.toUpperCase()}_OPERATOR_KEY`];
@@ -62,7 +83,6 @@ const created = await new AccountCreateTransaction()
   .setAccountMemo(`kakehiki ${role}`)
   .execute(funder);
 const receipt = await created.getReceipt(funder);
-funder.close();
 if (!receipt.accountId) throw new Error(`AccountCreate returned no account (${receipt.status.toString()})`);
 const accountId = receipt.accountId.toString() as EntityId;
 save("ACCOUNT", accountId);
@@ -75,10 +95,29 @@ if (mirrored.evmAddress !== address.toLowerCase()) {
   throw new Error(`The mirror shows ${accountId} as ${mirrored.evmAddress}, not ${address}`);
 }
 
-const self = { network, accountId, privateKey };
-const client = sdkClient(self);
-const topicId = await createTopic(client, self, TOPIC_MEMO[role]);
-client.close();
-save("TOPIC", topicId);
-console.log(`[${role}] topic ${topicId} (${TOPIC_MEMO[role]}), writable by ${accountId} only`);
-console.log(`[${role}] saved to ${file}`);
+if (usdc !== null) {
+  // The account's unlimited automatic associations take the token on its first transfer.
+  const token = TokenId.fromString(NETWORK_CONFIG[network].usdc);
+  const amount = Number(usd(usdc));
+  const sent = await new TransferTransaction()
+    .addTokenTransfer(token, AccountId.fromString(operatorId), -amount)
+    .addTokenTransfer(token, AccountId.fromString(accountId), amount)
+    .execute(funder);
+  const done = await sent.getReceipt(funder);
+  console.log(
+    `[${role}] ${usdc} USDC (${NETWORK_CONFIG[network].usdc}) from ${operatorId}: ${done.status.toString()} · ${sent.transactionId.toString()}`,
+  );
+}
+funder.close();
+
+if (role === "trader") {
+  console.log(`[${role}] saved to ${file}`);
+} else {
+  const self = { network, accountId, privateKey };
+  const client = sdkClient(self);
+  const topicId = await createTopic(client, self, TOPIC_MEMO[role]);
+  client.close();
+  save("TOPIC", topicId);
+  console.log(`[${role}] topic ${topicId} (${TOPIC_MEMO[role]}), writable by ${accountId} only`);
+  console.log(`[${role}] saved to ${file}`);
+}
