@@ -117,6 +117,16 @@ export async function tinycentsToTinybars(network: Network, tinycents: bigint): 
   return current > next ? current : next;
 }
 
+/**
+ * Dollars per HBAR at the network's own exchange rate: the rate the network charges fees at (the fee schedule is in
+ * dollars), not HBAR's market price. A fee in HBAR times this is what the trade really cost in dollars.
+ */
+export async function networkUsdPerHbar(network: Network): Promise<number> {
+  const rates = await mirrorGet(network, "/network/exchangerate", exchangeRateSchema);
+  if (!rates) throw new Error(`The ${network} mirror node has no exchange rate`);
+  return rates.current_rate.cent_equivalent / rates.current_rate.hbar_equivalent / 100;
+}
+
 const transactionsSchema = z.object({
   transactions: z.array(z.object({ consensus_timestamp: z.string(), result: z.string(), name: z.string() })),
 });
