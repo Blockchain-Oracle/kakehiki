@@ -9,7 +9,8 @@ import { useNetworkSwitch } from "./network-switch";
 import { useShell } from "./shell-state";
 
 /**
- * The testnet mark in the nav: a green tile with a dashed edge and a wrench, shown only on Testnet (CSS reads the
+ * The testnet mark in the nav: a green tile with a dashed edge and a wrench (the only dashed border in the app), shown
+ * only on Testnet (CSS reads the
  * network from <html>, so it is right before React loads). It opens the network menu: what Testnet means, Switch to
  * Mainnet, and the panel's Network page.
  */
@@ -39,7 +40,7 @@ export function TestnetBadge() {
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-12 border border-success border-dashed bg-success-secondary text-success [&_svg]:size-5">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-12 bg-success-secondary text-success [&_svg]:size-5">
             <Wrench />
           </span>
           <div>
