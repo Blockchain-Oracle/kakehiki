@@ -107,7 +107,8 @@ class LiveStream {
   /** Adds seconds the page read elsewhere (the board's first paint, a chart's own history), merged in order. */
   seed(net: Network, points: readonly LivePoint[]): void {
     if (this.net !== null && this.net !== net) return;
-    if (this.net === null) this.net = net;
+    // The first page to seed claims the network for the view too, so `acquire` finds it set and keeps the seconds.
+    if (this.net === null) this.switchTo(net);
     this.add(points);
     this.scheduleCommit();
   }

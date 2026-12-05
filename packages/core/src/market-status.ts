@@ -39,6 +39,8 @@ export interface VaultStatus {
   paused: boolean;
   houseHold: boolean;
   breakers: { drawdown24h: boolean; underPrincipalFloor: boolean; unseeded: boolean };
+  /** When the day's NAV anchor was set (ms); it rolls, and the 24-hour breaker lifts, a day later. Older rows lack it. */
+  anchorAtMs?: number;
   readAtMs: number;
 }
 

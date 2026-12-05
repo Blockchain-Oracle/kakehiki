@@ -185,7 +185,7 @@ export function WindowChart({
       // Time left: washed out from now to the close.
       const nowX = xOf(Math.min(Math.max(Date.now(), p.startMs), p.endMs));
       if (Date.now() < p.endMs) {
-        ctx.fillStyle = withAlpha(palette.wash, 0.7);
+        ctx.fillStyle = withAlpha(palette.wash, 0.45);
         ctx.fillRect(nowX, pad.top - 4, xOf(p.endMs) - nowX, plotH + 8);
       }
       // The ghost round (next lane): a band after the close.
@@ -214,18 +214,36 @@ export function WindowChart({
 
       const strikeY = p.strike !== null ? yOf(p.strike) : null;
 
-      // The line, green above the price to beat and red below, with a soft fill to it.
-      if (last >= first) {
-        const path = new Path2D();
-        for (let i = first; i <= last; i += 1) {
+      // The lead-in before the open is context, drawn quiet; the round itself is coloured against the price to beat.
+      const lw = p.variant === "spark" ? 1.5 : 2;
+      let open = first;
+      while (open <= last && (ms[open] as number) < p.startMs) open += 1;
+      if (open > first) {
+        const lead = new Path2D();
+        const end = Math.min(open, last);
+        for (let i = first; i <= end; i += 1) {
           const x = xOf(ms[i] as number);
           const y = yOf(price[i] as number);
-          if (i === first) path.moveTo(x, y);
+          if (i === first) lead.moveTo(x, y);
+          else lead.lineTo(x, y);
+        }
+        ctx.strokeStyle = palette.ink3;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = "round";
+        ctx.stroke(lead);
+      }
+
+      // The round, green above the price to beat and red below, with a soft fill to it.
+      if (last >= open) {
+        const path = new Path2D();
+        for (let i = open; i <= last; i += 1) {
+          const x = xOf(ms[i] as number);
+          const y = yOf(price[i] as number);
+          if (i === open) path.moveTo(x, y);
           else path.lineTo(x, y);
         }
         const lastX = xOf(ms[last] as number);
-        const firstX = xOf(ms[first] as number);
-        const lw = p.variant === "spark" ? 1.5 : 2;
+        const firstX = xOf(ms[open] as number);
         if (strikeY === null) {
           ctx.strokeStyle = palette.ink2;
           ctx.lineWidth = lw;

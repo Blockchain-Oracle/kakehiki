@@ -484,3 +484,46 @@ export const SYSTEM = {
   offlineAction: (action: string) => `${action} · Offline`,
   digest: (id: string) => `Reference ${id}`,
 } as const;
+
+/** Markets (Home) and the series cards (surfaces/web.md §Markets). Refusals come from the graph. */
+export const MARKETS = {
+  title: "Markets",
+  cadence: { "5m": "5 min", "15m": "15 min" } as const,
+  cadenceLabel: "Round length",
+  all: "All",
+  upOrDown: (asset: string) => `${asset} up or down`,
+  live: "Live",
+  endsIn: (time: string) => `ends in ${time}`,
+  priceToBeat: "Price to beat",
+  livePrice: "Live price",
+  openingPrice: "Opening price…",
+  noPrice: "No price yet",
+  up: "Up",
+  down: "Down",
+  pays: (multiple: string) => `pays ${multiple}`,
+  cents: (cents: string) => cents,
+  /** The quiet line under a card's buttons: what they buy and what comes next. */
+  nextRound: (time: string) => `Next ${time}`,
+  forRound: (time: string) => `For the ${time} round`,
+  liveOpensIn: (s: number) => `live opens in about ${s} s`,
+  liveOpensSoon: "live opens in a moment",
+  /** An untraded round's opening price is recorded when someone asks (D46). */
+  liveOnRequest: "live entries open on request",
+  liveClosed: "live entries closed",
+  calls: (n: number) => (n === 1 ? "1 call" : `${n} calls`),
+  latestCalls: "Latest calls",
+  latestCallsBlurb: "Every call on the market, as it lands",
+  noCalls: "No calls yet this hour",
+  noCallsBody: "Rounds run every 5 minutes whether anyone calls or not.",
+  /** "BTC 5 min 10:40": the round a call is in. */
+  callRound: (asset: string, cadence: string, time: string) => `${asset} ${cadence} ${time}`,
+  you: "You",
+  filledByHouse: "Filled by the House",
+  house: "House",
+  lane: { live: "live", next: "next" } as const,
+  notUpdating: (age: string) => `Not updating · last price ${age} ago`,
+  retry: "Retry",
+  loadFailed: "Couldn't load the markets",
+  loadFailedBody: "Prices and rounds are back as soon as the server answers.",
+  seeSeries: (asset: string, cadence: string) => `${asset} ${cadence} rounds`,
+} as const;

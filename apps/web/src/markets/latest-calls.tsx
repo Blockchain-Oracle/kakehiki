@@ -1,0 +1,114 @@
+"use client";
+
+import { evmAddressToEntityId } from "@kakehiki/core";
+import type { CallRow } from "@kakehiki/db";
+import Link from "next/link";
+import { MARKETS } from "@/copy/web";
+import { AccountAvatar } from "@/kit/account-avatar";
+import { cn } from "@/kit/cn";
+import { formatAgo, formatClock, formatPays, formatUsdc } from "./format";
+import { seriesHref } from "./model";
+
+/** An owner as people know it: its `0.0.x` when the address is one, else the address shortened. */
+function ownerName(owner: string): string {
+  const id = evmAddressToEntityId(owner as `0x${string}`);
+  return id ?? `${owner.slice(0, 6)}…${owner.slice(-4)}`;
+}
+
+/**
+ * The latest calls on the market, any owner, newest first: who, which side, how much, which round, and on a live call
+ * the House's face when the House filled it. Until agents arrive (S03) this is the "who's calling now" slot; it is
+ * never blank, because a quiet hour says that rounds run anyway and offers the first call.
+ */
+export function LatestCalls({
+  calls,
+  house,
+  houseFace,
+  mine,
+  nowMs,
+  emptyHref,
+  className,
+}: {
+  calls: readonly CallRow[];
+  house: string | null;
+  houseFace: string;
+  /** The active account's addresses, lowercase (its alias and its long-zero form), so its own calls read "You". */
+  mine: readonly string[];
+  nowMs: number;
+  emptyHref: string;
+  className?: string;
+}) {
+  return (
+    <section
+      aria-labelledby="latest-calls"
+      className={cn(
+        "flex min-w-0 flex-col gap-3 rounded-24 border border-surface3 bg-surface1 p-4",
+        className,
+      )}
+    >
+      <header className="px-2 pt-1">
+        <h2 id="latest-calls" className="text-subheading-2 text-neutral1">
+          {MARKETS.latestCalls}
+        </h2>
+        <p className="text-body-4 text-neutral2">{MARKETS.latestCallsBlurb}</p>
+      </header>
+      {calls.length === 0 ? (
+        <div className="flex flex-col items-start gap-3 rounded-16 bg-surface2 p-4">
+          <p className="text-body-3 text-neutral1">{MARKETS.noCalls}</p>
+          <p className="text-body-4 text-neutral2">{MARKETS.noCallsBody}</p>
+          <Link href={emptyHref} prefetch={false} className="text-button-3 text-accent1-ink hover:underline">
+            {MARKETS.upOrDown("BTC")}
+          </Link>
+        </div>
+      ) : (
+        <ul className="grid gap-x-2 md:grid-cols-2 xxl:grid-cols-1">
+          {calls.map((call) => {
+            const you = mine.includes(call.owner);
+            const byHouse = call.lane === "live" && house !== null && call.filler === house;
+            const pays = Number(call.payout) / Math.max(1, Number(call.stake));
+            return (
+              <li key={call.positionId}>
+                <Link
+                  href={seriesHref(call.asset, call.cadence)}
+                  prefetch={false}
+                  className="flex items-center gap-3 rounded-16 px-2 py-2 outline-none hover:bg-surface2 focus-visible:bg-surface2"
+                >
+                  <span className="relative shrink-0">
+                    <AccountAvatar seed={call.owner} size={32} />
+                    {byHouse ? (
+                      // biome-ignore lint/performance/noImgElement: a data URI drawn on the server
+                      <img
+                        src={houseFace}
+                        alt={MARKETS.filledByHouse}
+                        title={MARKETS.filledByHouse}
+                        className="absolute -right-1 -bottom-1 size-4 rounded-full ring-2 ring-surface1"
+                      />
+                    ) : null}
+                  </span>
+                  <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+                    <span className="truncate text-body-3 text-neutral1 tabular-nums">
+                      <span className={call.side === "up" ? "text-up" : "text-down"}>
+                        {call.side === "up" ? MARKETS.up : MARKETS.down}
+                      </span>
+                      {` · ${MARKETS.callRound(call.asset, MARKETS.cadence[call.cadence], formatClock(call.startMs))}`}
+                    </span>
+                    <span className="text-right text-body-3 text-neutral1 tabular-nums">
+                      {formatUsdc(call.stake)}
+                    </span>
+                    <span className="truncate text-body-4 text-neutral2">
+                      {you ? MARKETS.you : ownerName(call.owner)} · {MARKETS.lane[call.lane]}
+                      {byHouse ? ` · ${MARKETS.filledByHouse}` : ""} · {formatAgo(call.enteredAtMs, nowMs)}
+                    </span>
+                    <span className="text-right text-body-4 text-neutral2 tabular-nums">
+                      {MARKETS.pays(formatPays(pays))}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

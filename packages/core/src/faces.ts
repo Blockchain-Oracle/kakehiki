@@ -15,6 +15,9 @@ export const AGENT_FACE = {
   bodyColor: ["7dd3fc", "a5b4fc", "c4b5fd", "e2e8f0", "f0abfc", "fcd34d", "fdba74"],
 } as const;
 
+/** The House agent's name: the seed of its face wherever it appears (its fills, its page, the ledger). */
+export const HOUSE_AGENT_NAME = "House";
+
 const style = new Style(critters);
 
 /** The seed of an agent's face: its name, then `#n` once its owner has rolled again n times. */

@@ -1,6 +1,7 @@
 import { type Asset, type Cadence, currentDeployment, type Network, PRICE_RULES } from "@kakehiki/core";
 import {
   type CallRow,
+  houseAddress,
   latestCalls,
   pricePointsSince,
   roundsStarting,
@@ -35,13 +36,15 @@ export interface Board {
   /** The deployment trades run on; null where the market isn't deployed (Mainnet until S09). */
   version: string | null;
   nowMs: number;
-  /** Every second since the oldest live round began, per asset: the charts' first paint. */
+  /** Every second since the oldest live round's lead-in began, per asset: the charts' first paint. */
   points: LivePoint[];
   series: BoardSeries[];
   status: LiveStatus | null;
   statusAtMs: number | null;
   /** The latest calls on the market, any owner, newest first. */
   calls: CallRow[];
+  /** The House's address (lowercase), to show its face on the live calls it filled. */
+  house: string | null;
 }
 
 const LATEST_CALLS = 6;
@@ -72,19 +75,21 @@ export async function readBoard(net: Network, nowMs = Date.now()): Promise<Board
     previous: previousWindow(cadence, nowMs),
     ...windowsAt(cadence, nowMs),
   }));
-  const oldest = Math.min(...windows.map((w) => w.live.startMs));
+  // A chart shows a quarter of its round before the open (its lead-in), so a fresh round is never empty.
+  const oldest = Math.min(...windows.map((w) => w.live.startMs - (w.live.endMs - w.live.startMs) / 4));
   const boundaries = windows.flatMap((w) => [
     { asset: w.asset, boundaryMs: w.previous.startMs },
     { asset: w.asset, boundaryMs: w.live.startMs },
   ]);
   const starts = [...new Set(windows.flatMap((w) => [w.previous.startMs, w.live.startMs, w.next.startMs]))];
 
-  const [rows, strikes, roundRows, status, calls] = await Promise.all([
+  const [rows, strikes, roundRows, status, calls, house] = await Promise.all([
     pricePointsSince(database, net, oldest - PRICE_RULES.windowMs),
     strikesAt(database, net, version, boundaries, PRICE_RULES.windowMs),
     version ? roundsStarting(database, net, version, starts) : Promise.resolve([]),
     liveHub().status(net),
     version ? latestCalls(database, net, version, LATEST_CALLS) : Promise.resolve([]),
+    version ? houseAddress(database, net, version) : Promise.resolve(null),
   ]);
   const strikeOf = new Map(strikes.map((s) => [`${s.asset}:${s.boundaryMs}`, s]));
   const roundOf = new Map(roundRows.map((r) => [`${r.asset}:${r.cadence}:${r.startMs}`, r]));
@@ -119,5 +124,6 @@ export async function readBoard(net: Network, nowMs = Date.now()): Promise<Board
     status: status?.status ?? null,
     statusAtMs: status?.atMs ?? null,
     calls,
+    house,
   };
 }

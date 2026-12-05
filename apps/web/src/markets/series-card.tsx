@@ -1,0 +1,111 @@
+"use client";
+
+import type { Condition } from "@kakehiki/core";
+import Link from "next/link";
+import { MARKETS } from "@/copy/web";
+import { cn } from "@/kit/cn";
+import { AssetLogo } from "./asset-logo";
+import { EndsIn } from "./ends-in";
+import { formatPercent, formatPrice, formatWindow } from "./format";
+import { seriesHref } from "./model";
+import type { SeriesNow } from "./series-now";
+import { SideButtons } from "./side-buttons";
+import { WindowChart } from "./window-chart";
+
+/**
+ * One series on Markets: its logo and live round, the price against the price to beat, the round so far as a line,
+ * Up and Down as they'd buy now, and what the buttons buy. The whole card opens the series page; the buttons open it
+ * with a side chosen.
+ */
+export function SeriesCard({
+  series,
+  nowMs,
+  blocked,
+  line,
+}: {
+  series: SeriesNow;
+  nowMs: number;
+  blocked: Condition | null;
+  line: string;
+}) {
+  const { asset, cadence, live, spot } = series;
+  const strike = live.strike?.price ?? null;
+  const change = spot !== null && strike !== null ? (spot - strike) / strike : null;
+  const cadenceLabel = MARKETS.cadence[cadence];
+  return (
+    <article
+      className={cn(
+        "group relative flex min-w-0 flex-col gap-3 rounded-20 border border-surface3 bg-surface1 p-4",
+        "transition-colors duration-100 hover:border-surface3-hovered hover:bg-surface1-hovered",
+      )}
+    >
+      <header className="flex items-center gap-2.5">
+        <AssetLogo asset={asset} className="size-8" />
+        <div className="min-w-0">
+          <h3 className="text-subheading-2 text-neutral1">
+            <Link
+              href={seriesHref(asset, cadence)}
+              prefetch={false}
+              className="outline-none after:absolute after:inset-0 after:rounded-20 focus-visible:after:outline-2 focus-visible:after:outline-neutral1"
+            >
+              {asset}
+            </Link>
+          </h3>
+          <p className="truncate text-body-4 text-neutral2 tabular-nums">
+            {cadenceLabel} · {formatWindow(live.startMs, live.endMs)}
+          </p>
+        </div>
+        <EndsIn endMs={live.endMs} nowMs={nowMs} short className="ml-auto text-body-3" />
+      </header>
+
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="truncate text-heading-3 text-neutral1 tabular-nums">
+          {spot !== null ? formatPrice(spot) : MARKETS.noPrice}
+        </span>
+        {change !== null ? (
+          <span className={cn("shrink-0 text-body-3 tabular-nums", change >= 0 ? "text-up" : "text-down")}>
+            {formatPercent(change)}
+          </span>
+        ) : (
+          <span className="shrink-0 text-body-4 text-neutral3">{MARKETS.openingPrice}</span>
+        )}
+      </div>
+
+      <WindowChart
+        asset={asset}
+        startMs={live.startMs}
+        endMs={live.endMs}
+        strike={strike}
+        variant="spark"
+        className="h-16"
+        label={MARKETS.seeSeries(asset, cadenceLabel)}
+      />
+
+      <SideButtons series={series} stop={blocked} />
+      <p className="truncate text-body-4 text-neutral2 tabular-nums">{line}</p>
+    </article>
+  );
+}
+
+/** The card's shape while the board loads: same height, so nothing jumps. */
+export function SeriesCardSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-3 rounded-20 border border-surface3 bg-surface1 p-4">
+      <div className="flex items-center gap-2.5">
+        <span className="size-8 animate-pulse rounded-full bg-surface3" />
+        <span className="flex flex-col gap-1.5">
+          <span className="h-4 w-20 animate-pulse rounded-full bg-surface3" />
+          <span className="h-3 w-24 animate-pulse rounded-full bg-surface2" />
+        </span>
+        <span className="ml-auto h-4 w-10 animate-pulse rounded-full bg-surface2" />
+      </div>
+      <span className="h-7 w-36 animate-pulse rounded-full bg-surface3" />
+      <span className="h-16 animate-pulse rounded-12 bg-surface2" />
+      <div className="grid grid-cols-2 gap-2">
+        <span className="h-10 animate-pulse rounded-16 bg-surface2" />
+        <span className="h-10 animate-pulse rounded-16 bg-surface2" />
+      </div>
+      <span className="h-3 w-40 animate-pulse rounded-full bg-surface2" />
+    </div>
+  );
+}

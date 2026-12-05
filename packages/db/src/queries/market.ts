@@ -5,6 +5,7 @@ import {
   boundaryPrices,
   boundaryProofs,
   candles,
+  contractEvents,
   marketStatus,
   positions,
   prices,
@@ -328,4 +329,26 @@ export async function candlesBetween(db: Db, asset: Asset, fromMs: number, toMs:
     .from(candles)
     .where(and(eq(candles.asset, asset), gte(candles.minuteMs, fromMs), lte(candles.minuteMs, toMs)))
     .orderBy(asc(candles.minuteMs));
+}
+
+/**
+ * The House's current address on a deployment: the last `HouseSet` the contract emitted (the deploy's own `house` is
+ * null when it set the House after), lowercased like every owner and filler the indexer writes.
+ */
+export async function houseAddress(db: Db, net: Network, version: string): Promise<string | null> {
+  const [row] = await db
+    .select({ args: contractEvents.args })
+    .from(contractEvents)
+    .where(
+      and(
+        eq(contractEvents.net, net),
+        eq(contractEvents.version, version),
+        eq(contractEvents.contract, "RoundBook"),
+        eq(contractEvents.name, "HouseSet"),
+      ),
+    )
+    .orderBy(desc(contractEvents.consensusTs), desc(contractEvents.logIndex))
+    .limit(1);
+  const house = row?.args.house;
+  return typeof house === "string" ? house.toLowerCase() : null;
 }

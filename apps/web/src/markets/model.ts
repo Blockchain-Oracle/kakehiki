@@ -185,12 +185,16 @@ export function stopOf(input: {
   asset: Asset;
   nowMs: number;
   priceMs: number | null;
+  /** The page's stream is delivering: a late second then means the oracle is late, not our connection. */
+  streaming: boolean;
 }): StopId | null {
   if (!input.live) return "network-not-live";
   const a = input.status?.assets[input.asset];
   const v = input.status?.vault;
   if (v?.paused || a?.paused) return "maintenance";
-  if (input.priceMs === null || input.nowMs - input.priceMs > ORACLE_STALE_MS) return "oracle-stale";
+  const late = input.priceMs === null || input.nowMs - input.priceMs > ORACLE_STALE_MS;
+  // Without the stream the page can't tell a late oracle from its own gap, so it goes by the worker's breaker.
+  if (input.streaming ? late : a?.breakers.oracleStale) return "oracle-stale";
   if (a?.breakers.chainlinkDiverged) return "oracle-diverged";
   if (v?.breakers.drawdown24h || v?.breakers.underPrincipalFloor) return "house-paused";
   if (v?.houseHold) return "house-holding";

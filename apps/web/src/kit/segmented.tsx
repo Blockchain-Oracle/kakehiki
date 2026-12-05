@@ -17,7 +17,8 @@ export function Segmented<V extends string>({
 }: {
   value: V;
   onValueChange: (value: V) => void;
-  options: readonly { value: V; label: string; icon?: ReactNode }[];
+  /** `count`: a number after the label (calls, items), left out when zero. */
+  options: readonly { value: V; label: string; icon?: ReactNode; count?: number }[];
   label: string;
 }) {
   const index = Math.max(
@@ -48,6 +49,7 @@ export function Segmented<V extends string>({
         >
           {option.icon}
           {option.label}
+          {option.count ? <span className="text-neutral3 tabular-nums">{option.count}</span> : null}
         </Radio.Root>
       ))}
     </RadioGroup>

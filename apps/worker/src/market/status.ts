@@ -307,6 +307,8 @@ export class MarketStatus {
             /** No money yet: every entry is refused with HouseAtLimit or BelowMin until the vault is seeded. */
             unseeded: v.principal === 0n,
           },
+          // The day's anchor rolls a day after it was set: when the 24-hour breaker lifts.
+          anchorAtMs: Number(v.anchorAt) * 1000,
           readAtMs: this.vaultAt,
         }
       : null;
