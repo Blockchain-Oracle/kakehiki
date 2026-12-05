@@ -5,7 +5,8 @@
  * (src/archiver.ts) with its own key and its own feed.
  */
 import { HOUSE_RULES, NETWORKS } from "@kakehiki/core";
-import { createDb, runMigrations, savePrices } from "@kakehiki/db";
+import { createDb, savePrices } from "@kakehiki/db";
+import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
 import { DecisionLog } from "./agents/decisions";
 import { Journal } from "./agents/journal";
