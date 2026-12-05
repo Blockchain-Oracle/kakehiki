@@ -1,13 +1,13 @@
 import { entityIdToEvmAddress, NETWORK_CONFIG, type Network } from "@kakehiki/core";
 import {
   amountsForLiquidity,
-  type EvmSigner,
   liquidityForAmounts,
   PRIORITY,
   publicClient,
   rangeTicks,
   readWhbarUsdcPool,
   SAUCER_MINT_GAS,
+  type Sender,
   type SendResult,
   saucerFactoryAbi,
   saucerPositionManagerAbi,
@@ -57,7 +57,7 @@ export async function balancesOf(
 }
 
 /** Approves `spender` for at least `amount` of USDC from the signer, if it isn't already. */
-async function ensureAllowance(signer: EvmSigner, spender: Hex, amount: bigint): Promise<SendResult | null> {
+async function ensureAllowance(signer: Sender, spender: Hex, amount: bigint): Promise<SendResult | null> {
   const { usdc } = contracts(signer.network);
   const allowance = await publicClient(signer.network).readContract({
     ...usdc,
@@ -70,7 +70,7 @@ async function ensureAllowance(signer: EvmSigner, spender: Hex, amount: bigint):
 
 /** Swaps USDC for HBAR through the WHBAR/USDC pool (the House's float); HBAR lands in the signer's account. */
 export async function swapUsdcForHbar(
-  signer: EvmSigner,
+  signer: Sender,
   usdcIn: bigint,
   minTinybarsOut: bigint,
 ): Promise<SendResult> {
@@ -129,7 +129,7 @@ export interface PoolTrade {
  * every unit trades at a price between the pool's and the oracle's: no minimum out is needed to protect it.
  */
 export async function tradePoolTo(
-  signer: EvmSigner,
+  signer: Sender,
   pool: WhbarUsdcPool,
   targetSqrtPriceX96: bigint,
   budget: { maxHbarIn: bigint; maxUsdcIn: bigint },
@@ -231,7 +231,7 @@ export interface RangeMove {
  * waits for the first.
  */
 export async function moveRange(
-  signer: EvmSigner,
+  signer: Sender,
   position: HousePosition,
   centreUsd: number,
   rangeBps: number,
