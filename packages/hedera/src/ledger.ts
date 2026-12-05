@@ -16,7 +16,7 @@ import {
   type Network,
 } from "@kakehiki/core";
 import { z } from "zod";
-import { mirrorGet } from "./mirror";
+import { hbarAt, mirrorGet } from "./mirror";
 
 /**
  * The mirror-node reads behind the House's books (`buildLedgerDay` in `@kakehiki/core`): every transaction on the
@@ -124,6 +124,41 @@ export async function agentTransactions(
     path = body.links.next ? body.links.next.replace(/^\/api\/v1/, "") : null;
   }
   return out;
+}
+
+const createdSchema = z.object({ created_timestamp: z.string().nullable() });
+
+/**
+ * An account's HBAR (tinybars) at exactly `atMs`, before anything at that instant: the mirror node's last balance
+ * snapshot (taken every few minutes) plus every HBAR transfer on the account after it, fees included; with no snapshot
+ * yet, every transfer it ever had (0 before it existed). A day's books open and close on it, so their rows add up to
+ * the change to the tinybar. Throws when the mirror node fails.
+ */
+export async function hbarExactlyAt(network: Network, account: EntityId, atMs: number): Promise<bigint> {
+  const snapshot = await hbarAt(network, account, atMs);
+  let after = snapshot ? `gt:${snapshot.consensus}` : null;
+  if (!after) {
+    // No snapshot yet: count from the account's creation (asking from time 0 walks the mirror's empty windows).
+    const created = (await mirrorGet(network, `/accounts/${account}`, createdSchema))?.created_timestamp;
+    if (!created || Number(created) * 1000 >= atMs) return 0n;
+    after = `gte:${created}`;
+  }
+  let total = BigInt(snapshot?.tinybars ?? 0);
+  let path: string | null =
+    `/transactions?account.id=${account}&timestamp=${after}&timestamp=lt:${tsArg(atMs)}&order=asc&limit=${PAGE}`;
+  for (let page = 0; path !== null; page += 1) {
+    if (page === MAX_PAGES) throw new Error(`Mirror node: more than ${MAX_PAGES} pages after the snapshot`);
+    const body: z.infer<typeof transactionsSchema> | null = await mirrorGet(
+      network,
+      path,
+      transactionsSchema,
+    );
+    if (!body) break;
+    for (const t of body.transactions)
+      for (const x of t.transfers) if (x.account === account) total += BigInt(x.amount);
+    path = body.links.next ? body.links.next.replace(/^\/api\/v1/, "") : null;
+  }
+  return total;
 }
 
 const rateSchema = z.object({

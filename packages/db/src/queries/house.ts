@@ -1,5 +1,5 @@
 import type { Asset, Cadence, Network } from "@kakehiki/core";
-import { and, desc, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import type { Db } from "../client";
 import {
   agents,
@@ -48,6 +48,19 @@ export async function navHistory(
     )
     .orderBy(bucket, desc(vaultSnapshots.atMs));
   return rows.map((r) => ({ ms: Number(r.ms), nav: r.nav.toString() })).sort((a, b) => a.ms - b.ms);
+}
+
+/** The vault's NAV as its last reading at or before `atMs` had it: a day's opening and closing balance. */
+export async function navAt(db: Db, net: Network, version: string, atMs: number): Promise<NavPoint | null> {
+  const [row] = await db
+    .select({ ms: vaultSnapshots.atMs, nav: vaultSnapshots.nav })
+    .from(vaultSnapshots)
+    .where(
+      and(eq(vaultSnapshots.net, net), eq(vaultSnapshots.version, version), lte(vaultSnapshots.atMs, atMs)),
+    )
+    .orderBy(desc(vaultSnapshots.atMs))
+    .limit(1);
+  return row ? { ms: Number(row.ms), nav: row.nav.toString() } : null;
 }
 
 /** When the vault's first reading on this deployment was taken: where "All" starts. */

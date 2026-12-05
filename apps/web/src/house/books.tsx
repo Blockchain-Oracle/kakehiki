@@ -1,7 +1,7 @@
 "use client";
 
 import type { CostKind, Funding, LedgerCallRow, LedgerCost, Network } from "@kakehiki/core";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useClock } from "@/clock/use-clock";
@@ -23,6 +23,11 @@ const TINYBARS = 1e8;
 const ROWS_PAGE = 20;
 const hbar = (tinybar: string | number) => (Number(tinybar) / TINYBARS).toFixed(2);
 const hbarText = (tinybar: string | number) => `${hbar(tinybar)} HBAR`;
+const signedHbar = (tinybar: number) => `${tinybar < 0 ? "−" : "+"}${hbarText(Math.abs(tinybar))}`;
+/** Under half a hundredth of an HBAR shows as 0.00: a difference that small isn't one. */
+const HBAR_SLACK = 500_000;
+/** A vault reading this close to midnight stands for the balance at midnight (the vault is read once a minute). */
+const READ_SLACK_MS = 2 * 60_000;
 const sumTinybar = (rows: readonly { tinybar: string }[]) => rows.reduce((n, r) => n + Number(r.tinybar), 0);
 /** A fee under a cent keeps its tenths of a cent ($0.0042), where a whole-cent format would show $0.00. */
 const usdFine = (base: string) => {
@@ -74,7 +79,9 @@ export function Books({ net }: { net: Network }) {
           </IconButton>
         </div>
         <span className="text-body-4 text-neutral2">
-          {shown ? `${shown.ledger.final ? HOUSE.books.final : HOUSE.books.soFar} · ` : null}
+          {shown
+            ? `${shown.ledger.final ? HOUSE.books.final : `${HOUSE.books.soFar} · ${HOUSE.books.asOf(clock.clock(shown.balances.closeMs))}`} · `
+            : null}
           {HOUSE.books.utc}
         </span>
       </div>
@@ -268,6 +275,102 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** What a reading of the vault stands for: midnight when it was taken within a minute or two of it, else its time. */
+function readNote(clock: ReturnType<typeof useClock>, readMs: number | null, atMs: number, at: string) {
+  if (readMs === null) return HOUSE.books.beforeVault;
+  return atMs - readMs <= READ_SLACK_MS ? at : HOUSE.books.vaultRead(clock.clock(readMs));
+}
+
+function AddsUp() {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Check aria-hidden className="size-3.5 shrink-0 text-success" />
+      {HOUSE.books.addsUp}
+    </span>
+  );
+}
+
+/** What the day opened with: the vault's capital and the House agent's HBAR at midnight UTC. */
+function Opening({ books }: { books: HouseBooks }) {
+  const clock = useClock();
+  const { capital, hbar, openMs } = books.balances;
+  return (
+    <Group title={HOUSE.books.groups.opening}>
+      <Line
+        label={HOUSE.books.capital}
+        note={
+          capital.open
+            ? readNote(clock, capital.open.ms, openMs, HOUSE.books.dayStart)
+            : HOUSE.books.unreadBalance
+        }
+        value={capital.open ? formatUsd(dollars(capital.open.nav)) : "–"}
+      />
+      <Line
+        label={HOUSE.books.agentHbar}
+        note={hbar.open ? HOUSE.books.dayStart : HOUSE.books.unreadBalance}
+        value={hbar.open ? hbarText(hbar.open) : "–"}
+      />
+    </Group>
+  );
+}
+
+/**
+ * What the day closed with (or holds now, for today), each with its change and whether the rows above account for
+ * it: the agent's HBAR to the tinybar (top-ups and swaps in, sales and fees out); the vault's capital by its trading
+ * result less the fees it paid, plus deposits, with anything left named as calls still open at either end.
+ */
+function Closing({ books }: { books: HouseBooks }) {
+  const clock = useClock();
+  const { ledger, balances } = books;
+  const { capital, hbar, closeMs } = balances;
+
+  let capitalNote: ReactNode = HOUSE.books.unreadBalance;
+  let capitalSub: string | undefined;
+  if (capital.close) capitalNote = readNote(clock, capital.close.ms, closeMs, HOUSE.books.dayEnd);
+  if (capital.open && capital.close && balances.deposited !== null) {
+    const change = dollars(capital.close.nav) - dollars(capital.open.nav);
+    const deposited = dollars(balances.deposited);
+    const rest = change - (dollars(ledger.revenue.total) - dollars(ledger.fees.total) + deposited);
+    capitalNote = Math.abs(rest) < 0.005 ? <AddsUp /> : HOUSE.books.openCalls(formatSignedUsd(rest));
+    capitalSub =
+      deposited > 0
+        ? `${formatSignedUsd(change)} ${HOUSE.books.deposited(formatUsd(deposited))}`
+        : formatSignedUsd(change);
+  }
+
+  let hbarNote: ReactNode = HOUSE.books.unreadBalance;
+  let hbarSub: string | undefined;
+  if (hbar.open && hbar.close) {
+    const change = Number(hbar.close) - Number(hbar.open);
+    const rows =
+      sumTinybar(ledger.topUps) +
+      Number(ledger.bought.tinybar) -
+      sumTinybar(ledger.sent) -
+      Number(ledger.costs.tinybar);
+    const gap = change - rows;
+    hbarNote =
+      Math.abs(gap) < HBAR_SLACK ? <AddsUp /> : HOUSE.books.notInRows(signedHbar(gap).replace(" HBAR", ""));
+    hbarSub = signedHbar(change);
+  }
+
+  return (
+    <Group title={ledger.final ? HOUSE.books.groups.closing : HOUSE.books.groups.now(clock.clock(closeMs))}>
+      <Line
+        label={HOUSE.books.capital}
+        note={capitalNote}
+        value={capital.close ? formatUsd(dollars(capital.close.nav)) : "–"}
+        sub={capitalSub}
+      />
+      <Line
+        label={HOUSE.books.agentHbar}
+        note={hbarNote}
+        value={hbar.close ? hbarText(hbar.close) : "–"}
+        sub={hbarSub}
+      />
+    </Group>
+  );
+}
+
 /** The day as one statement, group by group, down to the net and its record on HCS. */
 function Statement({ net, books }: { net: Network; books: HouseBooks }) {
   const { ledger, post, topic } = books;
@@ -281,6 +384,8 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
   const sold = sumTinybar(ledger.sent);
   return (
     <div className="flex flex-col rounded-20 border border-surface3 px-4 pt-1 md:px-5">
+      <Opening books={books} />
+
       <Group title={HOUSE.books.groups.trading}>
         <Line
           label={HOUSE.books.outside}
@@ -454,6 +559,8 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
           strong
         />
       </div>
+
+      <Closing books={books} />
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-surface3 py-3 text-body-3">
         <span className="text-neutral2">{HOUSE.books.record}</span>
