@@ -1,0 +1,700 @@
+"use client";
+
+import type { CostKind, Funding, LedgerCallRow, LedgerCost, Network } from "@kakehiki/core";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { type ReactNode, useState } from "react";
+import { HOUSE, MARKETS } from "@/copy/web";
+import { formatUsd, shortAddress } from "@/format";
+import { Button } from "@/kit/button";
+import { cn } from "@/kit/cn";
+import { HashscanLink } from "@/kit/hashscan-link";
+import { IconButton } from "@/kit/icon-button";
+import { EmptyNote, RetryNote } from "@/kit/states";
+import { AssetLogo } from "@/markets/asset-logo";
+import { formatClock } from "@/markets/format";
+import { seriesHref } from "@/markets/model";
+import type { HouseBooks } from "@/server/house-ledger";
+import { hashscanAccount, hashscanTopic, hashscanTx } from "@/wallet/sign";
+import {
+  dollars,
+  FIRST_BOOKS_DAY,
+  formatDay,
+  formatSignedUsd,
+  shiftDay,
+  signedTone,
+  utcDayOf,
+} from "./model";
+import { useBooks, useCostTxs } from "./use-house";
+
+const TINYBARS = 1e8;
+const ROWS_PAGE = 20;
+const hbar = (tinybar: string | number) => (Number(tinybar) / TINYBARS).toFixed(2);
+const hbarText = (tinybar: string | number) => `${hbar(tinybar)} HBAR`;
+const sumTinybar = (rows: readonly { tinybar: string }[]) => rows.reduce((n, r) => n + Number(r.tinybar), 0);
+/** A fee under a cent keeps its tenths of a cent ($0.0042), where a whole-cent format would show $0.00. */
+const usdFine = (base: string) => {
+  const usd = dollars(base);
+  return usd > 0 && usd < 0.01 ? `$${usd.toFixed(4)}` : formatUsd(usd);
+};
+
+/**
+ * The House's books for one UTC day (A8), as one statement under named groups: the trading result split by who funded
+ * each caller (only outside money is revenue, R52); the settlement fees the vault paid its agent; our own funding of
+ * the agent's HBAR; its swaps; its costs, network fees by kind and its thinking (R55); the net; and the day's record
+ * on its topic (R58). Every row opens to its transactions on HashScan. Then every call that finished, with its caller.
+ */
+export function Books({ net }: { net: Network }) {
+  const today = utcDayOf(Date.now());
+  const [day, setDay] = useState(today);
+  const query = useBooks(net, day);
+  const books = query.data;
+  const shown = books?.ledger.day === day ? books : query.isPlaceholderData ? books : undefined;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1">
+          <IconButton
+            size="small"
+            label={HOUSE.books.previous}
+            disabled={day <= FIRST_BOOKS_DAY}
+            onClick={() => setDay(shiftDay(day, -1))}
+            className="disabled:opacity-40"
+          >
+            <ChevronLeft />
+          </IconButton>
+          <h3
+            className="min-w-28 text-center text-subheading-2 text-neutral1 tabular-nums"
+            aria-live="polite"
+          >
+            {day === today ? HOUSE.books.today : formatDay(day)}
+          </h3>
+          <IconButton
+            size="small"
+            label={HOUSE.books.next}
+            disabled={day >= today}
+            onClick={() => setDay(shiftDay(day, 1))}
+            className="disabled:opacity-40"
+          >
+            <ChevronRight />
+          </IconButton>
+        </div>
+        <span className="text-body-4 text-neutral2">
+          {shown ? `${shown.ledger.final ? HOUSE.books.final : HOUSE.books.soFar} · ` : null}
+          {HOUSE.books.utc}
+        </span>
+      </div>
+
+      {shown === undefined ? (
+        query.isError ? (
+          <RetryNote text={HOUSE.books.failed} onRetry={() => void query.refetch()} />
+        ) : (
+          <BooksSkeleton />
+        )
+      ) : (
+        <div
+          className={cn("flex flex-col gap-6 transition-opacity", query.isPlaceholderData && "opacity-60")}
+        >
+          <Statement net={net} books={shown} />
+          <Calls net={net} calls={shown.ledger.calls} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** While the day's books load: the statement's shape, a label and an amount a row. */
+function BooksSkeleton() {
+  return (
+    <div role="status" aria-busy className="flex flex-col rounded-20 border border-surface3 px-4 md:px-5">
+      <span className="sr-only">{HOUSE.books.loading}</span>
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <div
+          key={i}
+          className="flex items-center justify-between gap-4 border-t border-surface3 py-4 first:border-t-0"
+        >
+          <span className="flex flex-col gap-1.5">
+            <span className="h-4 w-40 animate-pulse rounded-8 bg-surface2" />
+            <span className="h-3 w-24 animate-pulse rounded-8 bg-surface2" />
+          </span>
+          <span className="h-4 w-16 animate-pulse rounded-8 bg-surface2" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A row's left side: what it is, and a short line under it. */
+function Label({ label, note, strong }: { label: ReactNode; note?: ReactNode; strong?: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className={cn("text-neutral1", strong ? "text-body-1" : "text-body-2")}>{label}</span>
+      {note ? <span className="text-body-4 text-neutral2">{note}</span> : null}
+    </span>
+  );
+}
+
+/** A row's right side: the amount, in its tone, with a second unit under it. */
+function Amount({
+  value,
+  sub,
+  tone = "text-neutral1",
+  strong,
+}: {
+  value: string;
+  sub?: string;
+  tone?: string;
+  strong?: boolean;
+}) {
+  return (
+    <span className="flex shrink-0 flex-col items-end text-right tabular-nums">
+      <span className={cn(strong ? "text-body-1" : "text-body-2", tone)}>{value}</span>
+      {sub ? <span className="text-body-4 text-neutral2">{sub}</span> : null}
+    </span>
+  );
+}
+
+function Line(props: {
+  label: ReactNode;
+  note?: ReactNode;
+  value: string;
+  sub?: string;
+  tone?: string;
+  strong?: boolean;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5">
+      <Label label={props.label} note={props.note} strong={props.strong} />
+      <Amount value={props.value} sub={props.sub} tone={props.tone} strong={props.strong} />
+    </div>
+  );
+}
+
+/** A row that opens to its parts: each transaction behind it, or the kinds under a total. */
+function Expand({
+  label,
+  note,
+  value,
+  sub,
+  tone,
+  children,
+}: {
+  label: ReactNode;
+  note?: ReactNode;
+  value: string;
+  sub?: string;
+  tone?: string;
+  children: (open: boolean) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="group flex w-full items-start justify-between gap-4 py-2.5 text-left"
+      >
+        <Label
+          label={
+            <span className="inline-flex items-center gap-1 group-hover:text-neutral1">
+              {label}
+              <ChevronDown
+                aria-hidden
+                className={cn("size-4 text-neutral2 transition-transform", open && "rotate-180")}
+              />
+            </span>
+          }
+          note={note}
+        />
+        <Amount value={value} sub={sub} tone={tone} />
+      </button>
+      {open ? <div className="mb-3 rounded-12 bg-surface2 p-3">{children(open)}</div> : null}
+    </div>
+  );
+}
+
+/** One transaction in an opened row: when (and what) on HashScan, anything beside it, and its amount. */
+function TxLine({
+  net,
+  tx,
+  atMs,
+  what,
+  beside,
+  amount,
+}: {
+  net: Network;
+  tx: string;
+  atMs: number;
+  what?: string;
+  beside?: ReactNode;
+  amount: string;
+}) {
+  return (
+    <li className="flex items-center justify-between gap-3 text-body-3 tabular-nums">
+      <span className="flex min-w-0 items-center gap-2">
+        <HashscanLink href={hashscanTx(net, tx)} quiet>
+          {formatClock(atMs, true)}
+          {what ? ` · ${what}` : null}
+        </HashscanLink>
+        {beside}
+      </span>
+      <span className="shrink-0 text-neutral1">{amount}</span>
+    </li>
+  );
+}
+
+/** Rows of transactions, 20 at a time. */
+function TxList<T>({ rows, render }: { rows: readonly T[]; render: (row: T) => ReactNode }) {
+  const [count, setCount] = useState(ROWS_PAGE);
+  return (
+    <>
+      <ul className="flex flex-col gap-1.5">{rows.slice(0, count).map(render)}</ul>
+      {rows.length > count ? (
+        <Button
+          emphasis="tertiary"
+          size="xsmall"
+          onClick={() => setCount(count + ROWS_PAGE)}
+          className="mt-2"
+        >
+          {HOUSE.books.more}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col border-t border-surface3 pt-3 pb-1 first:border-t-0">
+      <h4 className="text-body-4 text-neutral2">{title}</h4>
+      <div className="flex flex-col divide-y divide-surface3">{children}</div>
+    </section>
+  );
+}
+
+/** The day as one statement, group by group, down to the net and its record on HCS. */
+function Statement({ net, books }: { net: Network; books: HouseBooks }) {
+  const { ledger, post, topic } = books;
+  const count = (f: Funding) => ledger.calls.filter((c) => c.funding === f).length;
+  const outside = dollars(ledger.revenue.outside);
+  const ours = dollars(ledger.revenue.ours);
+  const thinking = ledger.thinking;
+  const fees = ledger.costs.usd - thinking.usd;
+  const feeCount = ledger.costs.kinds.reduce((n, k) => n + k.count, 0);
+  const topUps = sumTinybar(ledger.topUps);
+  const sold = sumTinybar(ledger.sent);
+  return (
+    <div className="flex flex-col rounded-20 border border-surface3 px-4 pt-1 md:px-5">
+      <Group title={HOUSE.books.groups.trading}>
+        <Line
+          label={HOUSE.books.outside}
+          note={HOUSE.books.count(count("outside"))}
+          value={formatSignedUsd(outside)}
+          tone={signedTone(outside)}
+        />
+        <Line
+          label={HOUSE.books.ours}
+          note={HOUSE.books.oursNote(HOUSE.books.count(count("ours")))}
+          value={formatSignedUsd(ours)}
+          tone={signedTone(ours)}
+        />
+      </Group>
+
+      <Group title={HOUSE.books.groups.fees}>
+        {ledger.fees.rows.length === 0 ? (
+          <Line
+            label={HOUSE.books.settleFees}
+            note={HOUSE.books.settleFeesNote(HOUSE.books.rounds(0))}
+            value={formatUsd(0)}
+          />
+        ) : (
+          <Expand
+            label={HOUSE.books.settleFees}
+            note={HOUSE.books.settleFeesNote(HOUSE.books.rounds(ledger.fees.rows.length))}
+            value={formatUsd(dollars(ledger.fees.total))}
+          >
+            {() => (
+              <TxList
+                rows={[...ledger.fees.rows].sort((a, b) => b.atMs - a.atMs)}
+                render={(f) => (
+                  <TxLine key={f.tx} net={net} tx={f.tx} atMs={f.atMs} amount={usdFine(f.fee)} />
+                )}
+              />
+            )}
+          </Expand>
+        )}
+      </Group>
+
+      <Group title={HOUSE.books.groups.funding}>
+        {ledger.topUps.length === 0 ? (
+          <Line label={HOUSE.books.topUps} note={HOUSE.books.noTopUps} value={hbarText(0)} />
+        ) : (
+          <Expand
+            label={HOUSE.books.topUps}
+            note={HOUSE.books.topUpsNote(
+              ledger.topUps.length,
+              ledger.topUps.filter((t) => t.funding === "outside").length,
+            )}
+            value={`+${hbarText(topUps)}`}
+            sub={formatUsd(ledger.topUps.reduce((n, t) => n + t.usd, 0))}
+          >
+            {() => (
+              <TxList
+                rows={[...ledger.topUps].sort((a, b) => b.atMs - a.atMs)}
+                render={(t) => (
+                  <TxLine
+                    key={t.tx}
+                    net={net}
+                    tx={t.tx}
+                    atMs={t.atMs}
+                    what={HOUSE.books.from(t.from ?? "–")}
+                    beside={<FundingChip funding={t.funding} />}
+                    amount={`+${hbarText(t.tinybar)}`}
+                  />
+                )}
+              />
+            )}
+          </Expand>
+        )}
+      </Group>
+
+      {ledger.bought.count > 0 || ledger.sent.length > 0 ? (
+        <Group title={HOUSE.books.groups.swaps}>
+          {ledger.bought.count > 0 ? (
+            <Expand
+              label={HOUSE.books.bought}
+              note={HOUSE.books.swaps(ledger.bought.count)}
+              value={`+${hbarText(ledger.bought.tinybar)}`}
+              sub={formatUsd(ledger.bought.usd)}
+            >
+              {() => (
+                <TxList
+                  rows={ledger.bought.rows}
+                  render={(b) => (
+                    <TxLine key={b.tx} net={net} tx={b.tx} atMs={b.atMs} amount={`+${hbarText(b.tinybar)}`} />
+                  )}
+                />
+              )}
+            </Expand>
+          ) : null}
+          {ledger.sent.length > 0 ? (
+            <Expand
+              label={HOUSE.books.sold}
+              note={HOUSE.books.swaps(ledger.sent.length)}
+              value={`−${hbarText(sold)}`}
+              sub={formatUsd(ledger.sent.reduce((n, s) => n + s.usd, 0))}
+            >
+              {() => (
+                <TxList
+                  rows={[...ledger.sent].sort((a, b) => b.atMs - a.atMs)}
+                  render={(s) => (
+                    <TxLine
+                      key={s.tx}
+                      net={net}
+                      tx={s.tx}
+                      atMs={s.atMs}
+                      what={HOUSE.books.to(s.to ?? "–")}
+                      amount={`−${hbarText(s.tinybar)}`}
+                    />
+                  )}
+                />
+              )}
+            </Expand>
+          ) : null}
+        </Group>
+      ) : null}
+
+      <Group title={HOUSE.books.groups.costs}>
+        {feeCount === 0 ? (
+          <Line label={HOUSE.books.fees} note={HOUSE.books.times(0)} value={formatUsd(0)} />
+        ) : (
+          <Expand
+            label={HOUSE.books.fees}
+            note={HOUSE.books.times(feeCount)}
+            value={formatSignedUsd(-fees)}
+            sub={hbarText(ledger.costs.tinybar)}
+            tone={signedTone(-fees)}
+          >
+            {() => (
+              <div className="flex flex-col divide-y divide-surface3">
+                {ledger.costs.kinds.map((k) => (
+                  <KindRow key={k.kind} net={net} day={ledger.day} cost={k} />
+                ))}
+              </div>
+            )}
+          </Expand>
+        )}
+        <Line
+          label={HOUSE.books.thinking}
+          note={
+            thinking.withModel === 0 ? (
+              HOUSE.books.byRules
+            ) : (
+              <>
+                {HOUSE.books.thinkingCost(thinking.decisions, thinking.withModel)}
+                {" · "}
+                {thinking.paymentTx ? (
+                  <HashscanLink href={hashscanTx(net, thinking.paymentTx)} className="inline-flex">
+                    {HOUSE.books.thinkingPaid}
+                  </HashscanLink>
+                ) : (
+                  HOUSE.books.thinkingDue
+                )}
+              </>
+            )
+          }
+          value={formatSignedUsd(-thinking.usd)}
+          tone={signedTone(-thinking.usd)}
+        />
+      </Group>
+
+      <div className="border-t border-surface3 pt-1">
+        <Line
+          label={HOUSE.books.net}
+          note={HOUSE.books.netNote}
+          value={formatSignedUsd(ledger.netUsd)}
+          sub={HOUSE.books.netOutside(formatSignedUsd(outside - ledger.costs.usd))}
+          tone={signedTone(ledger.netUsd)}
+          strong
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-surface3 py-3 text-body-3">
+        <span className="text-neutral2">{HOUSE.books.record}</span>
+        {post && topic && post.sequence !== null ? (
+          <HashscanLink href={hashscanTx(net, post.transactionId)} className="font-mono">
+            {HOUSE.books.posted(topic, post.sequence)}
+          </HashscanLink>
+        ) : (
+          <span className="flex flex-wrap items-center gap-x-2 text-neutral2">
+            {ledger.final ? HOUSE.books.waiting : HOUSE.books.postsLater}
+            {topic ? (
+              <HashscanLink href={hashscanTopic(net, topic)} className="font-mono">
+                {topic}
+              </HashscanLink>
+            ) : null}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One kind of network fee, opening to each of its transactions (read when opened: a busy day has hundreds). */
+function KindRow({ net, day, cost }: { net: Network; day: string; cost: LedgerCost }) {
+  const [open, setOpen] = useState(false);
+  const query = useCostTxs(net, day, cost.kind as CostKind, open);
+  return (
+    <div className="py-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="group flex w-full items-baseline justify-between gap-3 text-left text-body-3 tabular-nums"
+      >
+        <span className="flex flex-col">
+          <span className="inline-flex items-center gap-1 text-neutral1">
+            {HOUSE.books.kinds[cost.kind]}
+            <ChevronDown
+              aria-hidden
+              className={cn("size-3.5 text-neutral2 transition-transform", open && "rotate-180")}
+            />
+          </span>
+          <span className="text-body-4 text-neutral2">{HOUSE.books.times(cost.count)}</span>
+        </span>
+        <span className="flex flex-col items-end">
+          <span className="text-neutral1">{formatUsd(cost.usd)}</span>
+          <span className="text-body-4 text-neutral2">{hbarText(cost.tinybar)}</span>
+        </span>
+      </button>
+      {open ? (
+        <div className="mt-2">
+          {query.data ? (
+            <TxList
+              rows={query.data.txs}
+              render={(t) => (
+                <TxLine
+                  key={t.tx}
+                  net={net}
+                  tx={t.tx}
+                  atMs={t.atMs}
+                  what={
+                    cost.kind === "other" ? (HOUSE.books.txNames[t.name] ?? t.name.toLowerCase()) : undefined
+                  }
+                  amount={hbarText(t.tinybar)}
+                />
+              )}
+            />
+          ) : query.isError ? (
+            <RetryNote text={HOUSE.books.txsFailed} onRetry={() => void query.refetch()} className="p-2.5" />
+          ) : (
+            <div role="status" aria-busy className="flex flex-col gap-1.5">
+              <span className="sr-only">{HOUSE.books.loading}</span>
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="h-4 animate-pulse rounded-8 bg-surface3" />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FundingChip({ funding }: { funding: Funding }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 whitespace-nowrap rounded-8 px-1.5 py-0.5 text-button-4",
+        funding === "outside" ? "bg-accent2 text-accent1-ink" : "bg-surface3 text-neutral2",
+      )}
+    >
+      {HOUSE.books.fundingChip[funding]}
+    </span>
+  );
+}
+
+/** How the call ended, said from the caller's side; the money column beside it says what that meant for the House. */
+const END_TONE: Record<LedgerCallRow["end"], string> = {
+  won: "text-neutral1",
+  lost: "text-neutral1",
+  sold: "text-neutral1",
+  refunded: "text-neutral2",
+};
+
+/** "ETH 5 min 18:15 Up", its name a link to its series. */
+function RoundName({ call, logo }: { call: LedgerCallRow; logo: string }) {
+  return (
+    <span className="flex items-center gap-1.5 whitespace-nowrap text-neutral1">
+      <AssetLogo asset={call.asset} className={logo} />
+      <Link
+        href={seriesHref(call.asset, call.cadence)}
+        prefetch={false}
+        className="underline-offset-2 hover:text-accent1-ink hover:underline"
+      >
+        {call.asset} {MARKETS.cadence[call.cadence]} {formatClock(call.startMs)}
+      </Link>
+      <span className={call.side === "up" ? "text-up" : "text-down"}>
+        {call.side === "up" ? MARKETS.up : MARKETS.down}
+      </span>
+    </span>
+  );
+}
+
+/** Every call that finished that day: its caller and who funded them, how it ended, and what it left the House. */
+function Calls({ net, calls }: { net: Network; calls: LedgerCallRow[] }) {
+  const [count, setCount] = useState(ROWS_PAGE);
+  const rows = [...calls].sort((a, b) => b.finishedAtMs - a.finishedAtMs);
+  const shown = rows.slice(0, count);
+  return (
+    <section aria-labelledby="house-calls" className="flex flex-col gap-2">
+      <h3 id="house-calls" className="text-subheading-2 text-neutral1">
+        {HOUSE.books.callsTitle}
+        <span className="text-neutral2"> · {calls.length}</span>
+      </h3>
+      {rows.length === 0 ? (
+        <EmptyNote title={HOUSE.books.noCalls} body={HOUSE.books.noCallsBody} />
+      ) : (
+        <>
+          <table className="hidden w-full text-left text-body-3 tabular-nums lg:table">
+            <thead className="text-body-4 whitespace-nowrap text-neutral2">
+              <tr>
+                <th className="py-2 pr-3 font-normal">{HOUSE.books.when}</th>
+                <th className="py-2 pr-3 font-normal">{HOUSE.books.round}</th>
+                <th className="py-2 pr-3 font-normal">{HOUSE.books.who}</th>
+                <th className="py-2 pr-3 text-right font-normal">{HOUSE.books.stake}</th>
+                <th className="py-2 pr-3 font-normal">{HOUSE.books.ended}</th>
+                <th className="py-2 text-right font-normal">{HOUSE.books.forHouse}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((c) => {
+                const forHouse = dollars(c.house);
+                return (
+                  <tr key={c.positionId} className="border-t border-surface3 whitespace-nowrap">
+                    <td className="py-2.5 pr-3">
+                      {c.finishedTx ? (
+                        <HashscanLink href={hashscanTx(net, c.finishedTx)} quiet>
+                          {formatClock(c.finishedAtMs)}
+                        </HashscanLink>
+                      ) : (
+                        <span className="text-neutral1">{formatClock(c.finishedAtMs)}</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <RoundName call={c} logo="size-4" />
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="flex items-center gap-1.5">
+                        <HashscanLink
+                          href={hashscanAccount(net, c.owner)}
+                          quiet
+                          className="font-mono text-body-4"
+                        >
+                          {shortAddress(c.owner)}
+                        </HashscanLink>
+                        <FundingChip funding={c.funding} />
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right text-neutral1">{formatUsd(dollars(c.stake))}</td>
+                    <td className={cn("py-2.5 pr-3", END_TONE[c.end])}>{HOUSE.books.end[c.end]}</td>
+                    <td className={cn("py-2.5 text-right", signedTone(forHouse))}>
+                      {formatSignedUsd(forHouse)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <ul className="flex flex-col lg:hidden">
+            {shown.map((c) => {
+              const forHouse = dollars(c.house);
+              return (
+                <li
+                  key={c.positionId}
+                  className="flex items-center gap-3 border-t border-surface3 py-3 first:border-t-0"
+                >
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex flex-wrap items-center gap-x-1.5 text-body-3 tabular-nums">
+                      <RoundName call={c} logo="size-5" />
+                      <span className="text-neutral2">· {formatUsd(dollars(c.stake))}</span>
+                    </span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-4 text-neutral2">
+                      {c.finishedTx ? (
+                        <HashscanLink href={hashscanTx(net, c.finishedTx)} quiet>
+                          {formatClock(c.finishedAtMs)}
+                        </HashscanLink>
+                      ) : (
+                        <span>{formatClock(c.finishedAtMs)}</span>
+                      )}
+                      <HashscanLink href={hashscanAccount(net, c.owner)} quiet className="font-mono">
+                        {shortAddress(c.owner)}
+                      </HashscanLink>
+                      <FundingChip funding={c.funding} />
+                      <span className={END_TONE[c.end]}>{HOUSE.books.end[c.end]}</span>
+                    </span>
+                  </div>
+                  <span className={cn("shrink-0 text-body-3 tabular-nums", signedTone(forHouse))}>
+                    {formatSignedUsd(forHouse)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {rows.length > count ? (
+            <Button
+              emphasis="tertiary"
+              size="small"
+              onClick={() => setCount(count + ROWS_PAGE)}
+              className="self-center"
+            >
+              {HOUSE.books.more}
+            </Button>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}

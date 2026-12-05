@@ -4,6 +4,7 @@ import {
   FileText,
   HandCoins,
   History,
+  Landmark,
   type LucideIcon,
   ShieldCheck,
   Vault,
@@ -12,8 +13,9 @@ import {
 
 /**
  * The places the app has, in one list for the nav, the product menu, the phone sheet and the palette. A place joins
- * here in the commit that builds it, so nothing links to a page that isn't there: House (later in S02), Docs, Demo and Status (S10), the X account once it exists and GitHub once the repo is public (S11). Agents, Borrow and Treasury are tabs from the start and say what they will do
- * until S03, S05 and S06 build them.
+ * here in the commit that builds it, so nothing links to a page that isn't there: Docs, Demo and Status (S10), the X
+ * account once it exists and GitHub once the repo is public (S11). Agents, Borrow and Treasury are tabs from the start
+ * and say what they will do until S03, S05 and S06 build them.
  */
 export interface Place {
   href: string;
@@ -59,6 +61,12 @@ export const YOUR_PLACES: readonly Place[] = [
 
 /** The product menu's other links. */
 export const MENU_LINKS: readonly Place[] = [
+  {
+    href: "/house",
+    label: "House",
+    blurb: "The vault on the other side of every call: its money, limits and books",
+    icon: Landmark,
+  },
   { href: "/terms", label: "Terms", blurb: "What you agree to by using Kakehiki", icon: FileText },
   {
     href: "/privacy",
