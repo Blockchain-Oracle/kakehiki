@@ -32,7 +32,10 @@ export async function navHistory(
   sinceMs: number,
   stepMs: number,
 ): Promise<NavPoint[]> {
-  const bucket = sql`${vaultSnapshots.atMs} / ${stepMs}`;
+  // DISTINCT ON and ORDER BY must be the same expression: as two bound parameters Postgres can't tell they are, so the
+  // bucket (a whole number of ms we computed) goes in as a literal.
+  const step = Math.max(1, Math.floor(stepMs));
+  const bucket = sql`${vaultSnapshots.atMs} / ${sql.raw(String(step))}`;
   const rows = await db
     .selectDistinctOn([bucket], { ms: vaultSnapshots.atMs, nav: vaultSnapshots.nav })
     .from(vaultSnapshots)
@@ -337,41 +340,4 @@ export async function agentAccountsOwnedBy(
     .from(agents)
     .where(and(eq(agents.net, net), inArray(agents.ownerAccount, [...owners]), isNotNull(agents.accountId)));
   return rows.map((r) => r.account).filter((a): a is string => a !== null);
-}
-
-export interface AgentDecision {
-  n: number;
-  outcome: string;
-  action: string;
-  reason: string;
-  model: string | null;
-  atMs: number;
-  decisionSeq: number | null;
-  executionTxId: string | null;
-}
-
-/** An agent's latest decisions, newest first, with where each sits on its topic. */
-export async function agentDecisions(
-  db: Db,
-  net: Network,
-  account: string,
-  limit: number,
-): Promise<AgentDecision[]> {
-  const rows = await db
-    .select({
-      n: decisions.n,
-      outcome: decisions.outcome,
-      action: decisions.action,
-      reason: decisions.reason,
-      model: decisions.model,
-      createdAt: decisions.createdAt,
-      decisionSeq: decisions.decisionSeq,
-      executionTxId: decisions.executionTxId,
-    })
-    .from(decisions)
-    .innerJoin(agents, eq(agents.id, decisions.agentId))
-    .where(and(eq(decisions.net, net), eq(agents.accountId, account)))
-    .orderBy(desc(decisions.n))
-    .limit(limit);
-  return rows.map(({ createdAt, ...r }) => ({ ...r, atMs: createdAt.getTime() }));
 }

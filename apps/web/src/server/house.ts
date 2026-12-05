@@ -6,15 +6,8 @@ import {
   OUR_ACCOUNTS,
   USDC_UNITS,
 } from "@kakehiki/core";
-import {
-  type AgentDecision,
-  agentDecisions,
-  type FinishedRound,
-  finishedRounds,
-  firstSnapshotMs,
-  navHistory,
-} from "@kakehiki/db";
-import { accountInfo, tokenRelationship } from "@kakehiki/hedera";
+import { type FinishedRound, finishedRounds, firstSnapshotMs, navHistory } from "@kakehiki/db";
+import { accountInfo, type TopicDecision, tokenRelationship, topicDecisions } from "@kakehiki/hedera";
 import { db } from "./db";
 
 export const NAV_RANGES = ["1D", "1W", "All"] as const;
@@ -26,7 +19,9 @@ const SPAN: Record<NavRange, number> = { "1D": DAY_MS, "1W": 7 * DAY_MS, All: Nu
 const POINTS = 40;
 /** Settlements per page. */
 const ROUNDS_PAGE = 20;
-const DECISIONS_SHOWN = 8;
+const DECISIONS_SHOWN = 12;
+/** How far back (100 records a page) the House's latest hold or resume is looked for. */
+const HOLD_PAGES = 5;
 
 export interface NavPoint {
   ms: number;
@@ -55,24 +50,31 @@ export interface HouseAgent {
   /** HBAR and USDC on its own account, or null when the mirror didn't answer. */
   hbar: number | null;
   usdc: number | null;
-  decisions: AgentDecision[];
+  /** Its latest decisions, newest first, as its topic holds them; null when the mirror didn't answer. */
+  decisions: TopicDecision[] | null;
+  /** Its latest hold or resume of new risk: why it holds, when it does. */
+  hold: TopicDecision | null;
 }
 
-/** The House agent as the page shows it: its account, topic, balances and latest decisions. */
+/** The House agent as the page shows it: its account, topic, balances and latest decisions from its topic. */
 export async function readHouseAgent(net: Network): Promise<HouseAgent | null> {
   const ours = OUR_ACCOUNTS[net];
   if (!ours.house) return null;
-  const [info, usdc, decisions] = await Promise.all([
+  const topic = ours.houseTopic;
+  const [info, usdc, record] = await Promise.all([
     accountInfo(net, ours.house).catch(() => null),
     tokenRelationship(net, ours.house, NETWORK_CONFIG[net].usdc).catch(() => null),
-    agentDecisions(db(), net, ours.house, DECISIONS_SHOWN),
+    topic
+      ? topicDecisions(net, topic, { shown: DECISIONS_SHOWN, holdPages: HOLD_PAGES }).catch(() => null)
+      : Promise.resolve(null),
   ]);
   return {
     account: ours.house,
-    topic: ours.houseTopic,
+    topic,
     hbar: info ? info.tinybars / 1e8 : null,
     usdc: usdc ? usdc.balance / USDC_UNITS : null,
-    decisions,
+    decisions: record?.decisions ?? null,
+    hold: record?.hold ?? null,
   };
 }
 

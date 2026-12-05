@@ -3,6 +3,7 @@ export * from "./evm";
 export * from "./ledger";
 export * from "./mirror";
 export * from "./outcome";
+export * from "./records";
 export * from "./saucerswap";
 export * from "./sdk";
 export * from "./signer";
