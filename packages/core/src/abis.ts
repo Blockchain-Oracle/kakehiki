@@ -200,6 +200,19 @@ export const roundBookAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_SPREAD",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_TILT",
     "inputs": [],
     "outputs": [
@@ -542,6 +555,25 @@ export const roundBookAbi = [
   },
   {
     "type": "function",
+    "name": "houseSpread",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "pairOf",
     "inputs": [
       {
@@ -876,6 +908,11 @@ export const roundBookAbi = [
             "name": "agent",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "spread",
+            "type": "uint64",
+            "internalType": "uint64"
           }
         ]
       }
@@ -1092,6 +1129,11 @@ export const roundBookAbi = [
             "name": "status",
             "type": "uint8",
             "internalType": "enum RoundBook.RequestStatus"
+          },
+          {
+            "name": "spread",
+            "type": "uint64",
+            "internalType": "uint64"
           }
         ]
       }
@@ -1142,6 +1184,24 @@ export const roundBookAbi = [
         "name": "bps",
         "type": "uint16",
         "internalType": "uint16"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setSpread",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "value",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "outputs": [],
@@ -1430,6 +1490,12 @@ export const roundBookAbi = [
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "spread",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -1685,6 +1751,12 @@ export const roundBookAbi = [
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "spread",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -1738,6 +1810,25 @@ export const roundBookAbi = [
       },
       {
         "name": "observedMs",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "SpreadSet",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint8",
+        "indexed": true,
+        "internalType": "uint8"
+      },
+      {
+        "name": "spread",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -2899,6 +2990,19 @@ export const houseVaultAbi = [
   },
   {
     "type": "function",
+    "name": "houseHold",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "limits",
     "inputs": [],
     "outputs": [
@@ -3157,6 +3261,19 @@ export const houseVaultAbi = [
   },
   {
     "type": "function",
+    "name": "setHouseHold",
+    "inputs": [
+      {
+        "name": "held",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setPaused",
     "inputs": [
       {
@@ -3397,6 +3514,19 @@ export const houseVaultAbi = [
   },
   {
     "type": "event",
+    "name": "HouseHoldSet",
+    "inputs": [
+      {
+        "name": "held",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "Paused",
     "inputs": [
       {
@@ -3558,6 +3688,11 @@ export const houseVaultAbi = [
   },
   {
     "type": "error",
+    "name": "HouseHolding",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "Insolvent",
     "inputs": [
       {
@@ -3585,6 +3720,11 @@ export const houseVaultAbi = [
   {
     "type": "error",
     "name": "NotGuardian",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotHouse",
     "inputs": []
   },
   {

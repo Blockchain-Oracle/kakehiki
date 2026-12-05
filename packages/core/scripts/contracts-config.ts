@@ -31,6 +31,7 @@ const config = {
     FLOOR_PRICE: wad(MARKET.floorPrice),
     CEILING_PRICE: wad(MARKET.ceilingPrice),
     BASE_SPREAD: wad(MARKET.baseSpread),
+    MAX_SPREAD: wad(MARKET.maxSpread),
     MAX_SKEW: wad(MARKET.maxSkew),
     LAG_S: MARKET.lagS,
     MIN_SIGMA_BPS: MARKET.minSigmaBps,

@@ -24,6 +24,7 @@ contract BookHandler is CommonBase, StdUtils {
     PriceGate internal immutable GATE;
     MockUsdc internal immutable USDC;
     address internal immutable OWNER;
+    address internal immutable HOUSE;
     address internal immutable AGENT;
     address[3] internal actors;
     uint32[3] internal pairs = [uint32(18), uint32(19), uint32(432)];
@@ -40,6 +41,7 @@ contract BookHandler is CommonBase, StdUtils {
     uint256 public claimablesMade;
     uint256 public partialFills;
     uint256 public houseFees;
+    uint256 public houseHolds;
     uint256 public paidInPieces;
 
     constructor(
@@ -49,10 +51,11 @@ contract BookHandler is CommonBase, StdUtils {
         MockUsdc usdc,
         address[3] memory actors_,
         address owner,
+        address house_,
         address agent,
         uint256[3] memory prices
     ) {
-        (BOOK, VAULT, GATE, USDC, OWNER, AGENT) = (book, vault, gate, usdc, owner, agent);
+        (BOOK, VAULT, GATE, USDC, OWNER, HOUSE, AGENT) = (book, vault, gate, usdc, owner, house_, agent);
         actors = actors_;
         price = prices;
         lastBoundary = vm.getBlockTimestamp() / GRID * GRID;
@@ -243,6 +246,15 @@ contract BookHandler is CommonBase, StdUtils {
         }
     }
 
+    /// @dev The House moves an asset's spread anywhere in its bounds, and one time in four holds new risk (A9).
+    function houseMove(uint256 spreadSeed, uint8 assetSeed, uint8 holdSeed) external recorded {
+        vm.startPrank(HOUSE);
+        // forge-lint: disable-next-line(unsafe-typecast)
+        BOOK.setSpread(assetSeed % 3, uint64(bound(spreadSeed, BOOK.BASE_SPREAD(), BOOK.MAX_SPREAD()))); // <= 0.1e18
+        VAULT.setHouseHold(holdSeed % 4 == 0);
+        vm.stopPrank();
+    }
+
     /// @dev After a run: the keeper comes back, every request expires, every round finishes and pays.
     function finishEverything() external recorded {
         for (uint256 a; a < 3; ++a) {
@@ -284,6 +296,9 @@ contract BookHandler is CommonBase, StdUtils {
             if (logs[i].emitter == address(VAULT) && topic == HouseVault.HouseFee.selector) {
                 (, uint256 fee) = abi.decode(logs[i].data, (uint256, uint256));
                 if (fee > 0) ++houseFees;
+            }
+            if (logs[i].emitter == address(VAULT) && topic == HouseVault.HouseHoldSet.selector) {
+                if (abi.decode(logs[i].data, (bool))) ++houseHolds;
             }
             if (logs[i].emitter != address(BOOK)) continue;
             ++seen[topic];
@@ -379,9 +394,10 @@ contract SolvencyInvariantTest is KakehikiTest {
         _setChainlink(1);
         vm.prank(alice);
         policy.set(agent, 1e6, 1_000e6, 7, 3, 0);
-        handler = new BookHandler(book, vault, gate, usdc, [alice, bob, carol], owner, agent, [P_BTC, P_ETH, P_HBAR]);
+        handler =
+            new BookHandler(book, vault, gate, usdc, [alice, bob, carol], owner, house, agent, [P_BTC, P_ETH, P_HBAR]);
 
-        bytes4[] memory selectors = new bytes4[](12);
+        bytes4[] memory selectors = new bytes4[](13);
         selectors[0] = BookHandler.enterNext.selector;
         selectors[1] = BookHandler.requestLive.selector;
         selectors[2] = BookHandler.fill.selector;
@@ -394,6 +410,7 @@ contract SolvencyInvariantTest is KakehikiTest {
         selectors[9] = BookHandler.advance.selector;
         selectors[10] = BookHandler.trouble.selector;
         selectors[11] = BookHandler.treasury.selector;
+        selectors[12] = BookHandler.houseMove.selector;
         targetSelector(StdInvariant.FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
     }
@@ -440,6 +457,8 @@ contract SolvencyInvariantTest is KakehikiTest {
         _total("paid_in_pieces", handler.paidInPieces());
         _total("made_claimable", handler.claimablesMade());
         _total("swept", handler.seen(RoundBook.Swept.selector));
+        _total("spread_set", handler.seen(RoundBook.SpreadSet.selector));
+        _total("house_holds", handler.houseHolds());
     }
 
     function _total(string memory name, uint256 n) internal {

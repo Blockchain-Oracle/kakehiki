@@ -329,6 +329,8 @@ contract RoundBookTest is KakehikiTest {
         vault.setCaps(c);
         vm.prank(guardian);
         vault.setPaused(0, true, true);
+        vm.prank(house);
+        vault.setHouseHold(true);
         // The price falls 5 bps: Up is the losing side, and it sells back.
         uint256 spot = P_BTC * 9_995 / 10_000;
         clBtc.set(int256(spot), vm.getBlockTimestamp());
@@ -650,6 +652,77 @@ contract RoundBookTest is KakehikiTest {
         _fill(id, BTC, spot);
         (,, uint64 spent,,,,) = policy.policies(alice, agent);
         assertEq(spent, 100_000, "only the filled part counts");
+    }
+
+    function test_houseWidensTheSpreadPerAssetInsideItsBounds() public {
+        assertEq(book.houseSpread(HBAR), 0.025e18, "starts at the base");
+        vm.startPrank(house);
+        vm.expectRevert(RoundBook.OutOfBounds.selector);
+        book.setSpread(HBAR, 0.025e18 - 1);
+        vm.expectRevert(RoundBook.OutOfBounds.selector);
+        book.setSpread(HBAR, 0.1e18 + 1);
+        vm.expectRevert(RoundBook.BadSeries.selector);
+        book.setSpread(3, 0.05e18);
+        book.setSpread(HBAR, 0.05e18);
+        vm.stopPrank();
+        assertEq(book.quoteNext(HBAR, 300, true), 0.55e18);
+        assertEq(book.quoteNext(HBAR, 300, false), 0.55e18);
+        assertEq(book.quoteNext(BTC, 300, true), 0.525e18, "only that asset");
+        vm.prank(alice);
+        vm.expectRevert(RoundBook.NotHouse.selector);
+        book.setSpread(BTC, 0.05e18);
+    }
+
+    function test_live_fillPricesWithTheHousesSpread() public {
+        vm.prank(house);
+        book.setSpread(HBAR, 0.06e18);
+        _openLive(T);
+        uint64 id = _request(alice, HBAR, 300, T, true, 1e6, 0.95e18);
+        uint256 t = vm.getBlockTimestamp();
+        book.fill(id, _proof(_feed(PAIR_HBAR, P_HBAR, (t + 1) * 1000)));
+        (uint256 fair, uint256 spread) =
+            LivePricing.fairAndSpread(P_HBAR, P_HBAR, HBAR_HALF_STEP, 0.7e18, T + 300 - (t + 1), 0.06e18, 2);
+        assertEq(book.positions(1).payout, 1e6 * WAD / QuoteMath.ask(fair, spread, 0, 0, 0.05e18, 0.95e18));
+        _assertSolvent();
+    }
+
+    function test_live_aSpreadChangeAfterARequestLeavesItsFillAlone() public {
+        _openLive(T);
+        uint64 id = _request(alice, HBAR, 300, T, true, 1e6, 0.95e18);
+        uint256 t = vm.getBlockTimestamp();
+        vm.prank(house);
+        book.setSpread(HBAR, 0.1e18);
+        book.fill(id, _proof(_feed(PAIR_HBAR, P_HBAR, (t + 1) * 1000)));
+        (uint256 fair, uint256 spread) =
+            LivePricing.fairAndSpread(P_HBAR, P_HBAR, HBAR_HALF_STEP, 0.7e18, T + 300 - (t + 1), 0.025e18, 2);
+        RoundBook.Position memory p = book.positions(1);
+        assertEq(p.payout, 1e6 * WAD / QuoteMath.ask(fair, spread, 0, 0, 0.05e18, 0.95e18), "priced at 2.5%");
+
+        // A sell-back asked for at 10% keeps 10% after the House narrows it again.
+        vm.warp(vm.getBlockTimestamp() + 5);
+        vm.prank(alice);
+        uint64 sell = book.requestSellBack(1, 0);
+        t = vm.getBlockTimestamp();
+        vm.prank(house);
+        book.setSpread(HBAR, 0.025e18);
+        uint256 before = usdc.balanceOf(alice);
+        book.fillSellBack(sell, _proof(_feed(PAIR_HBAR, P_HBAR, (t + 1) * 1000)));
+        (fair, spread) = LivePricing.fairAndSpread(P_HBAR, P_HBAR, HBAR_HALF_STEP, 0.7e18, T + 300 - (t + 1), 0.1e18, 2);
+        assertEq(usdc.balanceOf(alice), before + FPM.mulWad(p.payout, QuoteMath.bid(fair, spread, 0.95e18)));
+        _assertSolvent();
+    }
+
+    function test_aHouseHoldTakesNoNewRiskButStillPays() public {
+        uint64 id = _enter(alice, BTC, 300, true, 1e6);
+        vm.prank(house);
+        vault.setHouseHold(true);
+        vm.prank(bob);
+        vm.expectRevert(HouseVault.HouseHolding.selector);
+        book.enter(ETH, 300, T, true, 1e6, 0);
+        _recordAllFinal(T);
+        _recordAllFinal(T + 300);
+        book.payRound(_roundIdx(BTC, 300, T), 10);
+        assertEq(uint8(_status(id)), uint8(RoundBook.PositionStatus.Paid));
     }
 
     function test_houseSettingsStayInsideTheirBounds() public {

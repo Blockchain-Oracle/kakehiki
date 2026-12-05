@@ -31,8 +31,13 @@ export const MARKET = {
   /** A share never trades below or above these (FLOOR_PRICE, CEILING_PRICE). */
   floorPrice: 0.05,
   ceilingPrice: 0.95,
-  /** Added to the fair price to buy and taken off to sell, on both lanes (BASE_SPREAD). */
+  /**
+   * Added to the fair price to buy and taken off to sell, on both lanes. Each asset's spread starts at the base
+   * (BASE_SPREAD) and the House can widen it up to the most (MAX_SPREAD) as its own balance falls (A9); the live value
+   * is `RoundBook.houseSpread(asset)`.
+   */
   baseSpread: 0.025,
+  maxSpread: 0.1,
   /** Most the house adds for a lopsided book, per share (MAX_SKEW). */
   maxSkew: 0.05,
   /** The oracle lag the live lane's spread prices in (LAG_S). */

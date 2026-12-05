@@ -82,6 +82,9 @@ contract HouseVault {
     uint256 public anchorAt;
     bool public paused;
     mapping(uint8 asset => bool) public assetPaused;
+    /// @notice The House agent's own stop on new risk, for when its running balance is too low to keep the market
+    /// (A9). Apart from the guardian's pause, so the House can never lift an emergency stop.
+    bool public houseHold;
     mapping(address account => uint256 amount) public claimable;
     Caps public caps;
 
@@ -89,6 +92,7 @@ contract HouseVault {
     event RolesSet(address guardian, address house);
     event CapsSet(Caps caps);
     event Paused(uint8 asset, bool all, bool paused);
+    event HouseHoldSet(bool held);
     event Deposited(address indexed from, uint256 amount);
     event Withdrawn(address indexed to, uint256 amount);
     event Pulled(address indexed from, uint256 amount);
@@ -101,11 +105,13 @@ contract HouseVault {
     error NotOwner();
     error NotBook();
     error NotGuardian();
+    error NotHouse();
     error BookAlreadySet();
     error OutOfBounds();
     error PullFailed();
     error Insolvent(uint256 cash, uint256 locked);
     error MarketsPaused();
+    error HouseHolding();
     error HouseDown(uint256 nav, uint256 limit);
     error HouseAtLimit(uint256 openRisk, uint256 cap);
     error NothingToClaim();
@@ -301,10 +307,18 @@ contract HouseVault {
         emit Paused(asset, all, value);
     }
 
+    /// @notice The House stops or resumes new risk by its own choice; the owner can clear it if the House is gone.
+    function setHouseHold(bool held) external {
+        if (msg.sender != house && msg.sender != OWNER) revert NotHouse();
+        houseHold = held;
+        emit HouseHoldSet(held);
+    }
+
     // ───────────────────────────── internal ─────────────────────────────
 
     function _checkNewRisk(uint8 asset) internal {
         if (paused || assetPaused[asset]) revert MarketsPaused();
+        if (houseHold) revert HouseHolding();
         uint256 v = nav();
         // The 24-hour anchor rolls forward once a day; deposits and withdrawals move it with the NAV.
         if (block.timestamp >= anchorAt + DAY) {

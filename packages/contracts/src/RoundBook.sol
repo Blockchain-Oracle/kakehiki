@@ -35,7 +35,10 @@ contract RoundBook {
     uint256 public constant REQUEST_TTL_S = 20;
     uint256 public constant FLOOR_PRICE = 0.05e18;
     uint256 public constant CEILING_PRICE = 0.95e18;
+    /// @notice Each asset's spread starts here and the House can't set it lower.
     uint256 public constant BASE_SPREAD = 0.025e18;
+    /// @notice The widest spread the House can set, per share.
+    uint256 public constant MAX_SPREAD = 0.1e18;
     uint256 public constant MAX_SKEW = 0.05e18;
     uint256 public constant LAG_S = 2;
     uint256 public constant MIN_SIGMA_BPS = 3_000;
@@ -113,6 +116,8 @@ contract RoundBook {
         RequestStatus status;
         bool up;
         address agent;
+        /// @notice The House's spread when the request landed: the fill prices with it, as it does with `sigmaBps`.
+        uint64 spread;
     }
 
     /// @notice One storage slot.
@@ -122,6 +127,7 @@ contract RoundBook {
         uint40 createdAt;
         uint16 sigmaBps;
         RequestStatus status;
+        uint64 spread;
     }
 
     struct Risk {
@@ -172,6 +178,9 @@ contract RoundBook {
     mapping(uint8 asset => uint128) public halfStep;
     /// @notice What a tie is worth to Up before the round starts, per series (quote.ts `tieTilt`).
     mapping(uint8 asset => mapping(uint16 cadence => uint64)) public tilt;
+    /// @notice Added to the fair price to buy and taken off to sell, on both lanes; the House widens it as its own
+    /// balance falls (A9), within [BASE_SPREAD, MAX_SPREAD].
+    mapping(uint8 asset => uint64) public houseSpread;
 
     mapping(bytes32 id => uint32) public roundIndex;
     mapping(uint32 index => Round) internal _rounds;
@@ -189,6 +198,7 @@ contract RoundBook {
     event SigmaSet(uint8 indexed asset, uint256 sigmaBps);
     event HalfStepSet(uint8 indexed asset, uint256 halfStep);
     event TiltSet(uint8 indexed asset, uint256 indexed cadence, uint256 tilt);
+    event SpreadSet(uint8 indexed asset, uint256 spread);
     event RoundOpened(uint32 indexed round, bytes32 indexed id, uint8 asset, uint256 cadence, uint256 startTs);
     event Entered(
         uint64 indexed position,
@@ -209,7 +219,8 @@ contract RoundBook {
         uint256 stake,
         uint256 maxPrice,
         uint256 reserved,
-        uint256 sigmaBps
+        uint256 sigmaBps,
+        uint256 spread
     );
     event EntryFilled(
         uint64 indexed request,
@@ -224,7 +235,9 @@ contract RoundBook {
     /// @param reason 0 price above the limit, 1 oracle and Chainlink diverged, 2 proceeds under the minimum
     event NotFilled(uint64 indexed request, bool sell, uint8 reason, uint256 price, uint256 observedMs);
     event RequestExpired(uint64 indexed request, bool sell);
-    event SellBackRequested(uint64 indexed request, uint64 indexed position, uint256 minProceeds, uint256 sigmaBps);
+    event SellBackRequested(
+        uint64 indexed request, uint64 indexed position, uint256 minProceeds, uint256 sigmaBps, uint256 spread
+    );
     event SoldBack(
         uint64 indexed request, uint64 indexed position, uint256 price, uint256 proceeds, uint256 observedMs
     );
@@ -288,6 +301,9 @@ contract RoundBook {
             _setSigma(a, sigmas[a]);
             halfStep[a] = halfSteps[a];
             emit HalfStepSet(a, halfSteps[a]);
+            // forge-lint: disable-next-line(unsafe-typecast)
+            houseSpread[a] = uint64(BASE_SPREAD); // 0.025e18 fits 64 bits
+            emit SpreadSet(a, BASE_SPREAD);
         }
     }
 
@@ -398,12 +414,13 @@ contract RoundBook {
         // forge-lint: disable-next-line(unsafe-typecast)
         q.maxPriceMicro = uint32(c.limit / 1e12);
         q.sigmaBps = sigmaBps[c.asset];
+        q.spread = houseSpread[c.asset];
         q.status = RequestStatus.Pending;
         q.up = c.up;
         if (c.agent != address(0)) q.agent = c.agent;
         VAULT.pull(c.owner, c.stake);
         _commit(r, before, c.stake.toInt256(), c.asset);
-        emit EntryRequested(id, idx, c.owner, c.agent, c.up, c.stake, c.limit, reserve, q.sigmaBps);
+        emit EntryRequested(id, idx, c.owner, c.agent, c.up, c.stake, c.limit, reserve, q.sigmaBps, q.spread);
     }
 
     /// @notice Fills a live request at the oracle price 1–3 s after it landed. Anyone may call it (D37).
@@ -413,7 +430,7 @@ contract RoundBook {
         if (block.timestamp > uint256(q.createdAt) + REQUEST_TTL_S) revert RequestExpiredAlready();
         Round storage r = _rounds[q.round];
         if (r.status != RoundStatus.Open) revert RoundClosed();
-        Mark memory m = _observe(r, proof, q.createdAt, q.sigmaBps);
+        Mark memory m = _observe(r, proof, q.createdAt, q.sigmaBps, q.spread);
 
         Risk memory before = _risk(r);
         if (q.up) r.pendUp -= q.maxPayout;
@@ -483,8 +500,10 @@ contract RoundBook {
         Round storage r = _rounds[p.round];
         _checkLiveWindow(r.asset, r.startTs, uint256(r.startTs) + r.cadence);
         id = ++sellCount;
-        _sells[id] = SellRequest(positionId, minProceeds.toUint64(), _now40(), sigmaBps[r.asset], RequestStatus.Pending);
-        emit SellBackRequested(id, positionId, minProceeds, sigmaBps[r.asset]);
+        uint64 spread = houseSpread[r.asset];
+        _sells[id] =
+            SellRequest(positionId, minProceeds.toUint64(), _now40(), sigmaBps[r.asset], RequestStatus.Pending, spread);
+        emit SellBackRequested(id, positionId, minProceeds, sigmaBps[r.asset], spread);
     }
 
     /// @notice Fills a sell-back at fair minus the spread. Anyone may call it; never refused by a cap (D35).
@@ -496,7 +515,7 @@ contract RoundBook {
         if (p.status != PositionStatus.Open) revert PositionNotOpen();
         Round storage r = _rounds[p.round];
         if (r.status != RoundStatus.Open) revert RoundClosed();
-        Mark memory m = _observe(r, proof, s.createdAt, s.sigmaBps);
+        Mark memory m = _observe(r, proof, s.createdAt, s.sigmaBps, s.spread);
         uint256 price = QuoteMath.bid(p.up ? m.fairUp : WAD - m.fairUp, m.spread, CEILING_PRICE);
         uint256 proceeds = FPM.mulWad(p.payout, price);
         if (m.diverged || proceeds < s.minProceeds || proceeds == 0) {
@@ -614,6 +633,13 @@ contract RoundBook {
         if (value > MAX_TILT) revert OutOfBounds();
         tilt[asset][cadence] = value;
         emit TiltSet(asset, cadence, value);
+    }
+
+    function setSpread(uint8 asset, uint64 value) external onlyHouse {
+        if (asset >= ASSETS) revert BadSeries();
+        if (value < BASE_SPREAD || value > MAX_SPREAD) revert OutOfBounds();
+        houseSpread[asset] = value;
+        emit SpreadSet(asset, value);
     }
 
     // ───────────────────────────── views ─────────────────────────────
@@ -776,7 +802,8 @@ contract RoundBook {
         // forge-lint: disable-next-line(unsafe-typecast)
         uint256 fairUp = WAD / 2 + tilt[asset][uint16(cadence)];
         (uint256 premium, uint256 discount) = _skew(r, up, perSide);
-        return QuoteMath.ask(up ? fairUp : WAD - fairUp, BASE_SPREAD, premium, discount, FLOOR_PRICE, CEILING_PRICE);
+        return
+            QuoteMath.ask(up ? fairUp : WAD - fairUp, houseSpread[asset], premium, discount, FLOOR_PRICE, CEILING_PRICE);
     }
 
     function _liveAsk(Round storage r, bool up, uint256 fairUp, uint256 spread) internal view returns (uint256) {
@@ -785,7 +812,7 @@ contract RoundBook {
     }
 
     /// @dev Verifies the fill's proof, checks its second, and prices Up at that moment.
-    function _observe(Round storage r, bytes calldata proof, uint256 requestedAt, uint256 sigma)
+    function _observe(Round storage r, bytes calldata proof, uint256 requestedAt, uint256 sigma, uint256 spread)
         internal
         returns (Mark memory m)
     {
@@ -796,20 +823,21 @@ contract RoundBook {
             revert ObservationOutOfWindow(m.observedMs);
         }
         uint256 tau = ((uint256(r.startTs) + r.cadence) * 1000 - m.observedMs) / 1000;
-        (m.fairUp, m.spread) = _fairAt(r, _scaled(spot, spotDecimals), sigma, tau);
+        (m.fairUp, m.spread) = _fairAt(r, _scaled(spot, spotDecimals), sigma, spread, tau);
     }
 
-    /// @dev Fair Up and the lag spread with `tau` seconds left, against the round's final opening price (D38).
-    function _fairAt(Round storage r, uint256 spot18, uint256 sigma, uint256 tau)
+    /// @dev Fair Up, and the request's spread widened for lag, with `tau` seconds left, against the round's final
+    ///      opening price (D38).
+    function _fairAt(Round storage r, uint256 spot18, uint256 sigma, uint256 spread, uint256 tau)
         internal
         view
-        returns (uint256 fairUp, uint256 spread)
+        returns (uint256 fairUp, uint256 withLag)
     {
         // forge-lint: disable-next-line(unused-return)
         (uint256 strike, uint256 strikeDecimals,,,) = GATE.priceAt(pairOf(r.asset), r.startTs);
         uint256 strike18 = _scaled(strike, strikeDecimals);
         uint256 h = FPM.min(halfStep[r.asset], strike18 * MAX_HALF_STEP_BPS / 10_000);
-        return LivePricing.fairAndSpread(spot18, strike18, h, sigma * 1e14, tau, BASE_SPREAD, LAG_S);
+        return LivePricing.fairAndSpread(spot18, strike18, h, sigma * 1e14, tau, spread, LAG_S);
     }
 
     /// @dev Skew from outcome liabilities: the premium falls on the side whose win would cost the house.

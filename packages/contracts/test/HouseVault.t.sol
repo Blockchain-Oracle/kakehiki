@@ -134,6 +134,37 @@ contract HouseVaultTest is KakehikiTest {
         vault.commit(_delta(0, 0, 0, 0, 0), ETH);
     }
 
+    function test_houseHoldStopsNewRiskApartFromTheGuardiansPause() public {
+        vm.prank(alice);
+        vm.expectRevert(HouseVault.NotHouse.selector);
+        vault.setHouseHold(true);
+        vm.prank(house);
+        vm.expectRevert(HouseVault.NotGuardian.selector);
+        vault.setPaused(0, true, false);
+        vm.prank(house);
+        vault.setHouseHold(true);
+        vm.prank(address(book));
+        vm.expectRevert(HouseVault.HouseHolding.selector);
+        vault.commit(_delta(0, 0, 0, 0, 0), BTC);
+        // Each stop is its own: the House lifting its hold leaves the guardian's pause in place.
+        vm.prank(guardian);
+        vault.setPaused(0, true, true);
+        vm.prank(house);
+        vault.setHouseHold(false);
+        vm.prank(address(book));
+        vm.expectRevert(HouseVault.MarketsPaused.selector);
+        vault.commit(_delta(0, 0, 0, 0, 0), BTC);
+        vm.prank(guardian);
+        vault.setPaused(0, true, false);
+        // The owner can clear a hold a House left behind.
+        vm.prank(house);
+        vault.setHouseHold(true);
+        vm.prank(owner);
+        vault.setHouseHold(false);
+        vm.prank(address(book));
+        vault.commit(_delta(0, 0, 0, 0, 0), BTC);
+    }
+
     function test_aFailedPaymentBecomesClaimableWithItsCode() public {
         usdc.setUnassociated(alice, true);
         vm.prank(address(book));
