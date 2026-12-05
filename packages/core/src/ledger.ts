@@ -269,9 +269,12 @@ export function buildLedgerDay(input: {
     const usd = (tinybar: bigint) => (Number(tinybar) / TINYBARS) * input.usdPerHbar(hourOf(tx.atMs));
     const kind = costKindOf(tx, input.costMap);
     const swap = tx.entityId !== null && input.costMap.swaps.includes(tx.entityId);
-    const fee = tx.fee;
     // HBAR that moved besides the House's fee: a swap's proceeds, a top-up, or a payment it sent.
-    const flow = tx.hbar + fee;
+    const moved = tx.hbar + tx.fee;
+    // HBAR only network accounts took (a paid query's payment to its node) is a fee too, not HBAR sent to anyone.
+    const toNetwork = moved < zero && tx.counterparty === null;
+    const fee = toNetwork ? tx.fee - moved : tx.fee;
+    const flow = toNetwork ? zero : moved;
     if (fee > zero) {
       const sum = kinds.get(kind) ?? { count: 0, tinybar: zero, usd: 0 };
       sum.count += 1;
