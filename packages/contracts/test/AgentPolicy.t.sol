@@ -76,18 +76,41 @@ contract AgentPolicyTest is KakehikiTest {
         _allow(1e6, 2e6, ALL_ASSETS, BOTH_CADENCES, 0);
         _use(BTC, 300, 1e6);
         vm.prank(address(book));
-        policy.giveBack(alice, agent, 0.4e6);
+        policy.giveBack(alice, agent, 0.4e6, vm.getBlockTimestamp());
         (,, uint64 spent,,,,) = policy.policies(alice, agent);
         assertEq(spent, 0.6e6);
         vm.prank(address(book));
-        policy.giveBack(alice, agent, 5e6);
+        policy.giveBack(alice, agent, 5e6, vm.getBlockTimestamp());
         (,, spent,,,,) = policy.policies(alice, agent);
         assertEq(spent, 0);
+        uint256 usedAt = vm.getBlockTimestamp();
         _use(BTC, 300, 1e6);
         vm.warp(vm.getBlockTimestamp() + 1 days);
         vm.prank(address(book));
-        policy.giveBack(alice, agent, 1e6);
-        (,, spent,,,,) = policy.policies(alice, agent);
-        assertEq(spent, 1e6, "yesterday's budget is not today's");
+        policy.giveBack(alice, agent, 1e6, usedAt);
+        // Yesterday's refund adds nothing to today: today allows exactly the day's limit.
+        _use(BTC, 300, 1e6);
+        _use(BTC, 300, 1e6);
+        vm.expectRevert(abi.encodeWithSelector(AgentPolicy.AgentOverPerDay.selector, 1, 0));
+        _use(BTC, 300, 1);
+    }
+
+    /// @dev A request made just before midnight and refunded just after (its 20 s life crosses the day) must not lower the
+    /// new day's spending, or the agent could spend more than its daily limit.
+    function test_aRefundAcrossMidnightNeverLowersTheNewDaysSpending() public {
+        _allow(1e6, 1e6, ALL_ASSETS, BOTH_CADENCES, 0);
+        uint256 midnight = (vm.getBlockTimestamp() / 1 days + 1) * 1 days;
+        vm.warp(midnight - 10);
+        uint256 lastNight = vm.getBlockTimestamp();
+        _use(BTC, 300, 1e6);
+        vm.warp(midnight + 5);
+        _use(ETH, 300, 1e6);
+        // Yesterday's request expires now: its stake goes back to yesterday, which is no longer kept.
+        vm.prank(address(book));
+        policy.giveBack(alice, agent, 1e6, lastNight);
+        (,, uint64 spent,,,,) = policy.policies(alice, agent);
+        assertEq(spent, 1e6, "today's spending is untouched");
+        vm.expectRevert(abi.encodeWithSelector(AgentPolicy.AgentOverPerDay.selector, 1e6, 0));
+        _use(HBAR, 300, 1e6);
     }
 }

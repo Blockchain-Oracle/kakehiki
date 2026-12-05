@@ -105,11 +105,13 @@ contract AgentPolicy {
         emit BudgetUsed(owner, agent, amount, spent + amount);
     }
 
-    /// @notice Gives back what a request didn't use, if it is still the same day; a revoked agent gets nothing back.
-    function giveBack(address owner, address agent, uint256 amount) external {
+    /// @notice Gives back what a request didn't use to the day it was taken from (`usedAt`, the request's time), and only
+    /// while that day's spending is still the one kept: a request made before midnight and refunded after it never lowers
+    /// the new day's spending. A revoked agent gets nothing back.
+    function giveBack(address owner, address agent, uint256 amount, uint256 usedAt) external {
         if (msg.sender != book) revert NotBook();
         Policy storage p = policies[owner][agent];
-        if (p.perDay == 0 || p.day != _today() || amount == 0) return;
+        if (p.perDay == 0 || p.day != usedAt / 1 days || amount == 0) return;
         // casting to 'uint64' is safe because the result is at most spentToday.
         // forge-lint: disable-next-line(unsafe-typecast)
         p.spentToday = amount >= p.spentToday ? 0 : uint64(p.spentToday - amount);

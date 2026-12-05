@@ -468,7 +468,7 @@ contract RoundBook {
         if (m.diverged || price > uint256(q.maxPriceMicro) * 1e12) {
             q.status = RequestStatus.NotFilled;
             _commit(r, before, -uint256(q.stake).toInt256(), NOT_NEW_RISK);
-            _payBack(q.owner, q.agent, q.stake);
+            _payBack(q.owner, q.agent, q.stake, q.createdAt);
             emit NotFilled(id, false, m.diverged ? 1 : 0, price, m.observedMs);
             return;
         }
@@ -494,7 +494,7 @@ contract RoundBook {
         q.status = RequestStatus.Filled;
         uint64 positionId = _newPosition(r, q.round, q.owner, q.up, cost, pays);
         _commit(r, before, -stake.toInt256(), NOT_NEW_RISK);
-        if (stake > cost) _payBack(q.owner, q.agent, stake - cost);
+        if (stake > cost) _payBack(q.owner, q.agent, stake - cost, q.createdAt);
         emit EntryFilled(id, positionId, msg.sender, price, pays, cost, stake - cost, observedMs);
     }
 
@@ -515,7 +515,7 @@ contract RoundBook {
             // A finished round already released its reservations; only the escrow is left.
             VAULT.commit(HouseVault.Delta(0, 0, 0, -stake.toInt256(), 0), NOT_NEW_RISK);
         }
-        _payBack(q.owner, q.agent, stake);
+        _payBack(q.owner, q.agent, stake, q.createdAt);
         emit RequestExpired(id, false);
     }
 
@@ -945,10 +945,11 @@ contract RoundBook {
         );
     }
 
-    function _payBack(address owner, address agent, uint256 amount) internal {
+    /// @dev `requestedAt` is the request's time: an agent's unused budget goes back to the day it was taken from.
+    function _payBack(address owner, address agent, uint256 amount, uint256 requestedAt) internal {
         // forge-lint: disable-next-line(unused-return)
         VAULT.pay(owner, amount, false, 3);
-        if (agent != address(0)) POLICY.giveBack(owner, agent, amount);
+        if (agent != address(0)) POLICY.giveBack(owner, agent, amount, requestedAt);
     }
 
     function _limits() internal view returns (Limits memory lim) {
