@@ -7,15 +7,16 @@ export const NAV_RANGES = ["1D", "1W", "All"] as const;
 export type NavRange = (typeof NAV_RANGES)[number];
 
 /** The House at a glance, in the words its status pill uses. */
-export type HouseState = "taking" | "holding" | "paused" | "atLimit" | "notLive";
+export type HouseState = "taking" | "holding" | "paused" | "atLimit" | "notLive" | "unknown";
 
 /**
  * Where the House stands for new calls, from the vault's flags in the order the market reads them (`stopOf`): the
- * guardian's pause and the vault's own breakers first, then the House agent's hold, then an unseeded vault.
+ * guardian's pause and the vault's own breakers first, then the House agent's hold, then an unseeded vault; unknown
+ * until the vault is read.
  */
 export function houseState(live: boolean, vault: VaultStatus | null): HouseState {
   if (!live) return "notLive";
-  if (!vault) return "taking";
+  if (!vault) return "unknown";
   if (vault.paused || vault.breakers.drawdown24h || vault.breakers.underPrincipalFloor) return "paused";
   if (vault.houseHold) return "holding";
   if (vault.breakers.unseeded) return "atLimit";
@@ -29,6 +30,11 @@ export const dollars = (base: string | bigint) => Number(base) / USDC;
 export function formatSignedUsd(value: number): string {
   if (Math.abs(value) < 0.005) return formatUsd(0);
   return `${value < 0 ? "−" : "+"}${formatUsd(Math.abs(value))}`;
+}
+
+/** The colour of a signed amount: green over a cent's half, red under it, plain for what shows as $0.00. */
+export function signedTone(value: number): string {
+  return value >= 0.005 ? "text-up" : value <= -0.005 ? "text-down" : "text-neutral1";
 }
 
 /** "2.00%" of capital. */
