@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
   // Workspace packages ship TypeScript source.
-  transpilePackages: ["@kakehiki/core", "@kakehiki/db"],
+  transpilePackages: ["@kakehiki/core", "@kakehiki/db", "@kakehiki/hedera"],
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,

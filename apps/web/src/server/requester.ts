@@ -21,3 +21,13 @@ export function validJudgeCode(code: string | null | undefined): string | null {
     .filter(Boolean);
   return codes.includes(code) ? code : null;
 }
+
+/**
+ * The browser behind a request, as a hash of the random ID it sends in a header: it owns that browser's Activity rows
+ * and their locks. Null when the header is missing or malformed.
+ */
+export function browserOf(request: Request): string | null {
+  const id = request.headers.get("x-kakehiki-browser");
+  if (!id || id.length < 8 || id.length > 64) return null;
+  return createHash("sha256").update(`browser:${id}`).digest("hex");
+}
