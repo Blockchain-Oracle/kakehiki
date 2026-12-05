@@ -1,0 +1,252 @@
+import { ASSETS, type Asset, type Check, HOUSE_RULES, MARKET } from "@kakehiki/core";
+
+const WAD = 10n ** 18n;
+const BPS = 10_000n;
+
+/** What the House reads before it decides: the vault, the book's levers, its own account, and the market. */
+export interface HouseView {
+  nowMs: number;
+  /** Vault money in USDC base units. */
+  nav: bigint;
+  principal: bigint;
+  /** The vault's NAV 24 h ago, its drawdown anchor. */
+  anchorNav: bigint;
+  houseHold: boolean;
+  /** Per asset, in `ASSETS` order: σ on chain (bps) and the spread on chain (WAD). */
+  sigmaBps: readonly number[];
+  spread: readonly bigint[];
+  /** σ measured from the oracle (bps, annualised), with how many returns it rests on. */
+  measured: readonly { sigmaBps: number | null; samples: number }[];
+  /** The oracle's distance from a Chainlink answer under 10 minutes old, or null when there is none. */
+  deviationBps: readonly (number | null)[];
+  /** When σ last changed on chain per asset (ms), or null if never by the House. */
+  sigmaChangedAtMs: readonly (number | null)[];
+  /** The House account's HBAR float and its USDC. */
+  hbar: number;
+  usdc: bigint;
+  /** The oracle's HBAR price in dollars, for sizing a float swap, or null when it is stale. */
+  usdPerHbar: number | null;
+}
+
+interface Base {
+  why: string;
+  checks: Check[];
+}
+
+export type Intent =
+  | (Base & { kind: "sigma"; asset: Asset; from: number; to: number })
+  | (Base & { kind: "spread"; asset: Asset; from: bigint; to: bigint })
+  | (Base & { kind: "hold"; held: boolean })
+  | (Base & { kind: "float"; usdcIn: bigint; minHbar: number })
+  /** It wanted to act and couldn't: written as a blocked decision so the reason is on the record. */
+  | (Base & { kind: "blocked"; action: string; market: string | null });
+
+const pct = (bps: number | bigint) => `${(Number(bps) / 100).toFixed(2)}%`;
+const wad = (fraction: number) => (BigInt(Math.round(fraction * 1e6)) * WAD) / 1_000_000n;
+const wadPct = (value: bigint) => `${(Number((value * 10_000n) / WAD) / 100).toFixed(2)}%`;
+
+/** What the vault has lost of its principal, in bps (0 when it is up). */
+export function lossBps(nav: bigint, principal: bigint): number {
+  return principal > 0n && nav < principal ? Number(((principal - nav) * BPS) / principal) : 0;
+}
+
+/** How far NAV fell from its 24 h anchor, in bps (0 when it rose). */
+export function drawdown24hBps(nav: bigint, anchorNav: bigint): number {
+  return anchorNav > 0n && nav < anchorNav ? Number(((anchorNav - nav) * BPS) / anchorNav) : 0;
+}
+
+/** The spread for a loss of principal, one step wider in a fast market, never past the last step. */
+export function spreadFor(loss: number, fastMarket: boolean): { spread: bigint; step: number } {
+  const steps = HOUSE_RULES.spreadSteps;
+  let step = 0;
+  for (const [i, s] of steps.entries()) if (loss >= s.lossBps) step = i;
+  if (fastMarket) step = Math.min(step + 1, steps.length - 1);
+  const chosen = steps[step];
+  if (!chosen) throw new Error("No spread steps");
+  return { spread: wad(chosen.spread), step };
+}
+
+/** The House's pricing and safety choices for this tick; empty when everything is already where it should be. */
+export function decide(view: HouseView): Intent[] {
+  const intents: Intent[] = [];
+  const loss = lossBps(view.nav, view.principal);
+  const drawdown = drawdown24hBps(view.nav, view.anchorNav);
+
+  for (const [i, asset] of ASSETS.entries()) {
+    const sigma = sigmaIntent(view, i, asset);
+    if (sigma) intents.push(sigma);
+
+    const deviation = view.deviationBps[i] ?? null;
+    const fast = deviation !== null && Math.abs(deviation) >= HOUSE_RULES.fastMarketBps;
+    const { spread, step } = spreadFor(loss, fast);
+    const current = view.spread[i] ?? wad(MARKET.baseSpread);
+    if (spread !== current) {
+      intents.push({
+        kind: "spread",
+        asset,
+        from: current,
+        to: spread,
+        why:
+          `${asset} spread ${wadPct(current)} → ${wadPct(spread)}: the vault is ${loss > 0 ? `down ${pct(loss)}` : "not down"} on its principal` +
+          (fast
+            ? `, and ${asset}'s oracle is ${pct(Math.abs(deviation ?? 0))} from Chainlink (a fast market)`
+            : ""),
+        checks: [
+          { name: "loss of principal", limit: `step ${step}`, value: pct(loss), pass: true },
+          {
+            name: "fast market",
+            limit: `${pct(HOUSE_RULES.fastMarketBps)} from Chainlink`,
+            value: deviation === null ? "no fresh Chainlink" : pct(Math.abs(deviation)),
+            pass: !fast,
+          },
+          {
+            name: "spread bounds",
+            limit: `${pct(MARKET.baseSpread * 10_000)}–${pct(MARKET.maxSpread * 10_000)}`,
+            value: wadPct(spread),
+            pass: true,
+          },
+        ],
+      });
+    }
+  }
+
+  const hold = holdIntent(view, loss, drawdown);
+  if (hold) intents.push(hold);
+  const float = floatIntent(view);
+  if (float) intents.push(float);
+  return intents;
+}
+
+function sigmaIntent(view: HouseView, i: number, asset: Asset): Intent | null {
+  const rules = HOUSE_RULES.sigma;
+  const measured = view.measured[i];
+  const current = view.sigmaBps[i];
+  if (
+    !measured ||
+    current === undefined ||
+    measured.sigmaBps === null ||
+    measured.samples < rules.minSamples
+  ) {
+    return null;
+  }
+  const target = Math.min(Math.max(Math.round(measured.sigmaBps), MARKET.minSigmaBps), MARKET.maxSigmaBps);
+  const changeBps = Math.round((Math.abs(target - current) * 10_000) / current);
+  if (changeBps < rules.changeBps) return null;
+  const changedAt = view.sigmaChangedAtMs[i] ?? null;
+  const sinceS = changedAt === null ? null : (view.nowMs - changedAt) / 1000;
+  if (sinceS !== null && sinceS < rules.minIntervalS) return null;
+  return {
+    kind: "sigma",
+    asset,
+    from: current,
+    to: target,
+    why: `${asset} σ ${pct(current)} → ${pct(target)}: measured over the last hour from ${measured.samples} ten-second oracle returns`,
+    checks: [
+      { name: "returns", limit: `≥ ${rules.minSamples}`, value: String(measured.samples), pass: true },
+      { name: "change", limit: `≥ ${pct(rules.changeBps)}`, value: pct(changeBps), pass: true },
+      {
+        name: "since last change",
+        limit: `≥ ${rules.minIntervalS} s`,
+        value: sinceS === null ? "never" : `${Math.round(sinceS)} s`,
+        pass: true,
+      },
+      {
+        name: "σ bounds",
+        limit: `${pct(MARKET.minSigmaBps)}–${pct(MARKET.maxSigmaBps)}`,
+        value: pct(target),
+        pass: target === Math.round(measured.sigmaBps),
+      },
+    ],
+  };
+}
+
+function holdIntent(view: HouseView, loss: number, drawdown: number): Intent | null {
+  const rules = HOUSE_RULES.hold;
+  const noFuel = view.hbar < HOUSE_RULES.float.criticalHbar && (view.usdc === 0n || view.usdPerHbar === null);
+  const checks: Check[] = [
+    {
+      name: "loss of principal",
+      limit: `< ${pct(view.houseHold ? rules.resumeLossBps : rules.lossBps)}`,
+      value: pct(loss),
+      pass: true,
+    },
+    {
+      name: "24 h drawdown",
+      limit: `< ${pct(view.houseHold ? rules.resumeDrawdown24hBps : rules.drawdown24hBps)}`,
+      value: pct(drawdown),
+      pass: true,
+    },
+    {
+      name: "HBAR float",
+      limit: `≥ ${HOUSE_RULES.float.criticalHbar} HBAR or USDC to refill`,
+      value: `${view.hbar.toFixed(2)} HBAR`,
+      pass: !noFuel,
+    },
+  ];
+  const [lossCheck, drawdownCheck] = checks;
+  if (!lossCheck || !drawdownCheck) return null;
+  if (!view.houseHold) {
+    lossCheck.pass = loss < rules.lossBps;
+    drawdownCheck.pass = drawdown < rules.drawdown24hBps;
+    if (lossCheck.pass && drawdownCheck.pass && !noFuel) return null;
+    const reasons = [
+      !lossCheck.pass && `the vault is down ${pct(loss)} on its principal`,
+      !drawdownCheck.pass && `NAV fell ${pct(drawdown)} in 24 h`,
+      noFuel && `its HBAR float is ${view.hbar.toFixed(2)} with nothing to refill it`,
+    ].filter(Boolean);
+    return { kind: "hold", held: true, why: `Holding new risk: ${reasons.join("; ")}`, checks };
+  }
+  lossCheck.pass = loss < rules.resumeLossBps;
+  drawdownCheck.pass = drawdown < rules.resumeDrawdown24hBps;
+  if (!lossCheck.pass || !drawdownCheck.pass || noFuel) return null;
+  return {
+    kind: "hold",
+    held: false,
+    why: `Taking new risk again: the vault is ${loss > 0 ? `down ${pct(loss)}` : "not down"}, ${pct(drawdown)} off its 24 h high, and the float is ${view.hbar.toFixed(2)} HBAR`,
+    checks,
+  };
+}
+
+function floatIntent(view: HouseView): Intent | null {
+  const rules = HOUSE_RULES.float;
+  if (view.hbar >= rules.lowHbar) return null;
+  const checks: Check[] = [
+    {
+      name: "HBAR float",
+      limit: `≥ ${rules.lowHbar} HBAR`,
+      value: `${view.hbar.toFixed(2)} HBAR`,
+      pass: false,
+    },
+    { name: "USDC to swap", limit: "> 0", value: String(view.usdc), pass: view.usdc > 0n },
+    {
+      name: "oracle HBAR price",
+      limit: "fresh",
+      value: view.usdPerHbar === null ? "stale" : `$${view.usdPerHbar}`,
+      pass: view.usdPerHbar !== null,
+    },
+  ];
+  if (view.usdc === 0n || view.usdPerHbar === null) {
+    return {
+      kind: "blocked",
+      action: "swap",
+      market: "USDC→HBAR",
+      why:
+        view.usdc === 0n
+          ? "Float low and no USDC to swap: earning it from settlement fees"
+          : "Float low but the oracle's HBAR price is stale",
+      checks,
+    };
+  }
+  const wantHbar = rules.targetHbar - view.hbar;
+  const usdcNeeded = BigInt(Math.ceil(wantHbar * view.usdPerHbar * 1e6));
+  const usdcIn = usdcNeeded < view.usdc ? usdcNeeded : view.usdc;
+  const hbarOut = Number(usdcIn) / 1e6 / view.usdPerHbar;
+  const minHbar = hbarOut * (1 - rules.slippageBps / 10_000);
+  return {
+    kind: "float",
+    usdcIn,
+    minHbar,
+    why: `Float ${view.hbar.toFixed(2)} HBAR is under ${rules.lowHbar}: swapping ${(Number(usdcIn) / 1e6).toFixed(2)} USDC for about ${hbarOut.toFixed(2)} HBAR`,
+    checks,
+  };
+}
