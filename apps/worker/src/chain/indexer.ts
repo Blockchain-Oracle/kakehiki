@@ -1,5 +1,5 @@
 import { agentPolicyAbi, houseVaultAbi, NETWORK_CONFIG, priceGateAbi, roundBookAbi } from "@kakehiki/core";
-import { type Db, schema } from "@kakehiki/db";
+import { type ChainNotice, type Db, notifyChain, schema } from "@kakehiki/db";
 import { and, eq } from "drizzle-orm";
 import { type Abi, decodeEventLog, type Hex } from "viem";
 import { z } from "zod";
@@ -120,6 +120,7 @@ async function indexContract(
     if (page.logs.length === 0) return wrote;
 
     await db.transaction(async (tx) => {
+      const notice: ChainNotice = { net: market.network, events: [], rounds: [], accounts: [] };
       for (const log of page.logs) {
         const decoded = decode(abi, log.data as Hex, log.topics as Hex[]);
         const event: DecodedLog = {
@@ -149,8 +150,15 @@ async function indexContract(
           .onConflictDoNothing()
           .returning({ name: schema.contractEvents.name });
         // A log already written was projected with it: projecting again would double counts.
-        if (inserted.length > 0 && decoded) await project(tx, market, event);
+        if (inserted.length > 0 && decoded) {
+          await project(tx, market, event);
+          notice.events.push(event.name);
+          if (event.args.round !== undefined) notice.rounds.push(String(event.args.round));
+          if (typeof event.args.owner === "string") notice.accounts.push(event.args.owner.toLowerCase());
+        }
       }
+      // Open pages refresh rounds and positions once this page of events is committed.
+      if (notice.events.length > 0) await notifyChain(tx, notice);
       const last = page.logs.at(-1);
       if (last) {
         await tx

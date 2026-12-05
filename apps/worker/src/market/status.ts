@@ -4,6 +4,7 @@ import {
   CADENCES,
   houseVaultAbi,
   liveAnchorNav,
+  type MarketStatusData,
   type Network,
   PRICE_RULES,
   roundBookAbi,
@@ -249,7 +250,11 @@ export class MarketStatus {
           readAtMs: this.vaultAt,
         }
       : null;
-    const data = { assets, vault, contracts: this.market?.contracts ?? null };
+    const data = {
+      assets: assets as MarketStatusData["assets"],
+      vault,
+      contracts: this.market?.contracts ?? null,
+    } satisfies MarketStatusData;
     await this.db
       .insert(schema.marketStatus)
       .values({ net: this.network, version: this.market?.version ?? null, data })
