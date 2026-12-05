@@ -39,6 +39,23 @@ const onScreen = (el: Element) => {
 
 /** The tour runs on Markets, once the hero has drawn (its call area is there whether or not it takes calls). */
 const MARKETS_PATH = "/";
+/** From this width a step points at a nav tab, and its card hangs over the page's content. */
+const TABS_FROM_PX = 768;
+/** A card that would start this close inside the content's edge moves out to it, so no sliver shows beside it. */
+const SNAP_PX = 48;
+
+/**
+ * How far to move a card centred on its anchor so it starts on the page content's edge rather than just inside it: at
+ * 1024 the Agents tab's card would otherwise leave the hero's first letters and logo peeking out on its left.
+ */
+const snapToContent = (anchor: HTMLElement) => (positioner: { width: number }) => {
+  const main = document.querySelector("main");
+  if (!main || window.innerWidth < TABS_FROM_PX) return 0;
+  const edge = main.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(main).paddingLeft);
+  const box = anchor.getBoundingClientRect();
+  const left = box.left + box.width / 2 - positioner.width / 2;
+  return left > edge && left < edge + SNAP_PX ? edge - left : 0;
+};
 const SETTLED = '[data-tour-slot="call"]';
 
 const anchorOf = (step: TourStep): { anchor: HTMLElement; selector: string } | null => {
@@ -153,14 +170,19 @@ export function FirstRunTour() {
     !testAccountOpen &&
     !paletteOpen;
 
-  // The thing a step names wears a ring while the step is open.
+  // The thing a step names wears a ring while the step is open. The page comes to it the first time only: when it
+  // returns at a round's opening, someone who scrolled on stays where they are.
   useEffect(() => {
     if (!open || !current) return;
+    if (!shown.current.has(current.step.id)) {
+      current.anchor.scrollIntoView({ block: "nearest", behavior: motionBehavior() });
+    }
     shown.current.add(current.step.id);
     current.anchor.setAttribute("data-tour-active", "");
-    current.anchor.scrollIntoView({ block: "nearest", behavior: motionBehavior() });
     return () => current.anchor.removeAttribute("data-tour-active");
   }, [open, current]);
+  // Focus moves to a card the first time it opens, never when it comes back by itself.
+  const focused = useRef(new Set<StepId>());
 
   if (!steps || !current) return null;
   const last = index === steps.length - 1;
@@ -185,13 +207,18 @@ export function FirstRunTour() {
           anchor={current.anchor}
           side="bottom"
           align="center"
+          alignOffset={({ positioner }) => snapToContent(current.anchor)(positioner)}
           sideOffset={16}
           collisionPadding={16}
           className="z-(--z-dropdown)"
         >
           <Popover.Popup
             ref={popup}
-            initialFocus={popup}
+            initialFocus={() => {
+              if (focused.current.has(current.step.id)) return false;
+              focused.current.add(current.step.id);
+              return popup.current;
+            }}
             // A phone's card spans the screen less its 16 px margins, so no sliver of the cards behind shows at its
             // sides; in dark it sits a step above the page's cards.
             className="dropdown flex w-[calc(100vw-32px)] flex-col gap-3 p-4 outline-none md:w-80 dark:bg-surface2"

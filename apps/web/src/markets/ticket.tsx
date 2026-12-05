@@ -92,6 +92,7 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
   return (
     <section
       ref={section}
+      data-ticket
       aria-label={MARKETS.upOrDown(series.asset)}
       className={cn("flex flex-col gap-3 rounded-24 border border-surface3 bg-surface1 p-4", className)}
     >

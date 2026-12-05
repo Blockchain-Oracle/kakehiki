@@ -1,12 +1,12 @@
 "use client";
 
-import { condition, NETWORK_NAMES, TEST_ACCOUNT, TEST_FAUCETS } from "@kakehiki/core";
+import { condition, TEST_ACCOUNT, TEST_FAUCETS } from "@kakehiki/core";
 import { Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
 import { ACCOUNT, TEST_ACCOUNT_COPY } from "@/copy/web";
 import { formatHbar, formatUsdc } from "@/format";
+import { AccountAvatar } from "@/kit/account-avatar";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
@@ -14,7 +14,7 @@ import { LOGO_DATA } from "@/kit/logo-data";
 import { Modal } from "@/kit/sheet";
 import { RetryNote } from "@/kit/states";
 import { TokenLogo } from "@/kit/token-logo";
-import { prefersReducedMotion } from "@/kit/use-media-query";
+import { motionBehavior, prefersReducedMotion } from "@/kit/use-media-query";
 import { useLive } from "@/live/stream";
 import { seriesHref } from "@/markets/model";
 import { busiest, seriesNow } from "@/markets/series-now";
@@ -29,12 +29,14 @@ import {
   testAccountStore,
 } from "@/wallet/test-account";
 import { TEST_WALLET } from "@/wallet/wallets";
+import { notify } from "../alerts";
 import { useShell } from "../shell-state";
 import { LegalLine } from "./legal-line";
 
 /** How long "You're funded" stays before the modal closes by itself. */
 const FUNDED_MS = 8_000;
 const STEPS: readonly TestStepId[] = ["key", "account", "funds"];
+const TICKET_SELECTOR = "[data-ticket]";
 
 /**
  * The test account, in one modal that never closes between its steps (Testnet only, D6): the offer, then "Making your
@@ -75,24 +77,23 @@ export function TestAccountModal() {
     if (!funded || testAccountOpen || !state.accountId || toasted.current === state.accountId) return;
     toasted.current = state.accountId;
     let opened = false;
-    toast(`${NETWORK_NAMES.testnet} · ${TEST_ACCOUNT_COPY.fundedTitle}`, {
-      description: TEST_ACCOUNT_COPY.fundedToast(state.accountId),
-      icon: <Check className="text-success" />,
+    // Through the bell, so it stays there too, with the account's own disc and the wallet's mark on it.
+    notify({
+      title: TEST_ACCOUNT_COPY.fundedTitle,
+      body: TEST_ACCOUNT_COPY.fundedToast(state.accountId, state.usdcMissing),
+      icon: <AccountAvatar seed={state.accountId} size={20} badge={TEST_WALLET.logo || undefined} />,
       action: {
         label: TEST_ACCOUNT_COPY.openFunded,
-        onClick: () => {
+        run: () => {
           opened = true;
           setTestAccountOpen(true);
         },
       },
-      onDismiss: () => {
-        if (!opened) acknowledgeFunded();
-      },
-      onAutoClose: () => {
+      onClose: () => {
         if (!opened) acknowledgeFunded();
       },
     });
-  }, [funded, testAccountOpen, state.accountId, setTestAccountOpen]);
+  }, [funded, testAccountOpen, state.accountId, state.usdcMissing, setTestAccountOpen]);
 
   const close = (open: boolean) => {
     if (open) return;
@@ -124,7 +125,11 @@ export function TestAccountModal() {
           next={resume?.label ?? TEST_ACCOUNT_COPY.callFirst}
           onDone={carryOn}
           onFirstRound={(href) => {
-            if (!carryOn()) router.push(href);
+            if (carryOn()) return;
+            // On a series page its own ticket is the first round; anywhere else, the series Markets leads with.
+            const here = document.querySelector(TICKET_SELECTOR);
+            if (here) here.scrollIntoView({ block: "nearest", behavior: motionBehavior() });
+            else router.push(href);
           }}
         />
       ) : state.status === "creating" || state.status === "failed" ? (

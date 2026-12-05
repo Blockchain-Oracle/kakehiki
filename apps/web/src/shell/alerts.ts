@@ -128,6 +128,8 @@ export const alerts = {
 export function notify({
   icon,
   external,
+  action,
+  onClose,
   ...input
 }: {
   title: string;
@@ -135,6 +137,10 @@ export function notify({
   href?: string;
   /** A page elsewhere the toast's action opens in a new tab (the transaction on HashScan). */
   external?: { label: string; url: string };
+  /** An action that opens something in place (a card, the panel) rather than a page; the bell keeps the alert alone. */
+  action?: { label: string; run: () => void };
+  /** Called once the toast leaves without its action: closed or timed out. */
+  onClose?: () => void;
   critical?: boolean;
   icon?: ReactNode;
 }): Alert {
@@ -149,23 +155,33 @@ export function notify({
     show(title, {
       description: input.body,
       icon: input.critical ? undefined : (icon ?? createElement(Bell)),
-      action: input.href
+      onDismiss: onClose,
+      onAutoClose: onClose,
+      action: action
         ? {
-            label: BELL.open,
+            label: action.label,
             onClick: () => {
               alerts.markRead(alert.id);
-              if (input.href) navigate?.(input.href);
+              action.run();
             },
           }
-        : external
+        : input.href
           ? {
-              label: external.label,
+              label: BELL.open,
               onClick: () => {
                 alerts.markRead(alert.id);
-                window.open(external.url, "_blank", "noopener");
+                if (input.href) navigate?.(input.href);
               },
             }
-          : undefined,
+          : external
+            ? {
+                label: external.label,
+                onClick: () => {
+                  alerts.markRead(alert.id);
+                  window.open(external.url, "_blank", "noopener");
+                },
+              }
+            : undefined,
     });
   }
   return alert;
