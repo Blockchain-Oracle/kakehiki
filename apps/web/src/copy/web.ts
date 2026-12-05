@@ -84,6 +84,42 @@ export const PALETTE = {
   openSettings: "Open settings",
 } as const;
 
+/**
+ * The places that open in a later stage, until then saying what each will do (acceptance S02, Shell): the tab is
+ * there from the start, so the nav never changes shape under a returning visitor.
+ */
+export const PLACES_AHEAD = {
+  badge: "Opening soon",
+  cta: "Go to Markets",
+  agents: {
+    title: "Agents",
+    promise: "Make agents that call rounds and run DeFi jobs for you, within the limits you set.",
+    points: [
+      "Pick a kind: round caller, news trader, DCA, order manager or guardian",
+      "Give it a budget; it asks you first whenever you want it to",
+      "Every decision is written to Hedera before it acts, and ranked on the leaderboard",
+    ],
+  },
+  borrow: {
+    title: "Borrow",
+    promise: "Borrow USDC against your HBAR, with a guardian agent watching the loan.",
+    points: [
+      "Supply HBAR and borrow USDC against it",
+      "See your health and liquidation price as they move",
+      "A guardian adds collateral or repays before it gets close",
+    ],
+  },
+  treasury: {
+    title: "Treasury",
+    promise: "Shared money that moves only when enough of its owners sign.",
+    points: [
+      "Choose the owners and how many must sign",
+      "A treasury agent proposes payments and swaps, each with its reason",
+      "Every owner signs from their own wallet, and large moves always wait for them",
+    ],
+  },
+} as const;
+
 export const SYSTEM = {
   notFoundTitle: "This page doesn't exist",
   notFoundBody: "The link may be old, or the page has moved.",

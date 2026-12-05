@@ -11,7 +11,7 @@ export default function NotFound() {
       body={SYSTEM.notFoundBody}
       actions={
         <>
-          {TABS.map((tab, index) => (
+          {TABS.slice(0, 2).map((tab, index) => (
             <ButtonLink key={tab.href} href={tab.href} emphasis={index === 0 ? "primary" : "secondary"}>
               {tab.label}
             </ButtonLink>

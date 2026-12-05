@@ -1,9 +1,18 @@
-import { ChartNoAxesCombined, FileText, type LucideIcon, ShieldCheck } from "lucide-react";
+import {
+  Bot,
+  ChartNoAxesCombined,
+  FileText,
+  HandCoins,
+  type LucideIcon,
+  ShieldCheck,
+  Vault,
+} from "lucide-react";
 
 /**
  * The places the app has, in one list for the nav, the product menu, the phone sheet and the palette. A place joins
- * here in the commit that builds it, so nothing links to a page that isn't there: Agents (S03), Borrow and Treasury
- * (S05, S06), House, Portfolio and Activity (later in S02), Docs, Demo and Status (S10).
+ * here in the commit that builds it, so nothing links to a page that isn't there: House, Portfolio and Activity (later
+ * in S02), Docs, Demo and Status (S10). Agents, Borrow and Treasury are tabs from the start and say what they will do
+ * until S03, S05 and S06 build them.
  */
 export interface Place {
   href: string;
@@ -20,6 +29,19 @@ export const TABS: readonly Place[] = [
     label: "Markets",
     blurb: "Call Up or Down on 5- and 15-minute rounds",
     icon: ChartNoAxesCombined,
+  },
+  { href: "/agents", label: "Agents", blurb: "Make agents that call rounds and run DeFi jobs", icon: Bot },
+  {
+    href: "/borrow",
+    label: "Borrow",
+    blurb: "Borrow USDC against HBAR, watched by a guardian",
+    icon: HandCoins,
+  },
+  {
+    href: "/treasury",
+    label: "Treasury",
+    blurb: "Shared money that needs its owners' signatures",
+    icon: Vault,
   },
 ];
 
