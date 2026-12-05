@@ -24,6 +24,14 @@ export interface HouseLedger {
   post: { n: number; sequence: number | null; transactionId: string } | null;
 }
 
+/** What the page gets for a day: everything but the list of each fee, which it asks for one kind at a time. */
+export type HouseBooks = Omit<HouseLedger, "ledger"> & { ledger: Omit<LedgerDay, "costTxs"> };
+
+export function booksAnswer({ ledger, ...rest }: HouseLedger): HouseBooks {
+  const { costTxs: _costTxs, ...day } = ledger;
+  return { ...rest, ledger: day };
+}
+
 const finished = new Map<string, HouseLedger>();
 const today = new Map<string, { at: number; value: Promise<HouseLedger> }>();
 
