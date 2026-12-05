@@ -1,7 +1,19 @@
 import type { Asset, Cadence, Network } from "@kakehiki/core";
-import { and, desc, eq, gte, inArray, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, or, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "../client";
-import { positions, requests, rounds } from "../schema";
+import { boundaryPrices, positions, requests, rounds } from "../schema";
+
+const openPrice = alias(boundaryPrices, "open_price");
+const closePrice = alias(boundaryPrices, "close_price");
+
+/** A boundary price as PriceGate recorded it: raw at its decimals, the second Supra observed it, when it was recorded. */
+export interface RecordedPrice {
+  price: string;
+  decimals: number;
+  observedMs: number;
+  recordedAtMs: number;
+}
 
 /** One of an account's calls, with its round and where its money stands. */
 export interface MyPosition {
@@ -32,6 +44,9 @@ export interface MyPosition {
     upWon: boolean | null;
     finishedTx: string | null;
     finishedAtMs: number | null;
+    /** Its opening and closing prices as PriceGate recorded them (raw at their decimals), once recorded. */
+    open: RecordedPrice | null;
+    close: RecordedPrice | null;
   };
   /** Its latest sell-back request, if any. */
   sell: {
@@ -59,20 +74,9 @@ export interface MyRequest {
   agent: string | null;
 }
 
-/**
- * An account's calls on the current deployment, newest first: every position its addresses hold (an account can sign
- * as its EVM alias or its long-zero form, so both are asked for) with its round's state and its latest sell-back,
- * entered since `sinceMs` or still unsettled whatever its age.
- */
-export async function myPositions(
-  db: Db,
-  net: Network,
-  version: string,
-  owners: readonly string[],
-  opts: { sinceMs: number; limit: number },
-): Promise<MyPosition[]> {
-  if (owners.length === 0) return [];
-  const rows = await db
+/** Positions with their round and its recorded boundary prices: the one shape every call view reads. */
+function positionRows(db: Db) {
+  return db
     .select({
       id: positions.id,
       roundIdx: positions.roundIdx,
@@ -97,6 +101,14 @@ export async function myPositions(
       upWon: rounds.upWon,
       finishedTx: rounds.finishedTx,
       finishedAtMs: rounds.finishedAtMs,
+      openPrice: openPrice.price,
+      openDecimals: openPrice.decimals,
+      openObservedMs: openPrice.observedMs,
+      openRecordedAtMs: openPrice.recordedAtMs,
+      closePrice: closePrice.price,
+      closeDecimals: closePrice.decimals,
+      closeObservedMs: closePrice.observedMs,
+      closeRecordedAtMs: closePrice.recordedAtMs,
     })
     .from(positions)
     .innerJoin(
@@ -107,15 +119,121 @@ export async function myPositions(
         eq(rounds.idx, positions.roundIdx),
       ),
     )
-    .where(
+    .leftJoin(
+      openPrice,
       and(
-        eq(positions.net, net),
-        eq(positions.version, version),
-        inArray(positions.owner, [...owners]),
-        or(gte(positions.enteredAtMs, opts.sinceMs), inArray(positions.status, ["open", "claimable"])),
+        eq(openPrice.net, rounds.net),
+        eq(openPrice.version, rounds.version),
+        eq(openPrice.asset, rounds.asset),
+        eq(openPrice.boundaryMs, rounds.startMs),
       ),
     )
-    .orderBy(desc(positions.enteredAtMs), desc(positions.id))
+    .leftJoin(
+      closePrice,
+      and(
+        eq(closePrice.net, rounds.net),
+        eq(closePrice.version, rounds.version),
+        eq(closePrice.asset, rounds.asset),
+        eq(closePrice.boundaryMs, rounds.endMs),
+      ),
+    );
+}
+
+type PositionRow = Awaited<ReturnType<typeof positionRows>>[number];
+type SellRow = MyPosition["sell"];
+
+function toPosition(r: PositionRow, sell: SellRow): MyPosition {
+  return {
+    id: r.id,
+    roundIdx: r.roundIdx,
+    asset: r.asset,
+    cadence: r.cadence,
+    startMs: r.startMs,
+    endMs: r.endMs,
+    lane: r.lane,
+    side: r.side,
+    agent: r.agent,
+    owner: r.owner,
+    stake: r.stake.toString(),
+    payout: r.payout.toString(),
+    price: r.price.toString(),
+    status: r.status,
+    paidAmount: r.paidAmount?.toString() ?? null,
+    payCode: r.payCode,
+    enteredTx: r.enteredTx,
+    paidTx: r.paidTx,
+    enteredAtMs: r.enteredAtMs,
+    round: {
+      status: r.roundStatus,
+      upWon: r.upWon,
+      finishedTx: r.finishedTx,
+      finishedAtMs: r.finishedAtMs,
+      open:
+        r.openPrice !== null &&
+        r.openDecimals !== null &&
+        r.openObservedMs !== null &&
+        r.openRecordedAtMs !== null
+          ? {
+              price: r.openPrice.toString(),
+              decimals: r.openDecimals,
+              observedMs: r.openObservedMs,
+              recordedAtMs: r.openRecordedAtMs,
+            }
+          : null,
+      close:
+        r.closePrice !== null &&
+        r.closeDecimals !== null &&
+        r.closeObservedMs !== null &&
+        r.closeRecordedAtMs !== null
+          ? {
+              price: r.closePrice.toString(),
+              decimals: r.closeDecimals,
+              observedMs: r.closeObservedMs,
+              recordedAtMs: r.closeRecordedAtMs,
+            }
+          : null,
+    },
+    sell: sell
+      ? {
+          id: sell.id,
+          status: sell.status,
+          minProceeds: sell.minProceeds?.toString() ?? null,
+          proceeds: sell.proceeds?.toString() ?? null,
+          createdS: sell.createdS,
+          closedTx: sell.closedTx,
+        }
+      : null,
+  };
+}
+
+/**
+ * An account's calls on the current deployment, newest first: every position its addresses hold (an account can sign
+ * as its EVM alias or its long-zero form, so both are asked for) with its round's state and its latest sell-back.
+ * With `sinceMs`, those entered since then or still unsettled whatever their age (a series page and the results it
+ * says); without it, all of them, a page at a time below `beforeId` (Portfolio's Calls).
+ */
+export async function myPositions(
+  db: Db,
+  net: Network,
+  version: string,
+  owners: readonly string[],
+  opts: { sinceMs?: number; beforeId?: number; limit: number },
+): Promise<MyPosition[]> {
+  if (owners.length === 0) return [];
+  const where: (SQL | undefined)[] = [
+    eq(positions.net, net),
+    eq(positions.version, version),
+    inArray(positions.owner, [...owners]),
+  ];
+  if (opts.sinceMs !== undefined) {
+    where.push(
+      or(gte(positions.enteredAtMs, opts.sinceMs), inArray(positions.status, ["open", "claimable"])),
+    );
+  }
+  if (opts.beforeId !== undefined) where.push(lt(positions.id, opts.beforeId));
+  const rows = await positionRows(db)
+    .where(and(...where))
+    .orderBy(...(opts.sinceMs !== undefined ? [desc(positions.enteredAtMs)] : []), desc(positions.id))
     .limit(opts.limit);
   if (rows.length === 0) return [];
 
@@ -148,33 +266,9 @@ export async function myPositions(
 
   return rows.map((r) => {
     const sell = latestSell.get(r.id);
-    return {
-      id: r.id,
-      roundIdx: r.roundIdx,
-      asset: r.asset,
-      cadence: r.cadence,
-      startMs: r.startMs,
-      endMs: r.endMs,
-      lane: r.lane,
-      side: r.side,
-      agent: r.agent,
-      owner: r.owner,
-      stake: r.stake.toString(),
-      payout: r.payout.toString(),
-      price: r.price.toString(),
-      status: r.status,
-      paidAmount: r.paidAmount?.toString() ?? null,
-      payCode: r.payCode,
-      enteredTx: r.enteredTx,
-      paidTx: r.paidTx,
-      enteredAtMs: r.enteredAtMs,
-      round: {
-        status: r.roundStatus,
-        upWon: r.upWon,
-        finishedTx: r.finishedTx,
-        finishedAtMs: r.finishedAtMs,
-      },
-      sell: sell
+    return toPosition(
+      r,
+      sell
         ? {
             id: sell.id,
             status: sell.status,
@@ -184,7 +278,7 @@ export async function myPositions(
             closedTx: sell.closedTx,
           }
         : null,
-    };
+    );
   });
 }
 
@@ -228,4 +322,18 @@ export async function myRequests(
     stake: r.stake?.toString() ?? null,
     maxPrice: r.maxPrice?.toString() ?? null,
   }));
+}
+
+/** One call by its id on the current deployment (its share card), without its sell-backs; null if there's none. */
+export async function positionById(
+  db: Db,
+  net: Network,
+  version: string,
+  id: number,
+): Promise<MyPosition | null> {
+  const rows = await positionRows(db)
+    .where(and(eq(positions.net, net), eq(positions.version, version), eq(positions.id, id)))
+    .limit(1);
+  const row = rows[0];
+  return row ? toPosition(row, null) : null;
 }
