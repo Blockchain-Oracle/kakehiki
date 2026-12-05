@@ -1,10 +1,18 @@
 "use client";
 
-import { MONEY_ACTIONS, type MoneyAction, type Network } from "@kakehiki/core";
+import {
+  type EntityId,
+  entityIdToEvmAddress,
+  MONEY_ACTIONS,
+  type MoneyAction,
+  type Network,
+} from "@kakehiki/core";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { FLOW, failureCopy } from "@/copy/web";
+import { type ChainEvent, useChainEvents } from "@/live/stream";
 import { notify } from "@/shell/alerts";
+import { useConnections } from "@/wallet/active-account";
 import { hashscanTx } from "@/wallet/sign";
 import { type ActivityView, listActivity, OPEN_VIEW_STATES } from "./activity-api";
 import { onActivity } from "./broadcast";
@@ -100,8 +108,13 @@ export function useElapsed(since: number | null): number {
 }
 
 /** Refreshes an account's Activity and balances whenever any tab's flow changes them. */
+/** A chain notice names at most this many accounts; a fuller one may have touched anyone's. */
+const NOTICE_MAX_ACCOUNTS = 40;
+
 function useActivityEvents(network: Network, accountId: string | null) {
   const queryClient = useQueryClient();
+  const { all } = useConnections();
+  const alias = all.find((c) => c.accountId === accountId)?.evmAddress?.toLowerCase() ?? null;
   useEffect(
     () =>
       onActivity((message) => {
@@ -111,6 +124,22 @@ function useActivityEvents(network: Network, accountId: string | null) {
       }),
     [network, accountId, queryClient],
   );
+  // What reached the account on chain (a payout, a fill, a call made elsewhere) shows without a reload.
+  const onChain = useCallback(
+    (event: ChainEvent) => {
+      if (!accountId) return;
+      const longZero = entityIdToEvmAddress(accountId as EntityId).toLowerCase();
+      const touched =
+        event.accounts.length >= NOTICE_MAX_ACCOUNTS ||
+        event.accounts.some((a) => {
+          const address = a.toLowerCase();
+          return address === longZero || address === alias;
+        });
+      if (touched) void queryClient.invalidateQueries({ queryKey: ["activity", network, accountId] });
+    },
+    [network, accountId, alias, queryClient],
+  );
+  useChainEvents(onChain);
 }
 
 /**

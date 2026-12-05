@@ -1,8 +1,8 @@
-import { ACTION_ACTORS, MONEY_ACTION_NAMES, MONEY_ACTIONS, NETWORKS } from "@kakehiki/core";
-import { pendingActivityCount, recentActivity, startActivity } from "@kakehiki/db";
+import { ACTION_ACTORS, type EntityId, MONEY_ACTION_NAMES, MONEY_ACTIONS, NETWORKS } from "@kakehiki/core";
+import { pendingActivityCount, startActivity } from "@kakehiki/db";
 import { z } from "zod";
 import type { ActivityAnswer, ActivityList } from "@/flow/activity-api";
-import { activityView } from "@/server/activity";
+import { accountActivity, activityView } from "@/server/activity";
 import { db } from "@/server/db";
 import { browserOf } from "@/server/requester";
 
@@ -95,19 +95,14 @@ export async function GET(request: Request): Promise<Response> {
     .parse(params.get("actions")?.split(",").filter(Boolean) ?? []);
   if (!net.success || !account.success) return Response.json({ error: "bad request" }, { status: 400 });
   const browser = browserOf(request);
-  const [rows, pending] = await Promise.all([
-    recentActivity(db(), net.data, account.data, browser, {
-      limit: limit + 1,
+  const [page, pending] = await Promise.all([
+    accountActivity(net.data, account.data as EntityId, browser, {
+      limit,
       before: before ? new Date(before) : undefined,
       actions,
     }),
     pendingActivityCount(db(), net.data, account.data, browser),
   ]);
-  const page = rows.slice(0, limit);
-  const list: ActivityList = {
-    activity: page.map(activityView),
-    pending,
-    next: rows.length > limit ? (page.at(-1)?.createdAt.toISOString() ?? null) : null,
-  };
+  const list: ActivityList = { activity: page.views, pending, next: page.next };
   return Response.json(list);
 }

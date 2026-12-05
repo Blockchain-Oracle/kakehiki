@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useClock } from "@/clock/use-clock";
-import { ACTIVITY, failureCopy } from "@/copy/web";
+import { ACTIVITY, failureCopy, MARKETS } from "@/copy/web";
 import { formatHbar, formatUsdc, shortAddress } from "@/format";
 import { cn } from "@/kit/cn";
 import { TokenLogo } from "@/kit/token-logo";
@@ -35,6 +35,8 @@ const ICONS: Record<string, LucideIcon> = {
   fill: ChartCandlestick,
   collect: ArrowDownLeft,
   "stake-back": ArrowDownLeft,
+  paid: ArrowDownLeft,
+  refunded: ArrowDownLeft,
 };
 
 /** Actions on a round: their line names the round and side ("BTC 12:05–12:10 · Up"), not a recipient. */
@@ -42,9 +44,28 @@ const ON_A_ROUND: ReadonlySet<string> = new Set(["call", "sell-back", "fill", "c
 /** Actions whose amount left the account. */
 const SPENT: ReadonlySet<string> = new Set(["send", "call"]);
 
-/** What a row says: its title, the line under it, its amount (signed when money left), and how it ended. */
-export function describeActivity(row: ActivityView) {
-  const kind = row.action === "spending-limit" && row.amount === "0" ? "revoke" : row.action;
+/** A live call or sale that ended without a fill (its transaction went through, the House never filled it). */
+function unfilled(row: ActivityView): string | null {
+  if (row.state !== "cancelled" || (row.failure !== "not_filled" && row.failure !== "expired")) return null;
+  const expired = row.failure === "expired";
+  if (row.action === "sell-back") return expired ? ACTIVITY.saleExpired : ACTIVITY.saleNotFilled;
+  return expired ? ACTIVITY.callExpired : ACTIVITY.callNotFilled;
+}
+
+/**
+ * What a row says: its title, the line under it, its amount (signed when money left), and how it ended. `round` names
+ * a chain row's round ("BTC 12:05–12:10 · Up"), as the page writes it for its own rows.
+ */
+export function describeActivity(row: ActivityView, round: string | null = null) {
+  // The House paying a win or refunding a voided round is a payment, not something you collected.
+  const kind =
+    row.action === "spending-limit" && row.amount === "0"
+      ? "revoke"
+      : row.actor === "house" && row.action === "collect"
+        ? "paid"
+        : row.actor === "house" && row.action === "stake-back"
+          ? "refunded"
+          : row.action;
   const open = OPEN_VIEW_STATES.includes(row.state);
   const tone: Tone = open
     ? "open"
@@ -57,13 +78,15 @@ export function describeActivity(row: ActivityView) {
   // A declined or never-sent action didn't fail: it's named, and the line under it says what happened.
   const title = { open: words.open, done: words.done, failed: words.failed, quiet: words.stopped }[tone];
 
+  const onRound = row.to ?? round;
   let detail: string | null = null;
-  if (row.state === "unknown") detail = ACTIVITY.checking;
+  if (unfilled(row)) detail = `${onRound ? `${onRound} · ` : ""}${unfilled(row)}`;
+  else if (row.state === "unknown") detail = ACTIVITY.checking;
   else if (row.state === "rejected") detail = ACTIVITY.rejected;
   else if (row.state === "expired") detail = ACTIVITY.expired;
   else if (row.state === "failed") detail = failureCopy(row.failure);
   else if (row.action === "spending-limit") detail = ACTIVITY.vault;
-  else if (row.to && ON_A_ROUND.has(row.action)) detail = row.to;
+  else if (onRound && ON_A_ROUND.has(row.action)) detail = onRound;
   else if (row.to) detail = ACTIVITY.to(row.to.startsWith("0x") ? shortAddress(row.to) : row.to);
 
   let amount: string | null = null;
@@ -91,7 +114,7 @@ function RowMark({ token, icon: Icon, tone }: { token: string | null; icon: Luci
         aria-hidden
         className={cn(
           "absolute -right-0.5 -bottom-0.5 flex size-[18px] items-center justify-center rounded-full border-2 border-surface1 [&_svg]:size-2.5",
-          tone === "failed" ? "bg-critical text-white" : "bg-surface3 text-neutral1",
+          tone === "failed" ? "bg-critical text-on-fill" : "bg-surface3 text-neutral1",
         )}
       >
         {tone === "open" ? (
@@ -124,7 +147,10 @@ export function ActivityItem({
 }) {
   const clock = useClock();
   const money = useMoney();
-  const line = describeActivity(row);
+  const round = row.round
+    ? `${row.round.asset} ${clock.window(row.round.startMs, row.round.endMs)} · ${row.round.side === "up" ? MARKETS.up : MARKETS.down}`
+    : null;
+  const line = describeActivity(row, round);
   const at = new Date(row.createdAt);
   const linked = row.txId && line.tone !== "quiet";
   const body = (

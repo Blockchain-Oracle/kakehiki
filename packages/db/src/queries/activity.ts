@@ -125,6 +125,35 @@ export async function recentActivity(
     .limit(page.limit);
 }
 
+/**
+ * Which of `txIds` this browser already sees as its own Activity rows (lowercase): the chain's copy of the same
+ * transaction is left out, whatever page either lands on.
+ */
+export async function knownActivityTxIds(
+  db: Db,
+  net: Network,
+  account: string,
+  browser: string | null,
+  txIds: readonly string[],
+): Promise<Set<string>> {
+  if (txIds.length === 0) return new Set();
+  const rows = await db
+    .select({ txId: activity.txId })
+    .from(activity)
+    .where(
+      and(
+        eq(activity.net, net),
+        eq(activity.account, account),
+        visibleTo(browser),
+        inArray(
+          sql`lower(${activity.txId})`,
+          txIds.map((t) => t.toLowerCase()),
+        ),
+      ),
+    );
+  return new Set(rows.flatMap((r) => (r.txId ? [r.txId.toLowerCase()] : [])));
+}
+
 /** How many of an account's actions are still open, for the wallet button's "1 pending". */
 export async function pendingActivityCount(
   db: Db,

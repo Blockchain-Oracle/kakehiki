@@ -25,8 +25,8 @@ export interface ActivityView {
   action: string;
   /** Who did it: you, the test account, an agent, the House, the keeper. */
   actor: "person" | "test_account" | "agent" | "house" | "keeper";
-  /** Where it came from: this site, voice, a push, the API, MCP, the worker. */
-  surface: "web" | "voice" | "push" | "api" | "mcp" | "worker";
+  /** Where it came from: this site, voice, a push, the API, MCP, the worker, or the chain (made elsewhere, or paid). */
+  surface: "web" | "voice" | "push" | "api" | "mcp" | "worker" | "chain";
   state: ActivityStateView;
   txId: string | null;
   token: string | null;
@@ -34,8 +34,18 @@ export interface ActivityView {
   failure: string | null;
   /** What the action was about, as the page wrote it (a recipient, a limit). */
   to: string | null;
+  /** A row read from the chain: its round, for the page to name in the reader's own zone. */
+  round: ActivityRound | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ActivityRound {
+  asset: string;
+  cadence: string;
+  startMs: number;
+  endMs: number;
+  side: "up" | "down";
 }
 
 export interface StartRequest {
