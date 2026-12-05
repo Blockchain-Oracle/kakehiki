@@ -1,6 +1,7 @@
 "use client";
 
 import { condition, marketLive, NETWORK_NAMES, type Network } from "@kakehiki/core";
+import { Globe, Wrench } from "lucide-react";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NETWORK } from "@/copy/web";
@@ -40,7 +41,13 @@ export function NetworkSwitchProvider({ children }: { children: ReactNode }) {
     let cancelled = 0;
     for (const cancel of draftCancellers) if (cancel()) cancelled += 1;
     deviceSettings.set({ network: to });
-    toast(cancelled > 0 ? NETWORK.switchedCancelled(NETWORK_NAMES[to]) : NETWORK.switched(NETWORK_NAMES[to]));
+    // The network's own mark: the testnet wrench, or the globe for Mainnet.
+    toast(
+      cancelled > 0 ? NETWORK.switchedCancelled(NETWORK_NAMES[to]) : NETWORK.switched(NETWORK_NAMES[to]),
+      {
+        icon: to === "testnet" ? <Wrench className="text-success" /> : <Globe />,
+      },
+    );
   }, []);
 
   const requestSwitch = useCallback(

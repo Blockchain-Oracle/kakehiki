@@ -1,7 +1,8 @@
 "use client";
 
 import { NETWORK_NAMES } from "@kakehiki/core";
-import { useSyncExternalStore } from "react";
+import { Bell } from "lucide-react";
+import { createElement, type ReactNode, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { BELL } from "@/copy/web";
 import { deviceSettings } from "@/settings/store";
@@ -120,8 +121,20 @@ export const alerts = {
   },
 };
 
-/** Sends an alert to the bell, and as a toast unless paused (critical ones always show). */
-export function notify(input: { title: string; body?: string; href?: string; critical?: boolean }): Alert {
+/**
+ * Sends an alert to the bell, and as a toast unless paused (critical ones always show). The toast carries the thing's
+ * own logo when the caller has one (an asset's, an agent's face), the bell otherwise.
+ */
+export function notify({
+  icon,
+  ...input
+}: {
+  title: string;
+  body?: string;
+  href?: string;
+  critical?: boolean;
+  icon?: ReactNode;
+}): Alert {
   const network = deviceSettings.get().network;
   const title = network === "testnet" ? `${NETWORK_NAMES.testnet} · ${input.title}` : input.title;
   const alert: Alert = { ...input, title, id: crypto.randomUUID(), at: Date.now(), read: false };
@@ -132,6 +145,7 @@ export function notify(input: { title: string; body?: string; href?: string; cri
     const show = input.critical ? toast.error : toast;
     show(title, {
       description: input.body,
+      icon: input.critical ? undefined : (icon ?? createElement(Bell)),
       action: input.href
         ? {
             label: BELL.open,
