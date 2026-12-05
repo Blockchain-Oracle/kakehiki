@@ -45,10 +45,20 @@ export async function mirrorRevertData(
   return data && /^0x[0-9a-fA-F]{8,}$/.test(data) ? (data as Hex) : null;
 }
 
+/** An EVM transaction's record on the mirror node (`/contracts/results/{hash}`, and each item of the list). */
 const contractResultSchema = z.object({
+  hash: z.string(),
   result: z.string(),
   error_message: z.string().nullable().optional(),
+  /** The sender in long-zero form (`0x000…b31a90` for 0.0.11737744), even for an account with an EVM alias. */
+  from: z.string(),
+  to: z.string().nullable(),
+  amount: z.number().nullable().optional(),
+  function_parameters: z.string(),
+  nonce: z.number().nullable().optional(),
+  timestamp: z.string(),
 });
+export type ContractResult = z.infer<typeof contractResultSchema>;
 
 /**
  * What a mined transaction reverted with, from the mirror node's record of it (a receipt from the relay carries no
@@ -191,6 +201,34 @@ export async function transactionResult(network: Network, transactionId: string)
     transactionResultSchema,
   );
   return found?.transactions[0]?.result ?? null;
+}
+
+const blocksSchema = z.object({ blocks: z.array(z.object({ timestamp: z.object({ to: z.string() }) })) });
+
+/** The newest consensus time the mirror node has (Unix seconds): how far it has caught up. */
+export async function mirrorLatest(network: Network): Promise<number | null> {
+  const found = await mirrorGet(network, "/blocks?limit=1&order=desc", blocksSchema);
+  const to = found?.blocks[0]?.timestamp.to;
+  return to ? Number(to) : null;
+}
+
+/** The EVM transaction with this hash (every Ethereum transaction, a plain HBAR send too, leaves one), or null. */
+export async function contractResult(network: Network, hash: Hex): Promise<ContractResult | null> {
+  return mirrorGet(network, `/contracts/results/${hash}`, contractResultSchema);
+}
+
+/** The EVM transactions an address sent since `sinceSeconds`, oldest first. */
+export async function contractResultsFrom(
+  network: Network,
+  from: Hex,
+  sinceSeconds: number,
+): Promise<ContractResult[]> {
+  const found = await mirrorGet(
+    network,
+    `/contracts/results?from=${from.toLowerCase()}&timestamp=gte:${sinceSeconds.toFixed(9)}&order=asc&limit=100`,
+    z.object({ results: z.array(contractResultSchema) }),
+  );
+  return found?.results ?? [];
 }
 
 const aliasAccountSchema = z.object({ account: entityId });
