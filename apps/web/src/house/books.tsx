@@ -69,6 +69,8 @@ const READ_SLACK_MS = 2 * 60_000;
 const sumTinybar = (rows: readonly { tinybar: string }[]) => rows.reduce((n, r) => n + Number(r.tinybar), 0);
 /** A settlement fee to a hundredth of a cent ($0.0042, $0.0300): fees run under a cent, and a list keeps one precision. */
 const usdFine = (base: string) => `$${dollars(base).toFixed(4)}`;
+/** One transaction's network fee to a ten-thousandth of an HBAR (0.0042 HBAR): most cost under a hundredth. */
+const hbarFine = (tinybar: string) => `${(Math.trunc(Number(tinybar) / 1e4) / 1e4).toFixed(4)}\u00a0HBAR`;
 /** USDC base units in a cent (6 decimals). */
 const BASE_PER_CENT = BigInt(10_000);
 /** Half a cent in base units: a gap under it is no gap, since nothing on the page shows less than a cent. */
@@ -827,7 +829,7 @@ function KindRow({
                   tx={t.tx}
                   atMs={t.atMs}
                   what={cost.kind === "other" ? txName(t.name) : undefined}
-                  amount={hbarText(t.tinybar)}
+                  amount={hbarFine(t.tinybar)}
                 />
               )}
             />
