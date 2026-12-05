@@ -345,6 +345,15 @@ export const CONDITIONS = {
     fixCopy: "Retry",
   },
   "rate-limited": { copy: "Too many requests · try again in {s} s", fix: null, fixCopy: null }, // never "invalid key"
+
+  // The page itself (web.md §System pages)
+  offline: { copy: "You're offline · prices paused", fix: null, fixCopy: null },
+  maintenance: { copy: "Markets paused for an update · positions settle as usual", fix: null, fixCopy: null },
+  "link-other-network": {
+    copy: "This link is for {testnet: Mainnet | mainnet: Testnet}",
+    fix: "step:switch-network:{testnet: mainnet | mainnet: testnet}",
+    fixCopy: "Switch to {testnet: Mainnet | mainnet: Testnet}",
+  }, // a shared link carries `?network=`; the page never switches on its own
 } as const satisfies Record<string, ConditionSpec>;
 
 export type ConditionId = keyof typeof CONDITIONS;
