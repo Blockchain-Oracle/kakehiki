@@ -12,7 +12,8 @@
     "deploy:mainnet": "tsx scripts/deploy.ts --network mainnet",
     "set-house": "tsx scripts/set-house.ts",
     "seed-vault": "tsx scripts/seed-vault.ts",
-    "seed-pool": "tsx scripts/seed-pool.ts"
+    "seed-pool": "tsx scripts/seed-pool.ts",
+    "withdraw-vault": "tsx scripts/withdraw-vault.ts"
   },
   "devDependencies": {
     "@kakehiki/core": "workspace:*",

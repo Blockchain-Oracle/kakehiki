@@ -1,19 +1,24 @@
 /**
  * What every owner script shares: the deployment's owner as an EVM signer, from HEDERA_<NET>_OPERATOR_KEY (checked
  * against the deployment record, so a wrong key stops before sending anything), and one line per transaction.
- * The key is never printed.
+ * The key is never printed. Scripts act on the current version unless they name an earlier one.
  */
-import { currentDeployment, type Deployment, type Network } from "@kakehiki/core";
+import { currentDeployment, DEPLOYMENTS, type Deployment, type Network } from "@kakehiki/core";
 import { EvmSigner, type SendResult, weibarsToHbar } from "@kakehiki/hedera";
 import { type Hex, isAddressEqual } from "viem";
 
-export function ownerOf(network: Network): {
+export function ownerOf(
+  network: Network,
+  version?: string,
+): {
   owner: EvmSigner;
   deployment: Deployment & { version: string };
 } {
   const key = process.env[`HEDERA_${network.toUpperCase()}_OPERATOR_KEY`];
   if (!key) throw new Error(`HEDERA_${network.toUpperCase()}_OPERATOR_KEY is not set`);
-  const deployment = currentDeployment(network);
+  const named = version === undefined ? undefined : DEPLOYMENTS[network].versions[version];
+  if (version !== undefined && !named) throw new Error(`No ${version} on ${network}`);
+  const deployment = named && version ? { ...named, version } : currentDeployment(network);
   if (!deployment) throw new Error(`No deployment on ${network}`);
   const owner = new EvmSigner(network, (key.startsWith("0x") ? key : `0x${key}`) as Hex);
   if (!isAddressEqual(owner.address, deployment.owner)) {
