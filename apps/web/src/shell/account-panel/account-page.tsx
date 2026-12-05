@@ -1,6 +1,6 @@
 "use client";
 
-import { NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
+import { condition, NETWORK_NAMES, TEST_FAUCETS } from "@kakehiki/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft,
@@ -11,6 +11,7 @@ import {
   KeyRound,
   Power,
   Settings,
+  TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
@@ -299,13 +300,19 @@ function WrongNetwork({ account }: { account: ActiveAccount }) {
   const [busy, setBusy] = useState(false);
   if (account.source === "test" || account.walletNetwork === network) return null;
   const walletNetwork = account.walletNetwork;
+  // The graph's words, the same the ticket and the readiness steps use; the warning tint stays on the card.
+  const words = condition("wallet-wrong-network", network, {
+    walletNetwork: walletNetwork === "other" ? CONNECT.anotherNetwork : NETWORK_NAMES[walletNetwork],
+  });
   return (
-    <div className="mt-4 flex flex-col gap-2 rounded-16 bg-warning-secondary p-3">
-      <p className="text-body-3 text-neutral1">{CONNECT.walletOn(networkName(walletNetwork))}</p>
+    <div className="mt-4 flex flex-col items-start gap-2 rounded-16 bg-warning-secondary p-3">
+      <p className="flex items-start gap-2 text-body-3 text-neutral1">
+        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+        {words.copy}
+      </p>
       {walletNetwork === "other" ? (
         <Button
-          variant="warning"
-          emphasis="primary"
+          emphasis="secondary"
           size="small"
           loading={busy}
           onClick={() => {
@@ -316,15 +323,10 @@ function WrongNetwork({ account }: { account: ActiveAccount }) {
               .finally(() => setBusy(false));
           }}
         >
-          {CONNECT.switchWalletTo(NETWORK_NAMES[network])}
+          {words.fixCopy}
         </Button>
       ) : (
-        <Button
-          variant="warning"
-          emphasis="primary"
-          size="small"
-          onClick={() => requestSwitch(walletNetwork)}
-        >
+        <Button emphasis="secondary" size="small" onClick={() => requestSwitch(walletNetwork)}>
           {CONNECT.switchAppTo(NETWORK_NAMES[walletNetwork])}
         </Button>
       )}

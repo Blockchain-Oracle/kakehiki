@@ -12,6 +12,7 @@ import {
   type Network,
   SPENDING_LIMIT,
 } from "@kakehiki/core";
+import { CONNECT } from "@/copy/web";
 import { formatHbar, formatUsdc } from "@/format";
 import { MIN_FEE_TINYBARS } from "./account-actions";
 import type { ActiveAccount } from "./active-account";
@@ -51,7 +52,7 @@ export function readiness(input: {
   if (account.walletNetwork !== network) {
     blocker = condition("wallet-wrong-network", network, {
       walletNetwork:
-        account.walletNetwork === "other" ? "another network" : NETWORK_NAMES[account.walletNetwork],
+        account.walletNetwork === "other" ? CONNECT.anotherNetwork : NETWORK_NAMES[account.walletNetwork],
     });
   } else if (
     account.source === "walletconnect" &&

@@ -70,9 +70,9 @@ export const CONNECT = {
   tryAgain: "Try again",
   offline: "You're offline · wallets connect when you're back",
   isThisYou: "Is this you?",
-  walletOn: (network: string) => `Your wallet is on ${network}`,
+  /** The wallet is on a chain that isn't Hedera: how `wallet-wrong-network` names it. */
+  anotherNetwork: "another network",
   switchAppTo: (network: string) => `Switch the app to ${network}`,
-  switchWalletTo: (network: string) => `Switch your wallet to ${network}`,
   otherChain: "another network",
   switched: (account: string) => `Switched to ${account}`,
   connected: (account: string) => `Connected ${account}`,
@@ -371,6 +371,9 @@ export const SPENDING = {
   set: "Set limit",
   revoke: "Revoke",
   custom: "Custom",
+  /** One unit on the screen: the chips, the input and the button all read USDC. */
+  preset: (amount: number) => `${amount} USDC`,
+  overHoldings: "More than you hold · the vault can only take what you call",
   confirm: (amount: string) => `Allow ${amount} USDC`,
   revokeConfirm: "Revoke in wallet",
   signIn: (wallet: string) => `Confirm in ${wallet}`,
@@ -413,8 +416,8 @@ export const SETTINGS = {
   soundsHint: "A win plays a sound",
   network: "Network",
   account: "Account",
-  logOut: "Log out",
-  logOutHint: "Disconnects this wallet; your settings stay",
+  logOut: "Disconnect",
+  logOutHint: "This wallet only; your settings stay",
 } as const;
 
 export const PALETTE = {

@@ -129,7 +129,7 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
                     : "border-surface3 text-neutral1 hover:bg-surface2",
                 )}
               >
-                {option === "custom" ? SPENDING.custom : `$${option}`}
+                {option === "custom" ? SPENDING.custom : SPENDING.preset(option)}
               </button>
             ))}
           </fieldset>
@@ -146,6 +146,9 @@ function VaultLimit({ account }: { account: ActiveAccount }) {
               />
               <span className="text-body-2 text-neutral2">USDC</span>
             </span>
+          ) : null}
+          {valid && chosen !== null && snapshot.data?.usdc != null && chosen > snapshot.data.usdc ? (
+            <p className="text-body-4 text-neutral2">{SPENDING.overHoldings}</p>
           ) : null}
           <div className="flex gap-2">
             <Button emphasis="secondary" fill disabled={busy !== null} onClick={() => setEditing(false)}>
