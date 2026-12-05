@@ -6,14 +6,15 @@
  * Several can be connected at once (a test account and a wallet); the last one chosen is active, and the account
  * panel switches between them. Everything that shows or signs for "you" reads this.
  */
-import { type EntityId, evmAddressToEntityId, type Network } from "@kakehiki/core";
-import { useQuery } from "@tanstack/react-query";
+import { type EntityId, evmAddressToEntityId, HBAR_DECIMALS, type Network } from "@kakehiki/core";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { Hex } from "viem";
 import { type Connector, useConnection, useConnections as useWagmiConnections } from "wagmi";
+import { USDC_DECIMALS } from "@/format";
 import { useDeviceSettings } from "@/settings/store";
 import { readSpendingLimit } from "./account-actions";
-import { readAccount, readHbarUsd } from "./mirror";
+import { type AccountSnapshot, readAccount, readHbarUsd } from "./mirror";
 import { testAccountStore } from "./test-account";
 import { useWalletConnectSession } from "./WalletProvider";
 import { WALLETCONNECT_CONNECTOR_ID } from "./walletconnect-connector";
@@ -89,7 +90,11 @@ export interface Connections {
   all: ActiveAccount[];
 }
 
-/** Every connected account and the active one, before the mirror node has said anything about them. */
+/**
+ * Every connected account and the active one. An EVM alias address (MetaMask on an ECDSA account) gets its `0.0.x` from
+ * the mirror node, through the same cached read as its balances, so the button, Switch wallet and every action name
+ * the account by its Hedera ID; one with no account yet stays null.
+ */
 export function useConnections(): Connections {
   const { network } = useDeviceSettings();
   const pref = useActivePref();
@@ -146,6 +151,18 @@ export function useConnections(): Connections {
       walletNetwork: "testnet",
     });
   }
+  const unresolved = all.filter((a) => !a.accountId && a.evmAddress).map((a) => a.evmAddress as Hex);
+  const lookups = useQueries({
+    queries: unresolved.map((address) => ({
+      queryKey: ["account", network, address],
+      queryFn: () => readAccount(network, address),
+      staleTime: 10_000,
+    })),
+  });
+  for (const account of all) {
+    if (account.accountId || !account.evmAddress) continue;
+    account.accountId = lookups[unresolved.indexOf(account.evmAddress)]?.data?.accountId ?? null;
+  }
   const active = all.find((a) => a.key === pref) ?? all[0] ?? null;
   return {
     restoring: session.status === "restoring" || evm.status === "reconnecting" || test.status === "checking",
@@ -160,7 +177,8 @@ export function useConnections(): Connections {
  */
 export function useAccountSnapshot(account: ActiveAccount | null) {
   const { network } = useDeviceSettings();
-  const id = account?.accountId ?? account?.evmAddress ?? null;
+  // Keyed by the EVM address when there is one: it doesn't change when the `0.0.x` arrives, so no second read.
+  const id = account?.evmAddress ?? account?.accountId ?? null;
   return useQuery({
     queryKey: ["account", network, id],
     queryFn: () => readAccount(network, id as string),
@@ -208,4 +226,16 @@ export function useFreshKey(): string | null {
     () => fresh,
     () => null,
   );
+}
+
+/**
+ * What an account holds and is worth in dollars (HBAR at the network's own rate; WHBAR is HBAR wrapped one for one, so
+ * it is valued the same), in whole units. `total` waits for both the balances and the rate.
+ */
+export function accountValue(snapshot: AccountSnapshot | null | undefined, hbarUsd: number | undefined) {
+  const hbar = snapshot ? Number(snapshot.tinybars) / 10 ** HBAR_DECIMALS : null;
+  const usdc = snapshot?.usdc != null ? Number(snapshot.usdc) / 10 ** USDC_DECIMALS : 0;
+  const whbar = snapshot?.whbar ? Number(snapshot.whbar) / 10 ** HBAR_DECIMALS : 0;
+  const total = hbar !== null && hbarUsd !== undefined ? usdc + (hbar + whbar) * hbarUsd : null;
+  return { hbar, usdc, whbar, total };
 }
