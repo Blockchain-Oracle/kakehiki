@@ -20,6 +20,14 @@ type Verdict =
   | { state: "done"; checks: Check[] }
   | { state: "failed"; message: string };
 
+/** A round to prove: its window, and the prices as the page showed them (null when it showed none). */
+export interface ProofRound {
+  startMs: number;
+  endMs: number;
+  open: StrikeView | null;
+  close: StrikeView | null;
+}
+
 /**
  * A round's proof, from any result: the opening and closing prices with every record of them (PriceGate's
  * transaction, the archived Supra proof on HCS, Chainlink at the same second), the settle transaction, and Verify,
@@ -36,7 +44,7 @@ export function ProofSheet({
   asset: Asset;
   cadence: Cadence;
   /** The round as the table showed it: its window and the prices with their source. */
-  round: { startMs: number; endMs: number; open: StrikeView | null; close: StrikeView | null } | null;
+  round: ProofRound | null;
   onClose: () => void;
 }) {
   const startMs = round?.startMs ?? 0;

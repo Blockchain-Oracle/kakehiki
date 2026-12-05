@@ -11,23 +11,25 @@ import { Sheet } from "@/kit/sheet";
 import { useHydrated } from "@/kit/use-hydrated";
 import { useNow } from "@/live/clock";
 import { liveStream, useLive } from "@/live/stream";
-import type { Board, PastRound } from "@/server/market";
+import type { Board } from "@/server/market";
 import { useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
 import { AssetLogo } from "./asset-logo";
 import { EndsIn } from "./ends-in";
 import { formatAgo, formatCents, formatClock, formatPrice, formatSigned, formatWindow } from "./format";
 import { seriesHref } from "./model";
-import { ProofSheet } from "./proof-sheet";
+import { type ProofRound, ProofSheet } from "./proof-sheet";
 import { ReviewCall } from "./review-call";
 import { SeriesChart } from "./series-chart";
 import { type SeriesExtra, SeriesHistory } from "./series-history";
 import { freshStatus, type SeriesNow, seriesNow } from "./series-now";
+import { Stamp } from "./stamp";
 import { blocked } from "./stop-copy";
 import { Ticket } from "./ticket";
 import { useBoard } from "./use-board";
 import { useTicket } from "./use-ticket";
 import { WindowChart } from "./window-chart";
+import { YourCalls } from "./your-calls";
 
 const SILENT_MS = 60_000;
 
@@ -99,7 +101,7 @@ function SeriesLive({
   const stop = blocked(series, net, status, nowMs);
   const ticket = useTicket({ net, series, status, stop: series.stop ? stop : null, nowMs });
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [proofOf, setProofOf] = useState<PastRound | null>(null);
+  const [proofOf, setProofOf] = useState<ProofRound | null>(null);
   const { active } = useConnections();
   const mine = [
     active?.evmAddress?.toLowerCase(),
@@ -132,6 +134,7 @@ function SeriesLive({
           <RoundSummary series={series} />
           <SeriesChart series={series} className="h-[220px] md:h-[360px]" />
           <LastRound series={series} />
+          <YourCalls ticket={ticket} onProof={setProofOf} />
 
           <Ticket ticket={ticket} className="hidden md:flex xl:hidden" />
 
@@ -332,21 +335,6 @@ function LastRound({ series }: { series: SeriesNow }) {
       </span>
       {body}
     </section>
-  );
-}
-
-export function Stamp({ tone, children }: { tone: "up" | "down" | "neutral"; children: React.ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "rounded-8 px-2 py-0.5 font-medium text-button-4 uppercase tracking-wide",
-        tone === "up" && "bg-up-secondary text-up",
-        tone === "down" && "bg-down-secondary text-down",
-        tone === "neutral" && "bg-surface3 text-neutral2",
-      )}
-    >
-      {children}
-    </span>
   );
 }
 
