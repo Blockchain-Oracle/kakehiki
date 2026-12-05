@@ -167,6 +167,11 @@ export function hashscanTx(network: Network, txId: string): string {
   return `${NETWORK_CONFIG[network].hashscanUrl}/transaction/${txId}`;
 }
 
+/** A topic on HashScan: its messages, newest first. */
+export function hashscanTopic(network: Network, topicId: string): string {
+  return `${NETWORK_CONFIG[network].hashscanUrl}/topic/${topicId}`;
+}
+
 export function hashscanAccount(network: Network, id: EntityId | string): string {
   return `${NETWORK_CONFIG[network].hashscanUrl}/account/${id}`;
 }

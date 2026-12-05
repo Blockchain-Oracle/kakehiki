@@ -1,0 +1,298 @@
+"use client";
+
+import type { Asset, Cadence, Network } from "@kakehiki/core";
+import { useQuery } from "@tanstack/react-query";
+import { CircleCheck, CircleX, ExternalLink, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { MARKETS, PROOF, SERIES } from "@/copy/web";
+import { Button } from "@/kit/button";
+import { cn } from "@/kit/cn";
+import { Modal } from "@/kit/sheet";
+import type { BoundaryProof, RoundProof } from "@/server/proof";
+import { hashscanTopic, hashscanTx } from "@/wallet/sign";
+import { formatClock, formatPrice, formatWindow } from "./format";
+import { ASSET_SLUG, type StrikeView } from "./model";
+import { type Check, judged, verifyRound } from "./verify-round";
+
+type Verdict =
+  | { state: "idle" }
+  | { state: "running" }
+  | { state: "done"; checks: Check[] }
+  | { state: "failed"; message: string };
+
+/**
+ * A round's proof, from any result: the opening and closing prices with every record of them (PriceGate's
+ * transaction, the archived Supra proof on HCS, Chainlink at the same second), the settle transaction, and Verify,
+ * which checks each record against Hedera's mirror node from the browser.
+ */
+export function ProofSheet({
+  net,
+  asset,
+  cadence,
+  round,
+  onClose,
+}: {
+  net: Network;
+  asset: Asset;
+  cadence: Cadence;
+  /** The round as the table showed it: its window and the prices with their source. */
+  round: { startMs: number; endMs: number; open: StrikeView | null; close: StrikeView | null } | null;
+  onClose: () => void;
+}) {
+  const startMs = round?.startMs ?? 0;
+  const proof = useQuery({
+    queryKey: ["proof", net, asset, cadence, startMs],
+    queryFn: async (): Promise<RoundProof> => {
+      const response = await fetch(
+        `/api/market/proof?net=${net}&asset=${ASSET_SLUG[asset]}&cadence=${cadence}&start=${startMs}`,
+      );
+      if (!response.ok) throw new Error(`proof ${response.status}`);
+      return (await response.json()) as RoundProof;
+    },
+    enabled: round !== null,
+    staleTime: 15_000,
+  });
+  const [verdict, setVerdict] = useState<Verdict>({ state: "idle" });
+  const [verifiedFor, setVerifiedFor] = useState(startMs);
+  if (verifiedFor !== startMs) {
+    setVerifiedFor(startMs);
+    setVerdict({ state: "idle" });
+  }
+
+  const verify = async (p: RoundProof) => {
+    setVerdict({ state: "running" });
+    try {
+      setVerdict({ state: "done", checks: await verifyRound(p) });
+    } catch (error) {
+      setVerdict({ state: "failed", message: error instanceof Error ? error.message : String(error) });
+    }
+  };
+
+  return (
+    <Modal
+      open={round !== null}
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      title={PROOF.title}
+      description={
+        round ? PROOF.description(`${asset} ${formatWindow(round.startMs, round.endMs)}`) : undefined
+      }
+    >
+      {proof.data ? (
+        <div className="flex flex-col gap-4">
+          <ResultLine proof={proof.data} />
+          <BoundaryBlock net={net} title={PROOF.open} b={proof.data.open} shown={round?.open ?? null} />
+          <BoundaryBlock net={net} title={PROOF.close} b={proof.data.close} shown={round?.close ?? null} />
+          <SettleLine net={net} proof={proof.data} />
+          <VerifyBlock verdict={verdict} onVerify={() => void verify(proof.data)} />
+        </div>
+      ) : proof.isError ? (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-16 bg-surface2 p-4">
+          <p className="text-body-3 text-neutral1">{PROOF.loadFailed}</p>
+          <Button size="xsmall" emphasis="secondary" onClick={() => void proof.refetch()}>
+            {PROOF.retry}
+          </Button>
+        </div>
+      ) : (
+        <div role="status" aria-busy className="flex flex-col gap-3">
+          <span className="sr-only">{PROOF.loading}</span>
+          <span className="h-8 w-40 animate-pulse rounded-12 bg-surface2" />
+          <span className="h-28 animate-pulse rounded-16 bg-surface2" />
+          <span className="h-28 animate-pulse rounded-16 bg-surface2" />
+          <span className="h-12 animate-pulse rounded-16 bg-surface2" />
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function ResultLine({ proof }: { proof: RoundProof }) {
+  const open = judged(proof.open);
+  const close = judged(proof.close);
+  const voided = proof.round?.status === "voided";
+  const settled = proof.round?.status === "settled";
+  const upWon = settled
+    ? proof.round?.upWon
+    : open && close
+      ? Number(close.price) / 10 ** close.decimals >= Number(open.price) / 10 ** open.decimals
+      : null;
+  const text = voided
+    ? SERIES.past.refunded
+    : upWon === null || upWon === undefined
+      ? SERIES.past.waiting
+      : SERIES.won(upWon ? MARKETS.up : MARKETS.down);
+  const tone =
+    voided || upWon == null
+      ? "bg-surface3 text-neutral2"
+      : upWon
+        ? "bg-up-secondary text-up"
+        : "bg-down-secondary text-down";
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-body-3 text-neutral2">{PROOF.result}</span>
+      <span className={cn("rounded-8 px-2 py-0.5 text-button-4", tone)}>{text}</span>
+    </div>
+  );
+}
+
+function BoundaryBlock({
+  net,
+  title,
+  b,
+  shown,
+}: {
+  net: Network;
+  title: string;
+  b: BoundaryProof;
+  /** What the page showed: a price feed second when neither PriceGate nor the archiver kept one. */
+  shown: StrikeView | null;
+}) {
+  const price = judged(b);
+  const feedOnly = !price && shown ? shown : null;
+  const value = price ? Number(price.price) / 10 ** price.decimals : (feedOnly?.price ?? null);
+  const observedMs = price?.observedMs ?? feedOnly?.observedMs ?? null;
+  return (
+    <section aria-label={title} className="flex flex-col gap-2 rounded-16 border border-surface3 p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="text-body-3 text-neutral2">{title}</h3>
+        <span className="text-body-4 text-neutral2 tabular-nums">
+          {observedMs !== null
+            ? (feedOnly ? PROOF.feedAt : PROOF.observed)(formatClock(observedMs, true))
+            : null}
+          {b.archive?.supraRound ? ` · ${PROOF.supraRound(b.archive.supraRound)}` : null}
+        </span>
+      </div>
+      <p className="text-heading-3 text-neutral1 tabular-nums">
+        {value !== null ? formatPrice(value) : <span className="text-neutral3">{PROOF.missing}</span>}
+      </p>
+      <dl className="flex flex-col gap-1.5 text-body-4">
+        {b.chain ? (
+          <Row label={PROOF.chain}>
+            <Hashscan href={hashscanTx(net, b.chain.txHash)} />
+            <span className="text-neutral2">{b.chain.bandChecked ? PROOF.chainBand : PROOF.chainNoBand}</span>
+          </Row>
+        ) : null}
+        {feedOnly ? <p className="text-neutral2">{PROOF.feedOnly}</p> : null}
+        <Row label={PROOF.archived}>
+          {b.archive?.topicId && b.archive.sequence !== null ? (
+            <a
+              href={hashscanTopic(net, b.archive.topicId)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-accent1-ink hover:underline"
+            >
+              {(b.archive.mode === "full" ? PROOF.hcsFull : PROOF.hcsHash)(
+                b.archive.topicId,
+                b.archive.sequence,
+              )}
+              <ExternalLink aria-hidden className="size-3" />
+            </a>
+          ) : (
+            <span className="text-neutral2">{b.archive ? PROOF.hcsPending : PROOF.missing}</span>
+          )}
+        </Row>
+        {price ? (
+          <Row label={PROOF.chainlink}>
+            <span className="text-neutral1 tabular-nums">
+              {b.chainlink
+                ? PROOF.chainlinkLine(b.chainlink.round, formatPrice(b.chainlink.price), b.chainlink.bps)
+                : PROOF.chainlinkMissing}
+            </span>
+          </Row>
+        ) : null}
+      </dl>
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[132px_1fr] gap-x-3 max-md:grid-cols-1">
+      <dt className="text-neutral2">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-x-2">{children}</dd>
+    </div>
+  );
+}
+
+function Hashscan({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 text-accent1-ink hover:underline"
+    >
+      {PROOF.hashscan}
+      <ExternalLink aria-hidden className="size-3" />
+    </a>
+  );
+}
+
+function SettleLine({ net, proof }: { net: Network; proof: RoundProof }) {
+  const r = proof.round;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-body-3">
+      <span className="text-neutral2">{r?.status === "voided" ? PROOF.voided : PROOF.settle}</span>
+      {r?.finishedTx ? (
+        <Hashscan href={hashscanTx(net, r.finishedTx)} />
+      ) : r ? (
+        <span className="text-neutral2">{PROOF.notFinished}</span>
+      ) : (
+        <p className="w-full text-body-4 text-neutral2">{PROOF.notTraded}</p>
+      )}
+    </div>
+  );
+}
+
+function VerifyBlock({ verdict, onVerify }: { verdict: Verdict; onVerify: () => void }) {
+  const done = verdict.state === "done" ? verdict.checks : null;
+  const allOk = done ? done.length > 0 && done.every((c) => c.ok) : false;
+  return (
+    <div className="flex flex-col gap-3">
+      {done ? (
+        <div className="flex flex-col gap-2 rounded-16 bg-surface2 p-3">
+          <p
+            role="status"
+            className={cn("flex items-center gap-2 text-subheading-2", allOk ? "text-up" : "text-down")}
+          >
+            {allOk ? (
+              <CircleCheck aria-hidden className="size-5" />
+            ) : (
+              <CircleX aria-hidden className="size-5" />
+            )}
+            {allOk ? PROOF.matches : PROOF.differs}
+          </p>
+          <ul className="flex flex-col gap-1.5">
+            {done.map((c) => (
+              <li key={c.label} className="flex items-start gap-2 text-body-4">
+                {c.ok ? (
+                  <CircleCheck aria-hidden className="mt-px size-4 shrink-0 text-up" />
+                ) : (
+                  <CircleX aria-hidden className="mt-px size-4 shrink-0 text-down" />
+                )}
+                <span className="text-neutral1">
+                  {c.label}
+                  {c.detail ? <span className="block text-neutral2">{c.detail}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : verdict.state === "failed" ? (
+        <p role="alert" className="rounded-16 bg-down-secondary p-3 text-body-3 text-down">
+          {PROOF.unreachable}
+          <span className="block text-body-4 text-neutral2">{verdict.message}</span>
+        </p>
+      ) : null}
+      <Button
+        emphasis="secondary"
+        size="medium"
+        fill
+        loading={verdict.state === "running"}
+        onClick={onVerify}
+      >
+        <ShieldCheck aria-hidden />
+        {verdict.state === "running" ? PROOF.verifying : done ? PROOF.verifyAgain : PROOF.verify}
+      </Button>
+    </div>
+  );
+}
