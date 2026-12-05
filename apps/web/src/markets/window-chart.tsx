@@ -10,6 +10,7 @@ import { liveStream } from "@/live/stream";
 import { formatClock, formatPrice, formatSigned } from "@/markets/format";
 import { pill, readPalette, withAlpha } from "./canvas";
 import type { ChartFace } from "./chart-faces";
+import { useFloatInside } from "./float-inside";
 
 /**
  * The Window chart (the product's signature): one round's price against its price to beat. A dashed line at the
@@ -79,6 +80,14 @@ export function WindowChart({
   const [hover, setHover] = useState<{ x: number; ms: number; price: number } | null>(null);
   const hoverRef = useRef<{ x: number } | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; label: string } | null>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const readoutRef = useRef<HTMLDivElement>(null);
+  useFloatInside(
+    tipRef,
+    wrapRef,
+    tip ? { x: tip.x, above: tip.y - FACE_R - 6, below: tip.y + FACE_R + 6 } : null,
+  );
+  useFloatInside(readoutRef, wrapRef, hover ? { x: hover.x } : null);
   const hydrated = useHydrated();
   // Where each face was drawn last frame, for its tooltip.
   const placedRef = useRef<{ x: number; y: number; face: ChartFace }[]>([]);
@@ -420,6 +429,13 @@ export function WindowChart({
       const y = event.clientY - rect.top;
       const onFace = placedRef.current.findLast((q) => Math.hypot(q.x - x, q.y - y) <= FACE_R + 3);
       setTip(onFace ? { x: onFace.x, y: onFace.y, label: onFace.face.label } : null);
+      // On a face, its tooltip says who and when; the price readout would sit on top of it.
+      if (onFace) {
+        hoverRef.current = null;
+        setHover(null);
+        kick();
+        return;
+      }
       const p = props.current;
       const pad = PAD.full;
       const span = p.endMs - p.startMs;
@@ -502,23 +518,23 @@ export function WindowChart({
       ) : null}
       {tip ? (
         <div
+          ref={tipRef}
           role="tooltip"
-          className="pointer-events-none absolute z-2 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 text-body-4 text-neutral1 shadow-short tabular-nums"
-          style={{ left: tip.x, top: tip.y - FACE_R - 8 }}
+          className="pointer-events-none absolute z-2 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 text-body-4 text-neutral1 shadow-short tabular-nums"
         >
           {tip.label}
         </div>
       ) : null}
       {hover && variant === "full" ? (
         <div
-          className="pointer-events-none absolute top-0 z-1 -translate-x-1/2 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
-          style={{ left: Math.min(Math.max(hover.x, 90), (wrapRef.current?.clientWidth ?? 0) - 90) }}
+          ref={readoutRef}
+          className="pointer-events-none absolute top-0 z-1 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
         >
           {formatClock(hover.ms, true)} · {formatPrice(hover.price)}
           {strike !== null ? (
             <span className={hover.price >= strike ? "text-up" : "text-down"}>
               {" "}
-              · {formatSigned(hover.price - strike)} {MARKETS.vsLine}
+              · {formatSigned(hover.price - strike, strike)} {MARKETS.vsLine}
             </span>
           ) : null}
         </div>

@@ -6,6 +6,7 @@ import { MARKETS } from "@/copy/web";
 import { cn } from "@/kit/cn";
 import { liveStream } from "@/live/stream";
 import { pill, readPalette, withAlpha } from "./canvas";
+import { useFloatInside } from "./float-inside";
 import { formatClock, formatPrice, formatSigned } from "./format";
 import { type Bar, foldSeconds } from "./history";
 
@@ -47,9 +48,11 @@ function lowerBound(ms: readonly number[], at: number): number {
 
 export function BarsChart({ asset, source, style, strike, className, label }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const readoutRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<{ x: number; bar: Bar; bucketMs: number } | null>(null);
   const hoverRef = useRef<number | null>(null);
+  useFloatInside(readoutRef, wrapRef, hover ? { x: hover.x } : null);
   const props = useRef({ asset, source, style, strike });
   const kickRef = useRef<() => void>(() => {});
   // The bars drawn last frame and their x positions, for the crosshair.
@@ -337,8 +340,8 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
       <canvas ref={canvasRef} role="img" aria-label={label} className="absolute inset-0 touch-pan-y" />
       {hover ? (
         <div
-          className="pointer-events-none absolute top-0 z-1 -translate-x-1/2 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
-          style={{ left: Math.min(Math.max(hover.x, 120), (wrapRef.current?.clientWidth ?? 0) - 120) }}
+          ref={readoutRef}
+          className="pointer-events-none absolute top-0 z-1 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
         >
           {daily ? DAY.format(hover.bar[0]) : formatClock(hover.bar[0])} ·{" "}
           {style === "candles"
@@ -352,7 +355,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
           {strike !== null ? (
             <span className={hover.bar[4] >= strike ? "text-up" : "text-down"}>
               {" "}
-              · {formatSigned(hover.bar[4] - strike)} {MARKETS.vsLine}
+              · {formatSigned(hover.bar[4] - strike, strike)} {MARKETS.vsLine}
             </span>
           ) : null}
         </div>
