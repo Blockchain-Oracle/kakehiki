@@ -727,23 +727,26 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
                 <span className="block text-neutral2">{stage.message}</span>
               </Notice>
             ) : blocking && reviewing ? (
-              <Notice tone="neutral">
+              <Notice
+                tone="neutral"
+                action={
+                  blocking.fix ? (
+                    <Button
+                      size="small"
+                      emphasis="secondary"
+                      onClick={() => {
+                        if (blocking.id === "quote-moved" && current) {
+                          setHold({ ...hold, price: current.price, pays: current.pays, heldAt: nowMs });
+                          setMoved(false);
+                        } else fix.run(blocking);
+                      }}
+                    >
+                      {blocking.fixCopy}
+                    </Button>
+                  ) : null
+                }
+              >
                 {blocking.copy}
-                {blocking.fix ? (
-                  <Button
-                    className="mt-2"
-                    size="small"
-                    emphasis="secondary"
-                    onClick={() => {
-                      if (blocking.id === "quote-moved" && current) {
-                        setHold({ ...hold, price: current.price, pays: current.pays, heldAt: nowMs });
-                        setMoved(false);
-                      } else fix.run(blocking);
-                    }}
-                  >
-                    {blocking.fixCopy}
-                  </Button>
-                ) : null}
               </Notice>
             ) : null}
           </>

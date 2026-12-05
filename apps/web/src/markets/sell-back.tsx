@@ -421,21 +421,24 @@ export function SellBack({
                   <span className="block text-neutral2">{stage.message}</span>
                 </Notice>
               ) : blocking && reviewing ? (
-                <Notice tone="neutral">
+                <Notice
+                  tone="neutral"
+                  action={
+                    movedCopy && current ? (
+                      <Button
+                        size="small"
+                        emphasis="secondary"
+                        onClick={() => {
+                          setHold({ ...current, heldAt: nowMs });
+                          setMoved(false);
+                        }}
+                      >
+                        {movedCopy.fixCopy}
+                      </Button>
+                    ) : null
+                  }
+                >
                   {blocking}
-                  {movedCopy && current ? (
-                    <Button
-                      className="mt-2"
-                      size="small"
-                      emphasis="secondary"
-                      onClick={() => {
-                        setHold({ ...current, heldAt: nowMs });
-                        setMoved(false);
-                      }}
-                    >
-                      {movedCopy.fixCopy}
-                    </Button>
-                  ) : null}
                 </Notice>
               ) : !hold ? (
                 <Notice tone="neutral">{closedFor(ticket, position) ?? SELL.notYet}</Notice>

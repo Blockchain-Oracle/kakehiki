@@ -208,7 +208,16 @@ export function FillNote({
   );
 }
 
-export function Notice({ tone, children }: { tone: "neutral" | "critical"; children: ReactNode }) {
+/** A note in a flow: what happened or what stops it, and its fix (`action`) on a row of its own under the words. */
+export function Notice({
+  tone,
+  children,
+  action,
+}: {
+  tone: "neutral" | "critical";
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div
       role={tone === "critical" ? "alert" : "status"}
@@ -218,7 +227,10 @@ export function Notice({ tone, children }: { tone: "neutral" | "critical"; child
       )}
     >
       <CircleAlert aria-hidden />
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 flex-1">
+        {children}
+        {action ? <div className="mt-2 flex flex-wrap items-center gap-3">{action}</div> : null}
+      </div>
     </div>
   );
 }
