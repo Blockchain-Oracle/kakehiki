@@ -8,7 +8,10 @@ import type { FlowPhase } from "@/flow/run";
 import { useElapsed } from "@/flow/use-money-action";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { feeHbar } from "./call-tx";
 
+/** A review holds its price this long; then a moved price asks before it's used (flows/trade.md). */
+export const HOLD_S = 20;
 /** A request still waiting this long offers "Fill it myself" (D37). */
 export const WAITING_LONG_MS = 8_000;
 
@@ -242,4 +245,45 @@ export function Row({ label, children }: { label: string; children: ReactNode })
       <dd className="min-w-0 text-right text-neutral1">{children}</dd>
     </div>
   );
+}
+
+/** The held price's countdown: a ring that empties over twenty seconds. */
+export function HoldRing({ left }: { left: number }) {
+  const r = 6;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className="inline-flex items-center" title={REVIEW.held(left)}>
+      <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
+        <circle cx="8" cy="8" r={r} fill="none" strokeWidth="2" className="stroke-surface3" />
+        <circle
+          cx="8"
+          cy="8"
+          r={r}
+          fill="none"
+          strokeWidth="2"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - left / HOLD_S)}
+          strokeLinecap="round"
+          className="stroke-accent1 transition-[stroke-dashoffset] duration-1000 ease-linear"
+        />
+      </svg>
+      <span className="sr-only">{REVIEW.held(left)}</span>
+    </span>
+  );
+}
+
+/**
+ * The network fee line of a review: "≈ $0.029 · 0.65 HBAR" for the gas a call needs at Hedera's gas price (charged on
+ * at least 80% of the limit, D52), "…" while the price is read, and a fallback when it can't be.
+ */
+export function feeLine(
+  gas: bigint,
+  tinybarsPerGas: number | null,
+  hbarUsd: number | null,
+  failed: boolean,
+): string {
+  if (tinybarsPerGas === null) return failed ? REVIEW.feeUnknown : "…";
+  const hbar = feeHbar(gas, tinybarsPerGas);
+  const usd = hbarUsd !== null ? `$${(hbar * hbarUsd).toFixed(hbar * hbarUsd < 0.1 ? 3 : 2)}` : "—";
+  return REVIEW.feeLine(hbar.toFixed(2), usd);
 }

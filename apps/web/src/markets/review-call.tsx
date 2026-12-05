@@ -6,7 +6,6 @@ import {
   type EntityId,
   entityIdToEvmAddress,
   MARKET,
-  NETWORK_CONFIG,
   NETWORK_NAMES,
   SPENDING_LIMIT,
 } from "@kakehiki/core";
@@ -43,15 +42,24 @@ import {
 import { formatCents, formatClock, formatCountdown, formatPays, formatUsdc, formatWindow } from "./format";
 import { ASSET_SLUG } from "./model";
 import { decodeRefusal, refusalCondition } from "./refusal";
-import { enteredOf, mirrorTxId, type RequestEnd, requestEnd, requestOf } from "./request-watch";
+import { enteredOf, type RequestEnd, requestEnd, requestOf, revertOf, untilFound } from "./request-watch";
 import { fillData, useProofTape } from "./self-fill";
-import { FillNote, HashScanLink, Notice, PhaseNote, Row, StepList, type StepView } from "./step-list";
+import {
+  FillNote,
+  feeLine,
+  HashScanLink,
+  HOLD_S,
+  HoldRing,
+  Notice,
+  PhaseNote,
+  Row,
+  StepList,
+  type StepView,
+} from "./step-list";
 import type { Lane, Side } from "./ticket-model";
 import { useFix } from "./use-fix";
 import type { TicketState } from "./use-ticket";
 
-/** The review holds its price this long; then a moved price asks before it's used (flows/trade.md). */
-const HOLD_S = 20;
 /** Gas a call usually takes when the page can't dry-run it yet (S01: enter 186k, 366k opening the round). */
 const TYPICAL_GAS = { next: BigInt(230_000), nextOpens: BigInt(440_000), live: BigInt(340_000) } as const;
 /** A fill verifies Supra's proof on chain: about 813k used in S01, with headroom. */
@@ -300,12 +308,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
           ? TYPICAL_GAS.next
           : TYPICAL_GAS.nextOpens;
   const tinybarsPerGas = preview.data?.gasPrice ?? gasPrice.data ?? null;
-  const feeLine = (() => {
-    if (tinybarsPerGas === null) return gasPrice.isError ? REVIEW.feeUnknown : "…";
-    const hbar = feeHbar(gas, tinybarsPerGas);
-    const usd = hbarUsd !== null ? `$${(hbar * hbarUsd).toFixed(hbar * hbarUsd < 0.1 ? 3 : 2)}` : "—";
-    return REVIEW.feeLine(hbar.toFixed(2), usd);
-  })();
+  const fee = feeLine(gas, tinybarsPerGas, hbarUsd, gasPrice.isError);
 
   const blocking = closed ?? stop ?? movedCondition ?? previewRefusal;
   const close = () => ticket.setReviewOpen(false);
@@ -690,7 +693,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
               <Row label={REVIEW.maxLoss}>{dollars(hold.stake)}</Row>
               <Row label={REVIEW.fee}>
                 <span className="text-right tabular-nums">
-                  {feeLine}
+                  {fee}
                   {!hold.opened && hold.lane === "next" ? (
                     <span className="block text-body-4 text-neutral2">{REVIEW.feeOpens}</span>
                   ) : null}
@@ -789,55 +792,6 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
 function endCopy(end: Exclude<RequestEnd, { kind: "filled" }>, stake: bigint): string {
   if (end.kind === "expired") return REVIEW.expired(dollars(stake));
   return end.diverged ? REVIEW.diverged(dollars(stake)) : REVIEW.notFilled(dollars(stake));
-}
-
-/** Mirror records trail consensus by a few seconds: ask a few times before taking "not there". */
-async function untilFound<T>(read: () => Promise<T | null>): Promise<T | null> {
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
-  for (let i = 0; i < 8; i += 1) {
-    const value = await read().catch(() => null);
-    if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-  }
-  return null;
-}
-
-/** A failed call's revert data, from the mirror node's record of it. */
-async function revertOf(net: TicketState["net"], txId: string) {
-  const record = await untilFound(async () => {
-    const response = await fetch(
-      `${NETWORK_CONFIG[net].mirrorUrl}/api/v1/contracts/results/${mirrorTxId(txId)}`,
-      { headers: { accept: "application/json" } },
-    );
-    return response.ok ? ((await response.json()) as { error_message?: string | null }) : null;
-  });
-  const data = record?.error_message;
-  return data && /^0x[0-9a-fA-F]{8,}$/.test(data) ? (data as `0x${string}`) : null;
-}
-
-/** The held price's countdown: a ring that empties over twenty seconds. */
-function HoldRing({ left }: { left: number }) {
-  const r = 6;
-  const c = 2 * Math.PI * r;
-  return (
-    <span className="inline-flex items-center" title={REVIEW.held(left)}>
-      <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
-        <circle cx="8" cy="8" r={r} fill="none" strokeWidth="2" className="stroke-surface3" />
-        <circle
-          cx="8"
-          cy="8"
-          r={r}
-          fill="none"
-          strokeWidth="2"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - left / HOLD_S)}
-          strokeLinecap="round"
-          className="stroke-accent1 transition-[stroke-dashoffset] duration-1000 ease-linear"
-        />
-      </svg>
-      <span className="sr-only">{REVIEW.held(left)}</span>
-    </span>
-  );
 }
 
 function Refused({

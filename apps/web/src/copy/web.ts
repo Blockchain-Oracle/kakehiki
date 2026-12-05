@@ -251,7 +251,7 @@ export const FLOW = {
 export const PORTFOLIO = {
   title: "Portfolio",
   line: "What you hold, and everything you sent, allowed and called",
-  tabs: { overview: "Overview", activity: "Activity" },
+  tabs: { overview: "Overview", calls: "Calls", activity: "Activity" },
   totalValue: "Total value",
   tokens: "Tokens",
   columns: { token: "Token", amount: "Amount", value: "Value" },
@@ -735,6 +735,120 @@ export const REVIEW = {
   refusedBy: (name: string) => `The market refused it (${name}) · nothing was sent`,
   unreachable: "Couldn't reach Hedera to check the call · nothing was sent",
   fillFailed: "Your fill didn't go through · the house or the archiver may still fill it",
+} as const;
+
+/** Selling a live call back to the house (flows/trade.md "Selling back"): its review, its steps and how it ended. */
+export const SELL = {
+  title: "You're selling back",
+  open: (amount: string) => `Sell back · ${amount}`,
+  price: "House buys at",
+  youGet: "You get now",
+  giveUp: (side: string) => `You'd get if ${side}`,
+  terms: (least: string) =>
+    `At least ${least} · if the price falls more than 2¢ first, you keep your position`,
+  button: (amount: string) => `Sell back · ${amount}`,
+  notYet: "Selling back opens once the opening price is final",
+  notOpen: "This call is already settled or sold",
+  steps: {
+    sell: (wallet: string | null) => (wallet ? `Confirm the sale in ${wallet}` : "Send the sale"),
+    fill: "The house buys it at the oracle's next price",
+  },
+  lapse: (s: number) => `If nobody buys it in ${s} s, you keep your position`,
+  sold: (amount: string) => `Sold back · ${amount} to your wallet`,
+  soldBody: (cents: string, call: string) => `At ${cents} · ${call}`,
+  failed: "Your sale didn't go through",
+} as const;
+
+/** Sharing a call's card. */
+export const SHARE = {
+  copy: "Copy image",
+  copied: "Copied · paste it anywhere",
+  copyFailed: "This browser won't copy images · use Download",
+  download: "Download",
+  more: "More…",
+  onX: "Post on X",
+  failed: "The card didn't load · try again",
+  text: (side: string, asset: string, window: string, won: boolean) =>
+    `Called ${side} on ${asset} ${window} and ${won ? "won" : "lost"} · on Kakehiki, settled on Hedera`,
+  textOpen: (side: string, asset: string, window: string) =>
+    `Called ${side} on ${asset} ${window} · on Kakehiki, settled on Hedera`,
+} as const;
+
+/** "Your calls": the chips under the chart, Portfolio's Calls, and the result toasts (flows/trade.md "Results"). */
+export const CALLS = {
+  title: "Your calls",
+  starts: (time: string) => `Starts ${time}`,
+  getIf: (amount: string, side: string) => `You get ${amount} if ${side}`,
+  worth: (amount: string) => `Worth ${amount} now`,
+  selling: "Selling back · waiting for the house",
+  waitingPrice: (time: string) => `Result in about a minute · waiting for the ${time} price`,
+  recorded: (s: number) => `Closing price recorded · final in ${s} s`,
+  settling: "Closing price final · settling",
+  stuck: "No result recorded · collecting finishes the round",
+  stamp: { won: "Won", lost: "Lost", refunded: "Refunded", sold: "Sold", voided: "Voided" },
+  paid: (amount: string) => `${amount} paid to your wallet`,
+  toCollect: (amount: string) => `${amount} to collect`,
+  lost: (amount: string) => `${amount} called`,
+  soldFor: (amount: string) => `${amount} to your wallet`,
+  refunded: (amount: string) => `${amount} back in your wallet`,
+  result: (side: string, price: string, time: string) => `${side} won · ${price} at ${time}`,
+  collect: (amount: string) => `Collect ${amount}`,
+  collectAll: (n: number, amount: string) => `Collect all · ${amount}${n > 1 ? ` · ${n} calls` : ""}`,
+  finish: "Collect",
+  stakeBack: "Get my stake back",
+  collectTo: "Collect to another address",
+  proof: "Proof",
+  share: "Share",
+  byAgent: (name: string) => `by ${name}`,
+  seeAll: "See all in Portfolio",
+  liveEnds: (time: string) => `Live · ends ${time}`,
+  sellOnSeries: "Sell back",
+  empty: "No calls yet",
+  emptyBody: "Your calls on every series show here, with their results.",
+  emptyFiltered: "No calls of this kind yet",
+  browse: "Browse markets",
+  loadFailed: "Your calls didn't load · try again",
+  loadingMore: "Loading more",
+  /** Portfolio's Calls: its filters and columns. */
+  filters: { all: "All", open: "Open", won: "Won", lost: "Lost", sold: "Sold", refunded: "Refunded" },
+  columns: { call: "Call", standing: "Where it stands", called: "Called" },
+  /** Toasts, when a result lands and when collecting ends. */
+  wonTitle: (side: string, asset: string, window: string) => `${side} won · ${asset} ${window}`,
+  wonBody: (amount: string, paid: boolean) => (paid ? `${amount} paid to your wallet` : `Collect ${amount}`),
+  lostTitle: (side: string, asset: string, window: string) => `${side} lost · ${asset} ${window}`,
+  lostBody: (amount: string) => `${amount} called`,
+  voidedTitle: (asset: string, window: string) => `Voided · ${asset} ${window}`,
+  collected: (amount: string) => `Collected ${amount}`,
+  stakeBackDone: (amount: string) => `${amount} back in your wallet`,
+  collectFailed: "Collecting didn't go through",
+  notOver: "Its closing price isn't final yet · try again in a minute",
+  /** Collect to another address. */
+  to: {
+    title: "Collect to another address",
+    body: (amount: string) =>
+      `Your ${amount} waits with the house. Name an account that accepts USDC and it's sent there.`,
+    label: "Account ID or EVM address",
+    placeholder: "0.0.12345 or 0x…",
+    invalid: "Enter an account ID like 0.0.12345 or a 0x address",
+    refused: "That account doesn't accept USDC · nothing was sent",
+    button: (amount: string) => `Collect ${amount}`,
+    done: (amount: string, to: string) => `Collected ${amount} to ${to}`,
+  },
+} as const;
+
+/** "Needs you": what an account's calls wait on it for, one row per action (Portfolio, Markets home, account panel). */
+export const NEEDS = {
+  title: "Needs you",
+  see: "Your calls",
+  label: (n: number) => (n === 1 ? "1 call" : `${n} calls`),
+  wins: (n: number, amount: string) => `${n === 1 ? "A win" : `${n} wins`} to collect · ${amount}`,
+  winsBody: "Paid in one transaction, straight to your wallet",
+  voided: (n: number, amount: string) =>
+    `${amount} stake from ${n === 1 ? "a voided round" : `${n} voided rounds`}`,
+  voidedBody: (time: string) => `The refund runs on its own after ${time}, or take it now`,
+  waiting: (amount: string) => `${amount} waiting with the house`,
+  stuck: (n: number) => `${n === 1 ? "A call" : `${n} calls`} on a round nobody finished`,
+  stuckBody: "Collecting finishes the round and pays what it owes",
 } as const;
 
 /** The ticket (right rail, or a bottom sheet on phones): side, amount, what you get, and one button. */

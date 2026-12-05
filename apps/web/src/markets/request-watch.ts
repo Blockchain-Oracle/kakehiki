@@ -118,6 +118,61 @@ export async function requestEnd(network: Network, id: bigint, createdS: number)
   return null;
 }
 
+/** The sell-back a `requestSellBack` opened, and its consensus second. */
+export async function sellRequestOf(
+  network: Network,
+  txId: string,
+): Promise<{ id: bigint; createdS: number } | null> {
+  const result = await mirror<{ logs: MirrorLog[]; timestamp: string }>(
+    network,
+    `/contracts/results/${mirrorTxId(txId)}`,
+  );
+  if (!result) return null;
+  for (const log of result.logs) {
+    const event = decode(log);
+    if (event?.eventName === "SellBackRequested") {
+      return {
+        id: (event.args as { request: bigint }).request,
+        createdS: Math.floor(Number(result.timestamp)),
+      };
+    }
+  }
+  return null;
+}
+
+export type SellEnd =
+  | { kind: "sold"; price: number; proceeds: bigint; txHash: string | null }
+  /** Under the minimum (the price fell more than 2¢ first) or a Chainlink divergence: the position stays open. */
+  | { kind: "not-sold"; price: number; diverged: boolean; txHash: string | null }
+  | { kind: "expired"; txHash: string | null };
+
+/** How a sell-back ended, from RoundBook's logs that name it; null while it's still waiting. */
+export async function sellEnd(network: Network, id: bigint, createdS: number): Promise<SellEnd | null> {
+  const book = roundBook(network);
+  if (!book) return null;
+  const topic = pad(toHex(id), { size: 32 });
+  const page = await mirror<{ logs: MirrorLog[] }>(
+    network,
+    `/contracts/${book.address}/results/logs?topic1=${topic}&timestamp=gte:${createdS - 5}&timestamp=lte:${createdS + 120}&order=asc&limit=25`,
+  );
+  for (const log of page?.logs ?? []) {
+    const event = decode(log);
+    const txHash = log.transaction_hash ?? null;
+    if (event?.eventName === "SoldBack") {
+      const a = event.args as { price: bigint; proceeds: bigint };
+      return { kind: "sold", price: Number(a.price) / WAD, proceeds: a.proceeds, txHash };
+    }
+    if (event?.eventName === "NotFilled" && (event.args as { sell: boolean }).sell) {
+      const a = event.args as { reason: number; price: bigint };
+      return { kind: "not-sold", price: Number(a.price) / WAD, diverged: a.reason === 1, txHash };
+    }
+    if (event?.eventName === "RequestExpired" && (event.args as { sell: boolean }).sell) {
+      return { kind: "expired", txHash };
+    }
+  }
+  return null;
+}
+
 /** The position a next-lane `enter` opened: its payout and price, from the transaction's logs. */
 export async function enteredOf(
   network: Network,
@@ -132,4 +187,28 @@ export async function enteredOf(
     }
   }
   return null;
+}
+
+/** Mirror records trail consensus by a few seconds: ask a few times before taking "not there". */
+export async function untilFound<T>(read: () => Promise<T | null>): Promise<T | null> {
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  for (let i = 0; i < 8; i += 1) {
+    const value = await read().catch(() => null);
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+  }
+  return null;
+}
+
+/** A failed call's revert data, from the mirror node's record of it. */
+export async function revertOf(net: Network, txId: string) {
+  const record = await untilFound(async () => {
+    const response = await fetch(
+      `${NETWORK_CONFIG[net].mirrorUrl}/api/v1/contracts/results/${mirrorTxId(txId)}`,
+      { headers: { accept: "application/json" } },
+    );
+    return response.ok ? ((await response.json()) as { error_message?: string | null }) : null;
+  });
+  const data = record?.error_message;
+  return data && /^0x[0-9a-fA-F]{8,}$/.test(data) ? (data as `0x${string}`) : null;
 }

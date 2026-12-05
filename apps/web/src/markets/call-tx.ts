@@ -13,6 +13,7 @@ import {
   currentDeployment,
   type EntityId,
   HBAR_DECIMALS,
+  houseVaultAbi,
   MARKET,
   NETWORK_CONFIG,
   type Network,
@@ -35,8 +36,15 @@ const GAS_CEILING = BigInt(1_500_000);
 const CHARGED_SHARE = 0.8;
 
 export function roundBook(network: Network): { id: EntityId; address: Hex } | null {
+  return contractOf(network, "RoundBook");
+}
+
+/** The contracts a page calls: RoundBook for calls, sell-backs, fills and collects; the vault for a payment waiting. */
+export type Target = "RoundBook" | "HouseVault";
+
+export function contractOf(network: Network, name: Target): { id: EntityId; address: Hex } | null {
   const deployment = currentDeployment(network);
-  return deployment ? (deployment.contracts.RoundBook as { id: EntityId; address: Hex }) : null;
+  return deployment ? (deployment.contracts[name] as { id: EntityId; address: Hex }) : null;
 }
 
 /** USDC base units for dollars, to the cent. */
@@ -141,6 +149,25 @@ export function callData(input: CallInput): Hex {
   });
 }
 
+/** Sell a live position back: the house fills it at fair minus the spread, and at least `minProceeds` (D53). */
+export function sellData(positionId: bigint, minProceeds: bigint): Hex {
+  return encodeFunctionData({
+    abi: roundBookAbi,
+    functionName: "requestSellBack",
+    args: [positionId, minProceeds],
+  });
+}
+
+/** Pay these positions what they're owed (a win, or a voided round's stake), finishing their rounds first if they can. */
+export function collectData(positionIds: readonly bigint[]): Hex {
+  return encodeFunctionData({ abi: roundBookAbi, functionName: "collect", args: [positionIds] });
+}
+
+/** Take a payment the vault kept (D31, D41): everything owed to the caller, sent to `to`. */
+export function claimData(to: Hex): Hex {
+  return encodeFunctionData({ abi: houseVaultAbi, functionName: "claim", args: [to] });
+}
+
 export type DryRun =
   | { kind: "ok"; gas: bigint }
   /** RoundBook or the vault refused: its revert data (null when Hedera gave none). */
@@ -150,10 +177,15 @@ export type DryRun =
  * Runs the call on the mirror node as `from` would send it: the gas it needs, with headroom, or the contract's own
  * refusal. Nothing is signed. A mirror node that doesn't answer throws: the page says so rather than guessing.
  */
-export async function dryRun(network: Network, from: Hex, data: Hex): Promise<DryRun> {
-  const book = roundBook(network);
-  if (!book) throw new Error("Kakehiki isn't live on this network yet");
-  const answer = await mirrorCall(network, { from, to: book.address, data, estimate: true });
+export async function dryRun(
+  network: Network,
+  from: Hex,
+  data: Hex,
+  target: Target = "RoundBook",
+): Promise<DryRun> {
+  const contract = contractOf(network, target);
+  if (!contract) throw new Error("Kakehiki isn't live on this network yet");
+  const answer = await mirrorCall(network, { from, to: contract.address, data, estimate: true });
   if (!answer.ok) {
     if (answer.revert || answer.message === "CONTRACT_REVERT_EXECUTED") {
       return { kind: "refused", revert: answer.revert, message: answer.message };
@@ -193,21 +225,22 @@ export function callerOf(evmAddress: Hex | null): Hex | null {
   return evmAddress ? (evmAddress.toLowerCase() as Hex) : null;
 }
 
-/** Signs and sends a call to RoundBook on the account's own path. */
+/** Signs and sends a call to RoundBook (or the vault) on the account's own path. */
 export function prepareBookCall(
   signer: { account: ActiveAccount; network: Network; native: boolean },
   data: Hex,
   gas: bigint,
+  target: Target = "RoundBook",
 ): Promise<Prepared> {
-  const book = roundBook(signer.network);
-  if (!book) throw new Error("Kakehiki isn't live on this network yet");
+  const contract = contractOf(signer.network, target);
+  if (!contract) throw new Error("Kakehiki isn't live on this network yet");
   if (signer.native) {
     return prepareNative(signer.account, signer.network, (h) =>
       new h.ContractExecuteTransaction()
-        .setContractId(h.ContractId.fromString(book.id))
+        .setContractId(h.ContractId.fromString(contract.id))
         .setGas(Number(gas))
         .setFunctionParameters(hexToBytes(data)),
     );
   }
-  return prepareEvm(signer.account, signer.network, { to: book.address, data, gas });
+  return prepareEvm(signer.account, signer.network, { to: contract.address, data, gas });
 }
