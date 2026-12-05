@@ -10,6 +10,7 @@ import {
   encodeFunctionData,
   type Hex,
   http,
+  keccak256,
   type TransactionReceipt,
   type WalletClient,
 } from "viem";
@@ -52,6 +53,24 @@ export type SendResult =
     }
   /** The relay's estimate reverted, so nothing was sent: the contract's own error, by name when decoded. */
   | { kind: "refused"; error: string; args?: readonly unknown[] };
+
+export interface SendHooks {
+  /**
+   * Called with a transaction's hash once it is signed and before it is sent, so the caller can store it first
+   * (write-ahead): if the process stops before the receipt, the hash says what may have landed.
+   */
+  onSigned?: (hash: Hex) => Promise<void>;
+}
+
+/** What code that sends needs of a signer; `EvmSigner.observed` gives one that reports each hash it signs. */
+export interface Sender {
+  readonly network: Network;
+  readonly address: Hex;
+  send<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
+    call: Call<A, F>,
+    priority: Priority,
+  ): Promise<SendResult>;
+}
 
 /**
  * One EVM signer per key and network, through the relay. Sends one transaction at a time in priority order,
@@ -109,16 +128,26 @@ export class EvmSigner {
   send<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
     call: Call<A, F>,
     priority: Priority,
+    hooks?: SendHooks,
   ): Promise<SendResult> {
     return new Promise((resolve, reject) => {
       this.queue.push({
         priority,
         seq: this.seq++,
-        run: () => this.sendNow(call).then(resolve, reject),
+        run: () => this.sendNow(call, hooks).then(resolve, reject),
       });
       this.queue.sort((a, b) => a.priority - b.priority || a.seq - b.seq);
       void this.drain();
     });
+  }
+
+  /** This signer, reporting each transaction's hash to `hooks` before it is sent. */
+  observed(hooks: SendHooks): Sender {
+    return {
+      network: this.network,
+      address: this.address,
+      send: (call, priority) => this.send(call, priority, hooks),
+    };
   }
 
   private async drain(): Promise<void> {
@@ -133,6 +162,7 @@ export class EvmSigner {
 
   private async sendNow<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
     call: Call<A, F>,
+    hooks?: SendHooks,
   ): Promise<SendResult> {
     let gasLimit: bigint;
     if (call.gas !== undefined) {
@@ -147,7 +177,8 @@ export class EvmSigner {
       gasLimit = min((estimate.gas * GAS_MARGIN_PERCENT) / 100n, MAX_TX_GAS);
     }
     const client = publicClient(this.network);
-    const hash = await this.wallet.sendTransaction({
+    // What `sendTransaction` does, in its three steps, so the hash is known (and stored) before anything is sent.
+    const request = await this.wallet.prepareTransactionRequest({
       account: this.account,
       chain: EVM_CHAINS[this.network],
       to: call.address,
@@ -155,6 +186,13 @@ export class EvmSigner {
       gas: gasLimit,
       value: call.value,
     });
+    const serializedTransaction = await this.wallet.signTransaction(request);
+    const signed = keccak256(serializedTransaction);
+    await hooks?.onSigned?.(signed);
+    const hash = await this.wallet.sendRawTransaction({ serializedTransaction });
+    if (hash.toLowerCase() !== signed.toLowerCase()) {
+      throw new Error(`The relay answered ${hash} for a transaction signed as ${signed}`);
+    }
     const receipt = await client.waitForTransactionReceipt({
       hash,
       timeout: RECEIPT_TIMEOUT_MS,
