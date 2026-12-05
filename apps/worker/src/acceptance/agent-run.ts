@@ -209,7 +209,7 @@ async function setLimits(expiresDay: number) {
 }
 
 const usdcBefore = await desk.usdcBalance();
-await desk.allowVault(50_000_000n);
+await desk.allowVault(usd(1));
 const today = Math.floor(Date.now() / S / DAY_S);
 await setLimits(today + 1);
 

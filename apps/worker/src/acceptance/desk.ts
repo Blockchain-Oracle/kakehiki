@@ -47,6 +47,8 @@ import { z } from "zod";
 const WAD = 10n ** 18n;
 const POLL_MS = 1_000;
 export const S = 1_000;
+/** What the desk approves the vault for: far above any run's stakes, so one approval lasts. */
+const APPROVE_USDC = 1_000_000_000n;
 /** The relay's passing faults on a read, as opposed to the contract's own revert. */
 const RELAY_FAULT =
   /FAIL_INVALID|BUSY|timed? ?out|fetch failed|HTTP request failed|status: 5\d\d|429|ECONNRESET/i;
@@ -222,14 +224,18 @@ export class Desk {
   }
 
   /** Allows the vault to take up to `amount` for entries, once; skipped while the allowance already covers it. */
-  async allowVault(amount: bigint): Promise<void> {
+  /**
+   * Approves the vault once the allowance left can't cover `needed`. Each pull lowers the allowance and an approval
+   * costs ≈ 727k gas, so it approves a large amount (the trader's whole test balance is far less) and rarely again.
+   */
+  async allowVault(needed: bigint): Promise<void> {
     const allowed = (await this.read(this.usdc, erc20Abi, "allowance", [this.address, this.vault])) as bigint;
-    if (allowed >= amount) return;
-    await this.send(`approve the vault for ${dollars(amount)} USDC`, {
+    if (allowed >= needed) return;
+    await this.send(`approve the vault for ${dollars(APPROVE_USDC)} USDC`, {
       address: this.usdc,
       abi: erc20Abi,
       functionName: "approve",
-      args: [this.vault, amount],
+      args: [this.vault, APPROVE_USDC],
     });
   }
 

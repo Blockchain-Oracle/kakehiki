@@ -49,7 +49,7 @@ console.log(
 if (!resumeAt && usdcBefore < need)
   throw new Error(`The run needs ${dollars(need)} USDC in flight; the trader has ${dollars(usdcBefore)}`);
 if (hbarBefore < 8) throw new Error(`The trader needs about 8 HBAR for gas; it has ${hbarBefore.toFixed(2)}`);
-await desk.allowVault(usd(50));
+await desk.allowVault(need);
 
 const held: Held[] = [];
 const say = (h: Held, extra = "") =>
