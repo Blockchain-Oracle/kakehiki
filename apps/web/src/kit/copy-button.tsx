@@ -5,6 +5,12 @@ import { type ReactNode, useEffect, useState } from "react";
 import { cn } from "./cn";
 
 const SHOWN_MS = 1_500;
+const LOOKS = {
+  /** Beside an ID or address: quiet until hovered. */
+  inline: "min-h-8 rounded-8 px-1.5 text-neutral2 hover:text-neutral1",
+  /** A button of its own (Copy link): bordered, so it reads as clickable. */
+  ghost: "min-h-9 rounded-12 border border-surface3 px-3 text-button-3 text-neutral1",
+} as const;
 
 /** Copies `value`; the icon turns into a check and the label reads "Copied" for a moment. */
 export function CopyButton({
@@ -12,6 +18,7 @@ export function CopyButton({
   label,
   copiedLabel,
   children,
+  look = "inline",
   className,
 }: {
   value: string;
@@ -20,6 +27,7 @@ export function CopyButton({
   copiedLabel: string;
   /** Visible text beside the icon; the icon alone without it. */
   children?: ReactNode;
+  look?: keyof typeof LOOKS;
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -37,7 +45,8 @@ export function CopyButton({
         void navigator.clipboard.writeText(value).then(() => setCopied(true));
       }}
       className={cn(
-        "inline-flex min-h-8 items-center gap-1.5 rounded-8 px-1.5 text-neutral2 transition-colors hover:bg-surface2 hover:text-neutral1 [&_svg]:size-4",
+        "inline-flex items-center gap-1.5 transition-colors hover:bg-surface2 [&_svg]:size-4",
+        LOOKS[look],
         className,
       )}
     >
