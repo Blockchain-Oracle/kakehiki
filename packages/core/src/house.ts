@@ -49,9 +49,11 @@ export const HOUSE_RULES = {
   ],
   /**
    * One step steeper on an asset whose entries in the last hour leaned this far to one side (by stake), over at
-   * least this many entries: a crowd on one side is the risk the skew prices.
+   * least this many entries: a crowd on one side is the risk the skew prices. Once steeper it stays so until the lean
+   * falls under `releaseShare` or the hour holds fewer than `releaseEntries` entries, so an hour hovering at the edge
+   * doesn't flip the ceiling back and forth (and pay for each flip).
    */
-  oneSided: { windowS: 3_600, minEntries: 6, share: 0.75 },
+  oneSided: { windowS: 3_600, minEntries: 6, share: 0.75, releaseShare: 0.65, releaseEntries: 3 },
   /**
    * The next lane's tie tilt per series (D38): what a tie is worth to Up at the oracle's price, the feed's half step
    * and σ (`quote.ts` `tieTilt`), within `RoundBook.MAX_TILT`. It follows σ and the price level, so the House resets

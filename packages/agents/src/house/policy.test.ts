@@ -25,6 +25,7 @@ function view(over: Partial<HouseView> = {}): HouseView {
     principal: 28n * USDC,
     anchorNav: 28n * USDC,
     houseHold: false,
+    reserved: 0n,
     sigmaBps: SIGMA,
     spread: [wad(0.025), wad(0.025), wad(0.025)],
     measured: SIGMA.map((s) => ({ sigmaBps: s, samples: 360 })),
@@ -321,5 +322,46 @@ describe("House pool (testnet)", () => {
       tradeUsd: 0,
     });
     assert.equal(noUsdc?.kind, "blocked");
+  });
+});
+
+describe("House levers over time", () => {
+  const steeper = [wad(0.06), wad(0.05), wad(0.05)];
+  const flowAt = (up: number, down: number, entries: number) => [
+    { up: BigInt(Math.round(up * 1e6)), down: BigInt(Math.round(down * 1e6)), entries },
+    { up: 0n, down: 0n, entries: 0 },
+    { up: 0n, down: 0n, entries: 0 },
+  ];
+
+  it("keeps a one-sided step while the lean stays over the release band", () => {
+    // 70% Up over 8 entries: under the 75% that steepens it, over the 65% that releases it.
+    assert.deepEqual(decide(view({ skew: steeper, flow: flowAt(7, 3, 8) })), []);
+    // The same hour from the base step doesn't steepen.
+    assert.deepEqual(decide(view({ flow: flowAt(7, 3, 8) })), []);
+    // 4 entries still hold it; 2 don't.
+    assert.deepEqual(decide(view({ skew: steeper, flow: flowAt(3, 1, 4) })), []);
+    const quiet = decide(view({ skew: steeper, flow: flowAt(2, 0, 2) }));
+    assert.ok(quiet.length === 1 && quiet[0]?.kind === "skew" && quiet[0].to === wad(0.05));
+  });
+
+  it("lets go of the step once the lean falls under 65%", () => {
+    const [release] = decide(view({ skew: steeper, flow: flowAt(6, 4, 10) }));
+    assert.ok(release?.kind === "skew" && release.asset === "BTC" && release.to === wad(0.05));
+  });
+
+  it("leaves its prices alone while it holds with nothing open, and sets them as it resumes", () => {
+    const drift = { sigmaBps: SIGMA.map((s) => s * 2), skew: steeper, flow: flowAt(0, 0, 0) };
+    // Held for its float, nothing open: only the float is looked at (blocked: no USDC to swap).
+    assert.deepEqual(kinds(view({ ...drift, houseHold: true, hbar: 4 })), ["blocked:swap"]);
+    // A call still open can sell back at these prices: they move as usual.
+    assert.deepEqual(kinds(view({ ...drift, houseHold: true, hbar: 4, reserved: USDC })), [
+      "sigma",
+      "sigma",
+      "sigma",
+      "skew",
+      "blocked:swap",
+    ]);
+    // The tick it resumes, its prices are set first, then the hold is lifted.
+    assert.deepEqual(kinds(view({ ...drift, houseHold: true })), ["sigma", "sigma", "sigma", "skew", "hold"]);
   });
 });
