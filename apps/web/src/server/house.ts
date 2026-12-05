@@ -7,7 +7,14 @@ import {
   USDC_UNITS,
 } from "@kakehiki/core";
 import { type FinishedRound, finishedRounds, firstSnapshotMs, navHistory } from "@kakehiki/db";
-import { accountInfo, hbarAt, type TopicDecision, tokenRelationship, topicDecisions } from "@kakehiki/hedera";
+import {
+  accountInfo,
+  hbarAt,
+  type TopicDecision,
+  tokenRelationship,
+  topicDecisions,
+  vaultDeposits,
+} from "@kakehiki/hedera";
 import { NAV_RANGES, type NavRange } from "@/house/model";
 import { db } from "./db";
 
@@ -125,29 +132,64 @@ export async function readHouseHbar(
   return points.filter((p): p is HbarPoint => p !== null);
 }
 
+/** A deposit of capital into the vault: the seed, and any later one. */
+export interface VaultDeposit {
+  usd: number;
+  consensus: string;
+}
+
+/** Deposits are rare (the seed at deploy), so the vault's are read again at most this often. */
+const DEPOSITS_TTL_MS = 10 * 60_000;
+const depositsSeen = new Map<string, { at: number; value: Promise<VaultDeposit[]> }>();
+
+/** The vault's deposits since its deployment, oldest first, from its `Deposited` events on the mirror. */
+export async function readVaultDeposits(net: Network, nowMs = Date.now()): Promise<VaultDeposit[]> {
+  const deployment = currentDeployment(net);
+  if (!deployment) return [];
+  const key = `${net}:${deployment.version}`;
+  const seen = depositsSeen.get(key);
+  if (seen && nowMs - seen.at < DEPOSITS_TTL_MS) return seen.value;
+  const value = vaultDeposits(
+    net,
+    deployment.contracts.HouseVault.id,
+    Date.parse(deployment.deployedAt),
+    nowMs,
+  ).then((rows) => rows.map((r) => ({ usd: Number(r.amount) / USDC_UNITS, consensus: r.consensus })));
+  depositsSeen.set(key, { at: nowMs, value });
+  value.catch(() => depositsSeen.delete(key));
+  return value;
+}
+
 /** What `/api/house` answers: the NAV over a range, the House agent and its HBAR over the range, with when read. */
 export interface HouseAnswer {
   range: NavRange;
-  nav: { points: NavPoint[]; bornMs: number | null };
+  /** Null when our index didn't answer: the agent and its HBAR, read from the mirror, still come back. */
+  nav: { points: NavPoint[]; bornMs: number | null } | null;
   agent: HouseAgent | null;
   /** Oldest first, ending with this second's balance; null when the mirror didn't answer. */
   hbar: HbarPoint[] | null;
+  /** Capital put into the vault, oldest first; null when the mirror didn't answer. */
+  deposits: VaultDeposit[] | null;
   readAtMs: number;
 }
 
 /** The House page's read for one range: the NAV, the House agent and its HBAR, side by side. */
 export async function readHouse(net: Network, range: NavRange, nowMs = Date.now()): Promise<HouseAnswer> {
   const account = OUR_ACCOUNTS[net].house;
-  const [nav, agent, history] = await Promise.all([
-    readHouseNav(net, range, nowMs),
+  const [nav, agent, history, deposits] = await Promise.all([
+    readHouseNav(net, range, nowMs).catch((error: unknown) => {
+      console.error("house nav read failed", error);
+      return null;
+    }),
     readHouseAgent(net),
     account ? readHouseHbar(net, account, range, nowMs).catch(() => null) : Promise.resolve(null),
+    readVaultDeposits(net, nowMs).catch(() => null),
   ]);
   const hbar =
     history && agent?.hbar !== null && agent?.hbar !== undefined
       ? [...history, { ms: nowMs, hbar: agent.hbar }]
       : history;
-  return { range, nav, agent, hbar, readAtMs: nowMs };
+  return { range, nav, agent, hbar, deposits, readAtMs: nowMs };
 }
 
 /** Finished rounds with calls on them, newest first, a page at a time (`next` is where the next one starts). */

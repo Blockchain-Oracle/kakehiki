@@ -256,6 +256,39 @@ export async function contractResultsFrom(
   return found?.results ?? [];
 }
 
+/** `Deposited(address indexed from, uint256 amount)` on HouseVault: the owner's seed and later top-ups of capital. */
+const DEPOSITED_TOPIC = "0x2da466a7b24304f47e87fa2e1e5a81b9831ce54fec19055ce277ca2f39ba42c4";
+
+const logsSchema = z.object({
+  logs: z.array(z.object({ data: z.string(), timestamp: z.string(), transaction_hash: z.string() })),
+});
+
+/** The mirror searches logs by topic only within a window shorter than 7 days. */
+const LOG_WINDOW_S = 7 * 86_400 - 1;
+
+/**
+ * Every deposit into the House's vault since it was deployed, oldest first: how much USDC (6 decimals) and its
+ * consensus time, so the page can link the seed to its transaction. Read a week at a time, as the mirror requires.
+ */
+export async function vaultDeposits(
+  network: Network,
+  vault: EntityId,
+  fromMs: number,
+  toMs: number,
+): Promise<{ amount: bigint; consensus: string }[]> {
+  const deposits: { amount: bigint; consensus: string }[] = [];
+  for (let from = Math.floor(fromMs / 1000); from <= toMs / 1000; from += LOG_WINDOW_S + 1) {
+    const found = await mirrorGet(
+      network,
+      `/contracts/${vault}/results/logs?topic0=${DEPOSITED_TOPIC}&timestamp=gte:${from}&timestamp=lte:${from + LOG_WINDOW_S}&order=asc&limit=25`,
+      logsSchema,
+    );
+    for (const log of found?.logs ?? [])
+      deposits.push({ amount: BigInt(log.data), consensus: log.timestamp });
+  }
+  return deposits;
+}
+
 const aliasAccountSchema = z.object({ account: entityId });
 
 /** The account that holds an EVM address as its alias, or null while there is none. */
