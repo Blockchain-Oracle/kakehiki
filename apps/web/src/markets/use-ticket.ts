@@ -51,6 +51,8 @@ export interface TicketState {
   limits: Limits | null;
   /** The most the House takes on the chosen side, in stake dollars. */
   room: number | null;
+  /** What the House can take on each side now (shown before a side is chosen). */
+  rooms: { up: number; down: number } | null;
   max: number | null;
   account: ActiveAccount | null;
   snapshot: AccountSnapshot | null | undefined;
@@ -130,6 +132,11 @@ export function useTicket(input: {
   const quote = laneQuote && side ? laneQuote[side] : null;
   const limits = limitsOf(status);
   const room = quote && limits ? houseRoom(lane, quote, limits) : null;
+  // Before a side is chosen, what the House can take on each.
+  const rooms =
+    laneQuote && limits
+      ? { up: houseRoom(lane, laneQuote.up, limits), down: houseRoom(lane, laneQuote.down, limits) }
+      : null;
 
   const { active, restoring } = useConnections();
   const session = useWalletConnectSession();
@@ -148,7 +155,7 @@ export function useTicket(input: {
       : null;
   const balance = active && snapshot !== undefined ? Number(snapshot?.usdc ?? BigInt(0)) / 1e6 : null;
   const max = limits ? maxStake(balance, limits, room) : null;
-  const check = side && limits ? amountCheck({ net, amount, side, limits, room, balance }) : null;
+  const check = limits ? amountCheck({ net, amount, side, limits, room, balance }) : null;
   const closed = closedOn(lane, series, net, nowMs, clock);
 
   const button = ladder({
@@ -179,6 +186,7 @@ export function useTicket(input: {
     quote,
     limits,
     room,
+    rooms,
     max,
     account: active,
     snapshot,

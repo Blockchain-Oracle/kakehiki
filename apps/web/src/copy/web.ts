@@ -376,6 +376,9 @@ export const ACTIVITY = {
       failed: "Refund failed",
       stopped: "Get my stake back",
     },
+    /** The House paid a win, or refunded a voided round, in its own sweep: read from the chain. */
+    paid: { open: "Paying your win", done: "Win paid", failed: "Payment failed", stopped: "Payment" },
+    refunded: { open: "Refunding", done: "Stake refunded", failed: "Refund failed", stopped: "Refund" },
   } as Record<string, { open: string; done: string; failed: string; stopped: string }>,
   other: { open: "Working", done: "Done", failed: "Failed", stopped: "Stopped" },
   to: (who: string) => `to ${who}`,
@@ -384,6 +387,11 @@ export const ACTIVITY = {
   rejected: "Declined · nothing was sent",
   expired: "Nothing was sent",
   checking: "Checking with Hedera",
+  /** A live call or sale the House didn't fill: the transaction went through, the call or sale didn't happen. */
+  callNotFilled: "Not filled · your stake came back",
+  callExpired: "No fill in time · your stake came back",
+  saleNotFilled: "Not filled · your call stays open",
+  saleExpired: "No fill in time · your call stays open",
   by: { person: "You", test_account: "Test account", agent: "Agent", house: "House", keeper: "Keeper" },
   onHashScan: "View on HashScan",
 } as const;
@@ -573,12 +581,13 @@ export const MARKETS = {
   cents: (cents: string) => cents,
   /** The quiet line under a card's buttons: what they buy and what comes next. */
   nextRound: (time: string) => `Next ${time}`,
-  forRound: (time: string) => `For the ${time} round`,
-  liveOpensIn: (s: number) => `live opens in about ${s} s`,
-  liveOpensSoon: "live opens in a moment",
-  /** An untraded round's opening price is recorded when someone asks (D46). */
-  liveOnRequest: "live entries open on request",
-  liveClosed: "live entries closed",
+  /** What the buttons buy, then the live round's state: two rounds, each named. */
+  forRound: (time: string) => `Buys the ${time} round`,
+  liveOpensIn: (s: number) => `the live round opens in about ${s} s`,
+  liveOpensSoon: "the live round opens in a moment",
+  /** An untraded round's opening price is recorded when someone asks (D46): Open live entries on its ticket. */
+  liveOnRequest: "the live round opens when anyone asks",
+  liveClosed: "the live round has closed",
   calls: (n: number) => (n === 1 ? "1 call" : `${n} calls`),
   latestCalls: "Latest calls",
   latestCallsBlurb: "Every call on the market, as it lands",
@@ -592,7 +601,9 @@ export const MARKETS = {
   stopSaidAbove: "Not taking calls · see above",
   house: "House",
   lane: { live: "live", next: "next" } as const,
-  notUpdating: (age: string) => `Not updating · last price ${age} ago`,
+  notUpdating: (age: string) => `Not updating · last update ${age} ago`,
+  /** The hero's badge while its live price is older than it should be, in place of "Live". */
+  delayed: "Delayed",
   retry: "Retry",
   loadFailed: "Couldn't load the markets",
   loadFailedBody: "Prices and rounds are back as soon as the server answers.",
@@ -676,8 +687,8 @@ export const PROOF = {
   close: "Closing price",
   observed: (time: string) => `Supra · ${time}`,
   feedAt: (time: string) => `Price feed · ${time}`,
-  feedOnly:
-    "Only Kakehiki's price feed has this second: no signed proof was kept, so there is nothing to verify.",
+  /** Said once, under the result, when neither price has a signed proof (a round nobody traded, not archived). */
+  feedOnly: "Price feed only · no signed proof was kept for these seconds",
   supraRound: (round: string) => `round ${round}`,
   chain: "Recorded by PriceGate",
   chainBand: "Checked against Chainlink on chain",
@@ -698,7 +709,7 @@ export const PROOF = {
   settle: "Settle transaction",
   voided: "Refund transaction",
   notTraded:
-    "No calls in this round, so nothing settled on chain: the result follows from the two signed prices.",
+    "No calls in this round, so nothing settled on chain: the result follows from the two prices above.",
   notFinished: "Not settled yet",
   result: "Result",
   verify: "Verify",
@@ -706,6 +717,8 @@ export const PROOF = {
   verifying: "Checking on Hedera…",
   matches: "Matches Hedera",
   differs: "Doesn't match Hedera",
+  /** Verify had nothing it could check (no record on Hedera for either price). */
+  nothingToCheck: "Nothing on Hedera to check for this round",
   unreachable: "Couldn't reach Hedera's mirror node",
   notInProof: "The signed proof has no price for this pair at this second",
   priceDiffers: (seen: number, shown: number) => `Hedera has ${seen}, the page showed ${shown}`,
@@ -759,7 +772,7 @@ export const REVIEW = {
       wallet ? `Approve spending up to ${amount} in ${wallet}` : `Set spending up to ${amount}`,
     call: (wallet: string | null) => (wallet ? `Confirm your call in ${wallet}` : "Send your call"),
     fill: "The house fills it at the oracle's next price",
-    fillWaiting: "Still waiting for the house",
+    fillWaiting: "Still waiting for the House",
   },
   oneTime: "One-time",
   callButton: (side: string) => `Call ${side}`,
@@ -779,7 +792,7 @@ export const REVIEW = {
   filledBody: (cents: string, payout: string, side: string) =>
     `Filled at ${cents} · you get ${payout} if ${side}`,
   partly: (cost: string, cents: string, refund: string, cap: string) =>
-    `Filled ${cost} at ${cents} · ${refund} back in your wallet · the house pays at most ${cap} on one call`,
+    `Filled ${cost} at ${cents} · ${refund} back in your wallet · the House pays at most ${cap} on one call`,
   notFilled: (amount: string) =>
     `Not filled: the price moved past your limit · ${amount} is back in your wallet`,
   diverged: (amount: string) =>
@@ -788,10 +801,10 @@ export const REVIEW = {
   failed: "Your call didn't go through",
   refusedBy: (name: string) => `The market refused it (${name}) · nothing was sent`,
   unreachable: "Couldn't reach Hedera to check the call · nothing was sent",
-  fillFailed: "Your fill didn't go through · the house or the archiver may still fill it",
+  fillFailed: "Your fill didn't go through · the House or the archiver may still fill it",
 } as const;
 
-/** Selling a live call back to the house (flows/trade.md "Selling back"): its review, its steps and how it ended. */
+/** Selling a live call back to the House (flows/trade.md "Selling back"): its review, its steps and how it ended. */
 export const SELL = {
   title: "You're selling back",
   open: (amount: string) => `Sell back · ${amount}`,
@@ -834,7 +847,7 @@ export const CALLS = {
   starts: (time: string) => `Starts ${time}`,
   getIf: (amount: string, side: string) => `You get ${amount} if ${side}`,
   worth: (amount: string) => `Worth ${amount} now`,
-  selling: "Selling back · waiting for the house",
+  selling: "Selling back · waiting for the House",
   waitingPrice: (time: string) => `Result in about a minute · waiting for the ${time} price`,
   recorded: (s: number) => `Closing price recorded · final in ${s} s`,
   settling: "Closing price final · settling",
@@ -842,6 +855,9 @@ export const CALLS = {
   stamp: { won: "Won", lost: "Lost", refunded: "Refunded", sold: "Sold", voided: "Voided" },
   paid: (amount: string) => `${amount} paid to your wallet`,
   toCollect: (amount: string) => `${amount} to collect`,
+  /** The minute after settlement while the House pays winners itself (Decision 5). */
+  paying: (amount: string) => `Paying ${amount} to your wallet…`,
+  acceptsNow: "Payment waiting · your account accepts USDC now",
   lost: (amount: string) => `${amount} called`,
   soldFor: (amount: string) => `${amount} to your wallet`,
   refunded: (amount: string) => `${amount} back in your wallet`,
@@ -880,7 +896,7 @@ export const CALLS = {
   to: {
     title: "Collect to another address",
     body: (amount: string) =>
-      `Your ${amount} waits with the house. Name an account that accepts USDC and it's sent there.`,
+      `Your ${amount} waits with the House. Name an account that accepts USDC and it's sent there.`,
     label: "Account ID or EVM address",
     placeholder: "0.0.12345 or 0x…",
     invalid: "Enter an account ID like 0.0.12345 or a 0x address",
@@ -895,12 +911,12 @@ export const NEEDS = {
   title: "Needs you",
   see: "Your calls",
   label: (n: number) => (n === 1 ? "1 call" : `${n} calls`),
-  wins: (n: number, amount: string) => `${n === 1 ? "A win" : `${n} wins`} to collect · ${amount}`,
+  wins: (n: number, amount: string) => `${n === 1 ? "A win" : `${n} wins`} to collect ·\u00a0${amount}`,
   winsBody: "Paid in one transaction, straight to your wallet",
   voided: (n: number, amount: string) =>
     `${amount} stake from ${n === 1 ? "a voided round" : `${n} voided rounds`}`,
   voidedBody: (time: string) => `The refund runs on its own after ${time}, or take it now`,
-  waiting: (amount: string) => `${amount} waiting with the house`,
+  waiting: (amount: string) => `${amount} waiting with the House`,
   stuck: (n: number) => `${n === 1 ? "A call" : `${n} calls`} on a round nobody finished`,
   stuckBody: "Collecting finishes the round and pays what it owes",
 } as const;
@@ -923,7 +939,10 @@ export const TICKET = {
     `Price includes a ${spreadCents} house spread · entries close ${time}`,
   upOnTie: "Up also wins on no change",
   houseCan: (amount: string, side: string) => `House can take ${amount} more ${side}`,
+  houseCanBoth: (up: string, down: string) => `House can take ${up} Up · ${down} Down`,
   limits: "Limits",
+  /** The phone bar while the series can't take a call: it opens the ticket, which shows the fix. */
+  seeWhy: "See why",
   /** The funded card's button when the test account was made from this ticket's Get started. */
   backToCall: "Back to your call",
   /** The label ladder (flows/trade.md): the first that applies. */

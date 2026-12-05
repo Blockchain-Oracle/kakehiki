@@ -28,7 +28,7 @@ const LOOKS: Record<`${ButtonVariant}-${ButtonEmphasis}`, string> = {
   "branded-secondary": "bg-accent2 text-accent1-ink hover:bg-accent2-hovered",
   "branded-tertiary": "border-surface3 text-accent1-ink hover:bg-accent2",
   "branded-text": "text-accent1-ink hover:bg-accent2",
-  "critical-primary": "bg-critical text-white hover:bg-critical-hovered",
+  "critical-primary": "bg-critical text-on-fill hover:bg-critical-hovered",
   "critical-secondary": "bg-critical-secondary text-critical hover:bg-critical-secondary-hovered",
   "critical-tertiary": "border-surface3 text-critical hover:bg-critical-secondary",
   "critical-text": "text-critical hover:bg-critical-secondary",

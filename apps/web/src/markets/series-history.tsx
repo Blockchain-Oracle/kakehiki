@@ -27,13 +27,22 @@ export interface SeriesExtra {
 type Tab = "past" | "activity" | "about";
 type Page = { past: SeriesPage; calls: CallRow[] | null };
 
-/** A finished round's result as a stamp: on chain when anyone traded it, else from the archived opening and closing. */
-export function roundResult(r: PastRound): "up" | "down" | "refunded" | "settling" | "waiting" | "none" {
+/** A round that ended this recently and has no closing price yet is waiting for it, not without one (Decision 2). */
+const CLOSING_WINDOW_MS = 120_000;
+
+/**
+ * A finished round's result as a stamp: on chain when anyone traded it, else from the archived opening and closing;
+ * "Waiting" while it is inside its closing window, "No price" only after.
+ */
+export function roundResult(
+  r: PastRound,
+  nowMs: number,
+): "up" | "down" | "refunded" | "settling" | "waiting" | "none" {
   if (r.status === "voided") return "refunded";
   if (r.status === "settled") return r.upWon ? "up" : "down";
   if (r.open && r.close)
     return r.status === "open" ? "settling" : r.close.price >= r.open.price ? "up" : "down";
-  if (r.status === "open") return "waiting";
+  if (r.status === "open" || nowMs < r.endMs + CLOSING_WINDOW_MS) return "waiting";
   return "none";
 }
 
@@ -50,7 +59,7 @@ const STAMP: Record<ReturnType<typeof roundResult>, { text: string; tone: string
   refunded: { text: SERIES.past.refunded, tone: "bg-surface3 text-neutral2" },
   settling: { text: SERIES.past.open_, tone: "bg-surface3 text-neutral2" },
   waiting: { text: SERIES.past.waiting, tone: "bg-surface3 text-neutral2" },
-  none: { text: SERIES.past.noPrice, tone: "bg-surface3 text-neutral3" },
+  none: { text: SERIES.past.noPrice, tone: "bg-surface3 text-neutral2" },
 };
 
 /**
@@ -80,10 +89,8 @@ export function useSeriesPages(net: Network, series: SeriesNow, extra: SeriesExt
     // The round that just ended waits for its closing price and settlement: read again until it has them.
     refetchInterval: (query) => {
       const newest = query.state.data?.pages[0]?.past.rounds[0];
-      return newest &&
-        (roundResult(newest) === "settling" || roundResult(newest) === "waiting" || !newest.close)
-        ? 10_000
-        : false;
+      const result = newest ? roundResult(newest, Date.now()) : null;
+      return newest && (result === "settling" || result === "waiting" || !newest.close) ? 10_000 : false;
     },
   });
 }
@@ -163,7 +170,7 @@ export function SeriesHistory({
             <EmptyNote title={SERIES.past.empty} body={SERIES.past.emptyBody} />
           ) : (
             <div className="flex flex-col gap-3">
-              <PastTable rounds={rounds} onProof={onProof} />
+              <PastTable rounds={rounds} nowMs={nowMs} onProof={onProof} />
               {past.hasNextPage ? (
                 <Button
                   emphasis="tertiary"
@@ -207,7 +214,15 @@ export function SeriesHistory({
 }
 
 /** Rounds as a table from 640 px, as two-line rows on phones. */
-function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: PastRound) => void }) {
+function PastTable({
+  rounds,
+  nowMs,
+  onProof,
+}: {
+  rounds: PastRound[];
+  nowMs: number;
+  onProof: (round: PastRound) => void;
+}) {
   const clock = useClock();
   return (
     <>
@@ -225,7 +240,7 @@ function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: 
         </thead>
         <tbody>
           {rounds.map((r) => {
-            const result = roundResult(r);
+            const result = roundResult(r, nowMs);
             return (
               <tr key={r.startMs} className="border-surface3 border-t">
                 <td className="py-2.5 pr-3 text-neutral1">{clock.window(r.startMs, r.endMs)}</td>
@@ -261,7 +276,7 @@ function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: 
       </table>
       <ul className="flex flex-col md:hidden">
         {rounds.map((r) => {
-          const result = roundResult(r);
+          const result = roundResult(r, nowMs);
           return (
             <li
               key={r.startMs}
@@ -280,7 +295,8 @@ function PastTable({ rounds, onProof }: { rounds: PastRound[]; onProof: (round: 
                 <button
                   type="button"
                   onClick={() => onProof(r)}
-                  className="justify-self-end text-button-4 text-accent1-ink"
+                  // A 44 px target on a 12 px word: the padding takes the tap, the row's rhythm stays.
+                  className="-my-3 -mr-2 inline-flex min-h-11 items-center justify-self-end px-2 text-button-3 text-accent1-ink"
                 >
                   {SERIES.past.proof}
                 </button>

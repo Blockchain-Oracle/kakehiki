@@ -11,8 +11,8 @@ import type { SeriesNow } from "./series-now";
 type Size = "card" | "hero";
 
 const SIDE = {
-  up: "bg-up-secondary text-up hover:bg-up hover:text-white focus-visible:bg-up focus-visible:text-white",
-  down: "bg-down-secondary text-down hover:bg-down hover:text-white focus-visible:bg-down focus-visible:text-white",
+  up: "bg-up-secondary text-up hover:bg-up hover:text-on-fill focus-visible:bg-up focus-visible:text-on-fill",
+  down: "bg-down-secondary text-down hover:bg-down hover:text-on-fill focus-visible:bg-down focus-visible:text-on-fill",
 } as const;
 
 /**

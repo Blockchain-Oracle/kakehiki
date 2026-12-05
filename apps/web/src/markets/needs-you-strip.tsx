@@ -145,7 +145,9 @@ export function NeedsYouStrip({
     rows.push({
       key: "waiting",
       title: NEEDS.waiting(amount(owed)),
-      body: condition(needs.waiting.frozen ? "payout-frozen" : "payout-unassociated", net).copy,
+      body: canHere
+        ? CALLS.acceptsNow
+        : condition(needs.waiting.frozen ? "payout-frozen" : "payout-unassociated", net).copy,
       action: (
         <>
           {canHere ? (
@@ -222,11 +224,16 @@ export function NeedsYouStrip({
         {rows.map((row) => (
           <li key={row.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
             <TokenLogo symbol="USDC" className={compact ? "size-6" : "size-8"} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_12rem]">
               <p className="text-body-2 text-neutral1 tabular-nums">{row.title}</p>
-              {!compact && row.body ? <p className="text-body-3 text-neutral2">{row.body}</p> : null}
+              {/* Compact keeps only the reason a payment waits: without it "Collect to another address" says nothing. */}
+              {(!compact || row.key === "waiting") && row.body ? (
+                <p className="text-body-3 text-neutral2">{row.body}</p>
+              ) : null}
             </div>
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{row.action}</div>
+            <div className="flex flex-wrap items-center gap-2 max-md:basis-full max-md:pl-9 md:ml-auto md:justify-end">
+              {row.action}
+            </div>
           </li>
         ))}
       </ul>

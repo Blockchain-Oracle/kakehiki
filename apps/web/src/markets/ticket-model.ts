@@ -58,13 +58,24 @@ export function maxStake(balance: number | null, limits: Limits, room: number | 
   );
 }
 
-const dollars = (n: number) => formatUsdc(BigInt(Math.round(n * USDC)));
+/** Cents up: a minimum is never shown lower than it is. */
+const centsUp = (dollars: number) => Math.ceil(dollars * 100 - 1e-9) / 100;
+/**
+ * A limit in dollars, rounded the safe way to the cent: a floor up, a cap down. Its fix ("Use $0.59") sets this same
+ * figure, so taking the fix always lands inside the limit (Max floors the same way).
+ */
+const atLeast = (n: number) => formatUsdc(BigInt(Math.round(centsUp(n) * USDC)));
+const atMost = (n: number) => formatUsdc(BigInt(Math.round(centsDown(n) * USDC)));
 
-/** What the amount field says under itself as you type: the first limit the amount crosses, with its fix. */
+/**
+ * What the amount field says under itself as you type: the first limit the amount crosses, with its fix. The minimum,
+ * the per-trade cap and your balance hold for either side, so they are checked before a side is chosen; what the
+ * House can take is a side's own.
+ */
 export function amountCheck(input: {
   net: Network;
   amount: number;
-  side: Side;
+  side: Side | null;
   limits: Limits;
   room: number | null;
   /** USDC you hold, in dollars; null while unknown or with no account (not checked then). */
@@ -72,17 +83,17 @@ export function amountCheck(input: {
 }): Condition | null {
   const { net, amount, limits, room, balance } = input;
   if (amount <= 0) return null;
-  if (amount < limits.minStake - 1e-9) return condition("below-min", net, { min: dollars(limits.minStake) });
+  if (amount < limits.minStake - 1e-9) return condition("below-min", net, { min: atLeast(limits.minStake) });
   if (amount > limits.perTrade + 1e-9)
-    return condition("over-per-trade", net, { cap: dollars(limits.perTrade) });
-  if (room !== null && amount > room + 1e-9) {
+    return condition("over-per-trade", net, { cap: atMost(limits.perTrade) });
+  if (input.side && room !== null && amount > room + 1e-9) {
     return condition("house-side-full", net, {
-      left: dollars(room),
+      left: atMost(room),
       side: input.side === "up" ? "Up" : "Down",
     });
   }
   if (balance !== null && amount > balance + 1e-9)
-    return condition("balance-short", net, { balance: dollars(balance) });
+    return condition("balance-short", net, { balance: atMost(balance) });
   return null;
 }
 

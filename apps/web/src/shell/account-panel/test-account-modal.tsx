@@ -210,8 +210,8 @@ function Step({ id, state, txId }: { id: TestStepId; state: StepState; txId: str
         aria-hidden
         className={cn(
           "flex size-6 shrink-0 items-center justify-center rounded-full border [&_svg]:size-3.5",
-          state === "done" && "border-transparent bg-success text-white",
-          state === "failed" && "border-transparent bg-critical text-white",
+          state === "done" && "border-transparent bg-success text-on-fill",
+          state === "failed" && "border-transparent bg-critical text-on-fill",
           state === "active" && "border-accent1",
           state === "waiting" && "border-surface3",
         )}

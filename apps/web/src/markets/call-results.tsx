@@ -82,7 +82,9 @@ export function CallResults() {
         case "won":
           notify({
             title: CALLS.wonTitle(side, p.asset, window),
-            body: CALLS.wonBody(formatUsdc(state.amount), state.paid),
+            body: state.paying
+              ? CALLS.paying(formatUsdc(state.amount))
+              : CALLS.wonBody(formatUsdc(state.amount), state.paid),
             href,
             external: link,
             icon,

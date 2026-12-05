@@ -9,7 +9,7 @@ import { Button } from "@/kit/button";
 import { Segmented } from "@/kit/segmented";
 import { useHydrated } from "@/kit/use-hydrated";
 import { useNow } from "@/live/clock";
-import { liveStream, useLive } from "@/live/stream";
+import { useLive } from "@/live/stream";
 import type { Board } from "@/server/market";
 import { useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
@@ -19,6 +19,7 @@ import { HeroCard, HeroSkeleton } from "./hero-card";
 import { LatestCalls } from "./latest-calls";
 import { seriesHref } from "./model";
 import { AccountNeedsYou } from "./needs-you-strip";
+import { NotUpdating } from "./not-updating";
 import { SeriesCard, SeriesCardSkeleton } from "./series-card";
 import { busiest, freshStatus, seriesNow } from "./series-now";
 import { blocked, laneLine } from "./stop-copy";
@@ -73,24 +74,13 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
 
   const lastHeard = view.net === net && view.heardAt > 0 ? view.heardAt : mountedAt;
   const silent = hydrated && nowMs - lastHeard > SILENT_MS;
-  const newest = Math.max(...all.map((s) => s.spotMs ?? 0));
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">{MARKETS.title}</h1>
+      {/* Aged from the stream's last message: a board refetch may seed a newer second, but the page isn't live. */}
       {silent ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-16 bg-warning-secondary px-4 py-3"
-        >
-          <p className="text-body-3 text-warning-ink">
-            {MARKETS.notUpdating(newest > 0 ? formatAgo(newest, nowMs).replace(" ago", "") : "a while")}
-          </p>
-          <Button variant="warning" emphasis="tertiary" size="xsmall" onClick={() => liveStream().retry()}>
-            <RefreshCw aria-hidden />
-            {MARKETS.retry}
-          </Button>
-        </div>
+        <NotUpdating age={view.heardAt > 0 ? formatAgo(lastHeard, nowMs).replace(" ago", "") : "a while"} />
       ) : null}
 
       <div className="grid gap-6 xxl:grid-cols-[minmax(0,1fr)_360px] xxl:items-start">

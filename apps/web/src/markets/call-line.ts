@@ -39,7 +39,15 @@ export interface CallLine {
 export function callLine(
   p: MyPosition,
   state: PositionState,
-  ctx: { net: Network; nowMs: number; clock: Clock; money: (text: string) => string; worth?: bigint | null },
+  ctx: {
+    net: Network;
+    nowMs: number;
+    clock: Clock;
+    money: (text: string) => string;
+    worth?: bigint | null;
+    /** The account accepts USDC now (associated): a payment that waited can be collected here. */
+    acceptsUsdc?: boolean;
+  },
 ): CallLine {
   const { net, nowMs, money, clock } = ctx;
   const side = p.side === "up" ? MARKETS.up : MARKETS.down;
@@ -95,7 +103,9 @@ export function callLine(
         CALLS.stamp.won,
         state.paid
           ? CALLS.paid(money(formatUsdc(state.amount)))
-          : CALLS.toCollect(money(formatUsdc(state.amount))),
+          : state.paying
+            ? CALLS.paying(money(formatUsdc(state.amount)))
+            : CALLS.toCollect(money(formatUsdc(state.amount))),
       );
     case "lost":
       return done("down", CALLS.stamp.lost, CALLS.lost(money(formatUsdc(BigInt(p.stake)))));
@@ -103,7 +113,10 @@ export function callLine(
       return done(
         "up",
         CALLS.stamp.won,
-        condition(state.code === PAY_CODE.frozen ? "payout-frozen" : "payout-unassociated", net).copy,
+        // An account that accepts USDC now can take the payment itself: the reason it waited no longer holds.
+        state.code !== PAY_CODE.frozen && ctx.acceptsUsdc
+          ? CALLS.acceptsNow
+          : condition(state.code === PAY_CODE.frozen ? "payout-frozen" : "payout-unassociated", net).copy,
       );
     case "voided":
       return done(

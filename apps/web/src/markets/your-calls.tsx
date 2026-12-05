@@ -186,7 +186,7 @@ function CallRow({
       ? series.quote
       : null;
   const worth = q ? (sellTerms(payout, up ? q.fairUp : 1 - q.fairUp, q.spread)?.proceeds ?? null) : null;
-  const said = callLine(p, state, { net, nowMs, clock, money, worth });
+  const said = callLine(p, state, { net, nowMs, clock, money, worth, acceptsUsdc: canClaimHere });
 
   let action: React.ReactNode = null;
   switch (state.kind) {
@@ -213,7 +213,7 @@ function CallRow({
       );
       break;
     case "won":
-      if (!state.paid) {
+      if (!state.paid && !state.paying) {
         action = (
           <Button
             size="small"
@@ -229,7 +229,7 @@ function CallRow({
       break;
     case "claimable":
       action = (
-        <span className="flex flex-wrap items-center justify-end gap-2">
+        <span className="flex flex-wrap items-center gap-2 md:justify-end">
           {canClaimHere && state.code !== PAY_CODE.frozen ? (
             <Button size="small" variant="branded" loading={busy} disabled={locked} onClick={onClaim}>
               {CALLS.collect(money(formatUsdc(claimOwed)))}
@@ -267,7 +267,7 @@ function CallRow({
       >
         {up ? <ArrowUp strokeWidth={2.5} /> : <ArrowDown strokeWidth={2.5} />}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-[1_1_12rem]">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-2 text-neutral1 tabular-nums">
           <span>
             {side} · {money(formatUsdc(BigInt(p.stake)))}
@@ -278,10 +278,11 @@ function CallRow({
         </p>
         <p className="text-body-3 text-neutral2 tabular-nums">
           {said.line}
-          {said.finished && said.result ? <span className="block text-neutral3">{said.result}</span> : null}
+          {said.finished && said.result ? <span className="block">{said.result}</span> : null}
         </p>
       </div>
-      <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+      {/* Phones: the actions take their own row, so the text keeps the row's width. */}
+      <div className="flex flex-wrap items-center gap-2 max-md:basis-full max-md:pl-11 md:ml-auto md:shrink-0 md:justify-end">
         {action}
         {said.finished && p.round.status !== "open" ? (
           <>

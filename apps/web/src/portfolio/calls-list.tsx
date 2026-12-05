@@ -221,7 +221,7 @@ function CallRows({
       <ul className="flex flex-col">
         {rows.map(({ p, state }) => {
           const up = p.side === "up";
-          const said = callLine(p, state, { net, nowMs, clock, money });
+          const said = callLine(p, state, { net, nowMs, clock, money, acceptsUsdc: snapshot?.usdc != null });
           const busy = busyId === p.id;
           const label = `${p.asset} ${clock.window(p.startMs, p.endMs)}`;
           let action: React.ReactNode = null;
@@ -231,7 +231,7 @@ function CallRows({
                 {CALLS.sellOnSeries}
               </ButtonLink>
             );
-          } else if (state.kind === "won" && !state.paid) {
+          } else if (state.kind === "won" && !state.paid && !state.paying) {
             action = (
               <Button
                 size="small"
@@ -336,7 +336,7 @@ function CallRows({
                   {p.agent ? <span className="text-neutral2">{CALLS.byAgent(p.agent)}</span> : null}
                 </p>
                 {said.finished && said.result ? (
-                  <p className="text-body-3 text-neutral3 tabular-nums">{said.result}</p>
+                  <p className="text-body-3 text-neutral2 tabular-nums">{said.result}</p>
                 ) : null}
               </div>
               <span
@@ -345,7 +345,8 @@ function CallRows({
               >
                 {clock.ago(p.enteredAtMs, nowMs)}
               </span>
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              {/* Phones: the actions take their own row, so "Where it stands" keeps the row's width. */}
+              <div className="flex flex-wrap items-center gap-2 max-md:col-span-2 md:justify-end">
                 {action}
                 {said.finished && p.round.status !== "open" ? (
                   <>

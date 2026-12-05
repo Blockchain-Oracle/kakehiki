@@ -29,7 +29,7 @@ export function needsYouOf(positions: readonly MyPosition[], nowMs: number): Nee
   };
   for (const p of positions) {
     const state = positionState(p, nowMs);
-    if (state.kind === "won" && !state.paid) {
+    if (state.kind === "won" && !state.paid && !state.paying) {
       out.wins.positions.push(p);
       out.wins.owed += state.amount;
     } else if (state.kind === "voided") {

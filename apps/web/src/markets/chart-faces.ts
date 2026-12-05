@@ -32,7 +32,7 @@ export function ownerName(owner: string): string {
  * (its face, "Agent …"), or a person (their colour disc, their account).
  */
 export function caller(
-  call: Pick<CallRow, "owner" | "agent">,
+  call: Pick<CallRow, "owner" | "agent" | "ownerId">,
   house: string | null,
   mine: readonly string[],
 ): { you: boolean; who: string; src: string | null } {
@@ -44,7 +44,7 @@ export function caller(
       ? HOUSE_AGENT_NAME
       : call.agent
         ? MARKETS.agentCall(ownerName(call.agent))
-        : ownerName(call.owner);
+        : (call.ownerId ?? ownerName(call.owner));
   const src = byHouse ? faceSrc(HOUSE_AGENT_NAME) : call.agent ? faceSrc(call.agent) : null;
   return { you, who, src };
 }

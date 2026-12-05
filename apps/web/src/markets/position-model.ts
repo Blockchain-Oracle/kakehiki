@@ -8,6 +8,11 @@ import { MARKET, quote } from "@kakehiki/core";
 import type { MyPosition } from "./use-my-calls";
 
 const HOUR_MS = 3_600_000;
+/**
+ * Decision 5: the House pays a settled round's winners by cursor first, so for this long after settlement a win reads
+ * "Paying" and Collect isn't offered yet.
+ */
+export const HOUSE_PAYS_FIRST_MS = 60_000;
 
 /** HTS codes a failed payment can carry (D31, D41): the token isn't associated, or it's frozen on the account. */
 export const PAY_CODE = { success: 22, unassociated: 184, frozen: 165 } as const;
@@ -21,7 +26,8 @@ export type PositionState =
   | { kind: "waiting" }
   /** Ended past its void deadline with nothing recorded: collecting finishes it (settles or voids) and pays. */
   | { kind: "stuck" }
-  | { kind: "won"; amount: bigint; paid: boolean }
+  /** `paying`: settled under a minute ago and not paid yet; the House is paying it (Decision 5). */
+  | { kind: "won"; amount: bigint; paid: boolean; paying: boolean }
   | { kind: "lost" }
   | { kind: "claimable"; amount: bigint; code: number | null }
   | { kind: "voided"; amount: bigint }
@@ -38,7 +44,7 @@ export function positionState(p: MyPosition, nowMs: number): PositionState {
     case "refunded":
       return { kind: "refunded", amount: paid ?? stake };
     case "paid":
-      return { kind: "won", amount: paid ?? payout, paid: true };
+      return { kind: "won", amount: paid ?? payout, paid: true, paying: false };
     case "claimable":
       return { kind: "claimable", amount: paid ?? payout, code: p.payCode };
     case "lost":
@@ -48,7 +54,9 @@ export function positionState(p: MyPosition, nowMs: number): PositionState {
   }
   if (p.round.status === "settled") {
     const won = p.round.upWon === (p.side === "up");
-    return won ? { kind: "won", amount: payout, paid: false } : { kind: "lost" };
+    const finishedAt = p.round.finishedAtMs;
+    const paying = finishedAt !== null && nowMs < finishedAt + HOUSE_PAYS_FIRST_MS;
+    return won ? { kind: "won", amount: payout, paid: false, paying } : { kind: "lost" };
   }
   if (p.round.status === "voided") return { kind: "voided", amount: stake };
   if (nowMs < p.startMs) return { kind: "next" };
@@ -65,7 +73,7 @@ export function positionState(p: MyPosition, nowMs: number): PositionState {
 /** Something on it is yours to do: collect a win, get a voided stake back, take a waiting payment, or finish it. */
 export function needsYou(state: PositionState): boolean {
   return (
-    (state.kind === "won" && !state.paid) ||
+    (state.kind === "won" && !state.paid && !state.paying) ||
     state.kind === "voided" ||
     state.kind === "claimable" ||
     state.kind === "stuck"

@@ -20,8 +20,8 @@ import { useFix } from "./use-fix";
 import type { TicketState } from "./use-ticket";
 
 const SIDE_STYLE = {
-  up: { on: "bg-up text-white", off: "bg-up-secondary text-up hover:bg-up/20" },
-  down: { on: "bg-down text-white", off: "bg-down-secondary text-down hover:bg-down/20" },
+  up: { on: "bg-up text-on-fill", off: "bg-up-secondary text-up hover:bg-up/20" },
+  down: { on: "bg-down text-on-fill", off: "bg-down-secondary text-down hover:bg-down/20" },
 } as const;
 
 const dollars = (n: number) => formatUsdc(BigInt(Math.round(n * 1e6)));
@@ -51,7 +51,6 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
       ? series.live.endMs - MARKET.liveLaneCloseBeforeEndS * 1000
       : series.next.startMs - MARKET.nextLaneCloseBeforeStartS * 1000;
   const sideName = side === "up" ? MARKETS.up : side === "down" ? MARKETS.down : null;
-  const fair = laneQuote && side ? (side === "up" ? laneQuote.fairUp : 1 - laneQuote.fairUp) : null;
 
   // Get started that ends in a new test account comes back here: the call goes on to its review once the account
   // reads ready (flows/money.md, "Done": the action that triggered it continues where it was).
@@ -81,13 +80,14 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
     else if (button.kind === "fix") fix.run(button.condition);
     else if (button.kind === "review") ticket.setReviewOpen(true);
   };
-  // Why the button can't go, once; a series-wide stop is said even before an account is connected.
+  // Why the button can't go, once. A series-wide stop is said at the top, before side and amount, so not again here.
   const said: Condition | null =
-    button.kind === "disabled" && button.condition && button.condition.id !== ticket.check?.id
+    button.kind === "disabled" &&
+    button.condition &&
+    button.condition.id !== ticket.check?.id &&
+    button.condition.id !== ticket.stop?.id
       ? button.condition
-      : button.kind === "connect" || button.kind === "busy"
-        ? ticket.stop
-        : null;
+      : null;
 
   return (
     <section
@@ -106,11 +106,15 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
         ]}
       />
 
-      {lane === "live" && series.lane.lane === "next" && series.lane.live === "not-open" ? (
+      {ticket.stop ? (
+        <div className="rounded-16 bg-surface2 px-3 py-2.5">
+          <ConditionLine condition={ticket.stop} onFix={fix.run} />
+        </div>
+      ) : lane === "live" && series.lane.lane === "next" && series.lane.live === "not-open" ? (
         <OpenLive ticket={ticket} />
       ) : null}
 
-      <SidePick ticket={ticket} />
+      <SidePick ticket={ticket} muted={ticket.stop !== null} />
       <AmountField ticket={ticket} onFix={fix.run} />
 
       <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 px-1 text-body-3 tabular-nums">
@@ -124,14 +128,6 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
         </dd>
         <dt className="text-neutral2">{TICKET.maxLoss}</dt>
         <dd className="text-right text-neutral1">{dollars(ticket.amount)}</dd>
-        {quote ? (
-          <>
-            <dt className="text-neutral2">{`${formatCents(quote.price)} · ${MARKETS.pays(formatPays(quote.pays))}`}</dt>
-            <dd className="text-right text-neutral1">
-              {fair !== null ? TICKET.chance(Math.round(fair * 100)) : null}
-            </dd>
-          </>
-        ) : null}
       </dl>
 
       {laneQuote ? (
@@ -160,6 +156,8 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
       <p className="flex flex-wrap items-center justify-center gap-x-1 text-body-4 text-neutral2 tabular-nums">
         {ticket.room !== null && sideName ? (
           <span>{TICKET.houseCan(dollars(ticket.room), sideName)} ·</span>
+        ) : ticket.rooms ? (
+          <span>{TICKET.houseCanBoth(dollars(ticket.rooms.up), dollars(ticket.rooms.down))} ·</span>
         ) : null}
         <Link href="/house" prefetch={false} className="text-accent1-ink hover:underline">
           {TICKET.limits}
@@ -169,8 +167,11 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
   );
 }
 
-/** Up and Down as a two-way choice: the chosen side filled in its colour, each with its price and what it pays. */
-function SidePick({ ticket }: { ticket: TicketState }) {
+/**
+ * Up and Down as a two-way choice: the chosen side filled in its colour, each with its price, what it pays and its
+ * chance. Muted while a stop holds the series (said above them).
+ */
+function SidePick({ ticket, muted }: { ticket: TicketState; muted: boolean }) {
   const { laneQuote, side } = ticket;
   return (
     <RadioGroup
@@ -182,6 +183,7 @@ function SidePick({ ticket }: { ticket: TicketState }) {
       {(["up", "down"] as const).map((s) => {
         const q = laneQuote?.[s] ?? null;
         const chosen = side === s;
+        const fair = laneQuote ? (s === "up" ? laneQuote.fairUp : 1 - laneQuote.fairUp) : null;
         return (
           <Radio.Root
             key={s}
@@ -190,7 +192,7 @@ function SidePick({ ticket }: { ticket: TicketState }) {
               "flex min-h-16 select-none flex-col items-center justify-center rounded-16 font-medium tabular-nums outline-none",
               "transition-[transform,background-color,color] duration-100 ease-fast active:scale-[0.98]",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral1",
-              chosen ? SIDE_STYLE[s].on : SIDE_STYLE[s].off,
+              muted ? "bg-surface2 text-neutral2" : chosen ? SIDE_STYLE[s].on : SIDE_STYLE[s].off,
             )}
           >
             <span className="inline-flex items-center gap-1.5 text-button-1">
@@ -201,7 +203,11 @@ function SidePick({ ticket }: { ticket: TicketState }) {
                 <span aria-hidden className="h-4 w-8 animate-pulse rounded-full bg-current opacity-20" />
               )}
             </span>
-            <span className="text-body-4 opacity-80">{q ? MARKETS.pays(formatPays(q.pays)) : " "}</span>
+            <span className="text-body-4 opacity-80">
+              {q
+                ? `${MARKETS.pays(formatPays(q.pays))}${fair !== null ? ` · ${TICKET.chance(Math.round(fair * 100))}` : ""}`
+                : " "}
+            </span>
           </Radio.Root>
         );
       })}
@@ -221,6 +227,8 @@ function cleanAmount(text: string): string {
 function AmountField({ ticket, onFix }: { ticket: TicketState; onFix: (c: Condition) => void }) {
   const id = useId();
   const text = ticket.amountText;
+  // A point is about a third of a digit's width: counted as a whole `ch` it left a gap after "$".
+  const chars = text.length - (text.includes(".") ? 0.65 : 0);
   const size = text.length <= 4 ? "text-[36px]" : text.length <= 6 ? "text-[30px]" : "text-[24px]";
   const add = (value: number) =>
     ticket.setAmountText((Math.round((ticket.amount + value) * 100) / 100).toFixed(2));
@@ -246,7 +254,7 @@ function AmountField({ ticket, onFix }: { ticket: TicketState; onFix: (c: Condit
           aria-invalid={ticket.check ? true : undefined}
           aria-describedby={ticket.check ? `${id}-check` : undefined}
           className="min-w-[1ch] bg-transparent text-center outline-none placeholder:text-neutral3"
-          style={{ width: `${Math.max(text.length, 1) + 0.2}ch` }}
+          style={{ width: `${Math.max(chars, 1) + 0.1}ch` }}
         />
       </div>
       <div className="flex flex-wrap justify-center gap-1.5">

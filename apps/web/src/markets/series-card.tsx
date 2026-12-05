@@ -8,7 +8,7 @@ import { cn } from "@/kit/cn";
 import { Parts, partsOf } from "@/kit/parts";
 import { AssetLogo } from "./asset-logo";
 import { EndsIn } from "./ends-in";
-import { formatPercent, formatPrice } from "./format";
+import { formatPercent, formatPrice, priceAge } from "./format";
 import { seriesHref } from "./model";
 import type { SeriesNow } from "./series-now";
 import { SideButtons } from "./side-buttons";
@@ -37,6 +37,7 @@ export function SeriesCard({
   const { asset, cadence, live, spot } = series;
   const strike = live.strike?.price ?? null;
   const change = spot !== null && strike !== null ? (spot - strike) / strike : null;
+  const age = priceAge(series.spotMs, nowMs);
   const cadenceLabel = MARKETS.cadence[cadence];
   return (
     <article
@@ -47,21 +48,31 @@ export function SeriesCard({
     >
       <header className="flex items-center gap-2.5">
         <AssetLogo asset={asset} className="size-8" />
-        <div className="min-w-0">
-          <h3 className="text-subheading-2 text-neutral1">
-            <Link
-              href={seriesHref(asset, cadence)}
-              prefetch={false}
-              className="outline-none after:absolute after:inset-0 after:rounded-20 focus-visible:after:outline-2 focus-visible:after:outline-neutral1"
-            >
-              {asset}
-            </Link>
-          </h3>
+        {/* The timer shares the asset's line, so the round's window below has the card's width and never wraps
+            beside it (every card's header the same height). */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-subheading-2 text-neutral1">
+              <Link
+                href={seriesHref(asset, cadence)}
+                prefetch={false}
+                className="outline-none after:absolute after:inset-0 after:rounded-20 focus-visible:after:outline-2 focus-visible:after:outline-neutral1"
+              >
+                {asset}
+              </Link>
+            </h3>
+            <EndsIn
+              endMs={live.endMs}
+              nowMs={nowMs}
+              short
+              delayed={age !== null}
+              className="shrink-0 text-body-3"
+            />
+          </div>
           <p className="text-body-4 text-neutral2 tabular-nums">
-            <Parts parts={[cadenceLabel, clock.window(live.startMs, live.endMs)]} />
+            <Parts parts={[cadenceLabel, clock.window(live.startMs, live.endMs), age]} />
           </p>
         </div>
-        <EndsIn endMs={live.endMs} nowMs={nowMs} short className="ml-auto text-body-3" />
       </header>
 
       <div className="flex items-baseline justify-between gap-2">
@@ -73,7 +84,7 @@ export function SeriesCard({
             {formatPercent(change)}
           </span>
         ) : (
-          <span className="shrink-0 text-body-4 text-neutral3">{MARKETS.openingPrice}</span>
+          <span className="shrink-0 text-body-4 text-neutral2">{MARKETS.openingPrice}</span>
         )}
       </div>
 
@@ -88,9 +99,12 @@ export function SeriesCard({
       />
 
       <SideButtons series={series} stop={blocked} said={said} />
-      <p className="text-body-4 text-neutral2 tabular-nums">
-        <Parts parts={partsOf(line)} />
-      </p>
+      {/* What the buttons buy means nothing while they can't buy. */}
+      {blocked ? null : (
+        <p className="text-body-4 text-neutral2 tabular-nums">
+          <Parts parts={partsOf(line)} />
+        </p>
+      )}
     </article>
   );
 }

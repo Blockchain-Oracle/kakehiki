@@ -94,15 +94,21 @@ export function ProofSheet({
     >
       {proof.data ? (
         <div className="flex flex-col gap-4">
-          <ResultLine proof={proof.data} />
-          {(!proof.data.open.archive && proof.data.open.chain) ||
-          (!proof.data.close.archive && proof.data.close.chain) ? (
-            <p className="-mt-2 text-body-4 text-neutral2">{PROOF.archiveNoneNote}</p>
-          ) : null}
+          <ResultLine proof={proof.data} shown={round} />
+          {checkable(proof.data) ? (
+            (!proof.data.open.archive && proof.data.open.chain) ||
+            (!proof.data.close.archive && proof.data.close.chain) ? (
+              <p className="-mt-2 text-body-4 text-neutral2">{PROOF.archiveNoneNote}</p>
+            ) : null
+          ) : (
+            <p className="-mt-2 text-body-4 text-neutral2">{PROOF.feedOnly}</p>
+          )}
           <BoundaryBlock net={net} title={PROOF.open} b={proof.data.open} shown={round?.open ?? null} />
           <BoundaryBlock net={net} title={PROOF.close} b={proof.data.close} shown={round?.close ?? null} />
           <SettleLine net={net} proof={proof.data} />
-          <VerifyBlock verdict={verdict} onVerify={() => void verify(proof.data)} />
+          {checkable(proof.data) ? (
+            <VerifyBlock verdict={verdict} onVerify={() => void verify(proof.data)} />
+          ) : null}
         </div>
       ) : proof.isError ? (
         <RetryNote text={PROOF.loadFailed} onRetry={() => void proof.refetch()} />
@@ -119,7 +125,16 @@ export function ProofSheet({
   );
 }
 
-function ResultLine({ proof }: { proof: RoundProof }) {
+/** Something on Hedera backs this round: a recorded or archived price, or its settle transaction. */
+function checkable(p: RoundProof): boolean {
+  return Boolean(p.open.chain || p.open.archive || p.close.chain || p.close.archive || p.round?.finishedTx);
+}
+
+/**
+ * The round's result: the chain's when it settled, else from the two signed prices, else from the prices the table
+ * showed (the price feed's), so the sheet always says what the table says.
+ */
+function ResultLine({ proof, shown }: { proof: RoundProof; shown: ProofRound | null }) {
   const open = judged(proof.open);
   const close = judged(proof.close);
   const voided = proof.round?.status === "voided";
@@ -128,7 +143,9 @@ function ResultLine({ proof }: { proof: RoundProof }) {
     ? proof.round?.upWon
     : open && close
       ? Number(close.price) / 10 ** close.decimals >= Number(open.price) / 10 ** open.decimals
-      : null;
+      : shown?.open && shown.close
+        ? shown.close.price >= shown.open.price
+        : null;
   const text = voided
     ? SERIES.past.refunded
     : upWon === null || upWon === undefined
@@ -187,7 +204,6 @@ function BoundaryBlock({
             <span className="text-neutral2">{b.chain.bandChecked ? PROOF.chainBand : PROOF.chainNoBand}</span>
           </Row>
         ) : null}
-        {feedOnly ? <p className="text-neutral2">{PROOF.feedOnly}</p> : null}
         <Row label={PROOF.archived}>
           {b.archive?.topicId && b.archive.sequence !== null ? (
             <HashscanLink href={hashscanTopic(net, b.archive.topicId)} wrap>
@@ -246,20 +262,24 @@ function SettleLine({ net, proof }: { net: Network; proof: RoundProof }) {
 function VerifyBlock({ verdict, onVerify }: { verdict: Verdict; onVerify: () => void }) {
   const done = verdict.state === "done" ? verdict.checks : null;
   const allOk = done ? done.length > 0 && done.every((c) => c.ok) : false;
+  const none = done !== null && done.length === 0;
   return (
     <div className="flex flex-col gap-3">
       {done ? (
         <div className="flex flex-col gap-2 rounded-16 bg-surface2 p-3">
           <p
             role="status"
-            className={cn("flex items-center gap-2 text-subheading-2", allOk ? "text-up" : "text-down")}
+            className={cn(
+              "flex items-center gap-2 text-subheading-2",
+              none ? "text-neutral2" : allOk ? "text-up" : "text-down",
+            )}
           >
-            {allOk ? (
+            {none ? null : allOk ? (
               <CircleCheck aria-hidden className="size-5" />
             ) : (
               <CircleX aria-hidden className="size-5" />
             )}
-            {allOk ? PROOF.matches : PROOF.differs}
+            {none ? PROOF.nothingToCheck : allOk ? PROOF.matches : PROOF.differs}
           </p>
           <ul className="flex flex-col gap-1.5">
             {done.map((c) => (

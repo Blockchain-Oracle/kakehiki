@@ -249,6 +249,8 @@ export interface CallRow {
   enteredAtMs: number;
   /** Live calls only: who filled the request (the House, an archiver backup, or the caller). */
   filler: string | null;
+  /** The owner's Hedera ID, filled in by the web server from the mirror (an alias isn't one by itself). */
+  ownerId?: string | null;
 }
 
 /** The latest calls on the market (every lane, every owner), newest first, with their round and who filled them. */

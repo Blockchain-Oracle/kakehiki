@@ -34,6 +34,8 @@
   --accent2: rgb(255 55 199 / 0.08);
   --accent2-hovered: rgb(255 55 199 / 0.12);
   --accent2-solid: #fff3fc;
+  /* Labels on a filled Up, Down, success or critical: white on the light theme's deep fills. */
+  --on-fill: #ffffff;
   --success: #0c8911;
   --success-hovered: #06742c;
   --success-secondary: rgb(15 194 68 / 0.06);
@@ -88,6 +90,8 @@
   --accent2-solid: #261621;
   /* On dark the brand pink already reads at 5.4:1. */
   --accent1-ink: #ff37c7;
+  /* On dark the fills are bright: near-black labels read at 6–9:1 (white reads at 2.2–3.1). */
+  --on-fill: #131313;
   --success: #21c95e;
   --success-hovered: #15863c;
   --success-secondary: rgb(33 201 94 / 0.12);
@@ -141,6 +145,7 @@
   --color-critical-secondary-hovered: var(--critical-secondary-hovered);
   --color-scrim: var(--scrim);
   /* A round's two sides, named for what they mean on a market. */
+  --color-on-fill: var(--on-fill);
   --color-up: var(--success);
   --color-up-secondary: var(--success-secondary);
   --color-down: var(--critical);

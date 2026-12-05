@@ -6,12 +6,13 @@ import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { Parts, partsOf } from "@/kit/parts";
 import { useNetworkSwitch } from "@/shell/network-switch";
 import { useShell } from "@/shell/shell-state";
 import { AssetLogo } from "./asset-logo";
 import type { ChartFace } from "./chart-faces";
 import { EndsIn } from "./ends-in";
-import { formatPrice, formatSigned } from "./format";
+import { formatPrice, formatSigned, priceAge } from "./format";
 import { seriesHref } from "./model";
 import type { SeriesNow } from "./series-now";
 import { SideButtons } from "./side-buttons";
@@ -44,6 +45,7 @@ export function HeroCard({
   const { asset, cadence, live, spot } = series;
   const strike = live.strike?.price ?? null;
   const delta = spot !== null && strike !== null ? spot - strike : null;
+  const age = priceAge(series.spotMs, nowMs);
   const cadenceLabel = MARKETS.cadence[cadence];
   const { requestSwitch } = useNetworkSwitch();
   const { openPanel } = useShell();
@@ -77,8 +79,10 @@ export function HeroCard({
           </p>
         </div>
         <span className="ml-auto inline-flex items-center gap-2 rounded-full bg-surface2 px-3 py-1.5 text-body-3">
-          <span className="text-neutral1">{MARKETS.live}</span>
-          <EndsIn endMs={live.endMs} nowMs={nowMs} />
+          <span className={age ? "text-warning-ink" : "text-neutral1"}>
+            {age ? MARKETS.delayed : MARKETS.live}
+          </span>
+          <EndsIn endMs={live.endMs} nowMs={nowMs} delayed={age !== null} />
         </span>
       </header>
 
@@ -104,6 +108,7 @@ export function HeroCard({
                 {formatSigned(delta, spot ?? delta)}
               </span>
             ) : null}
+            {age ? <span className="text-body-3 text-warning-ink tabular-nums">{age}</span> : null}
           </dd>
         </div>
       </dl>
@@ -119,7 +124,11 @@ export function HeroCard({
       />
 
       <SideButtons series={series} stop={blocked} size="hero" fix={fix} tour />
-      <p className="text-body-3 text-neutral2 tabular-nums">{line}</p>
+      {blocked ? null : (
+        <p className="text-body-3 text-neutral2 tabular-nums">
+          <Parts parts={partsOf(line)} />
+        </p>
+      )}
       {visitor && !blocked ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-16 bg-surface2 px-4 py-3">
           <p className="text-body-3 text-neutral2">{start.copy}</p>

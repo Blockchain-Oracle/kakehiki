@@ -9,7 +9,7 @@ import { cn } from "@/kit/cn";
 import { useHydrated } from "@/kit/use-hydrated";
 import { prefersReducedMotion } from "@/kit/use-media-query";
 import { liveStream } from "@/live/stream";
-import { formatPrice, formatSigned } from "@/markets/format";
+import { formatPrice, formatSigned, PRICE_FRESH_MS } from "@/markets/format";
 import { pill, readPalette, withAlpha } from "./canvas";
 import type { ChartFace } from "./chart-faces";
 import { useFloatInside } from "./float-inside";
@@ -154,8 +154,9 @@ export function WindowChart({
       const xOf = (ms: number) => pad.left + ((ms - x0) / (x1 - x0)) * plotW;
 
       const { ms, price } = stream.points(p.asset);
-      // The part of the stream this window shows: from the lead-in to the close (or now).
-      const until = Math.min(p.endMs, Date.now());
+      // The part of the stream this window shows: from the lead-in to the close. Not clipped at this device's clock: a
+      // second the feed stamped a moment ahead of it is still the newest price, the one the header shows.
+      const until = p.endMs;
       let first = 0;
       while (first < ms.length && (ms[first] as number) < x0) first += 1;
       let last = ms.length - 1;
@@ -371,7 +372,10 @@ export function WindowChart({
         const hx = xOf(headMs);
         const hy = yOf(headPrice);
         const color = p.strike === null ? palette.ink : headPrice >= p.strike ? palette.up : palette.down;
-        const live = Date.now() < p.endMs && now - headMs < 10_000 && p.close == null;
+        // Pulses only while seconds keep arriving: wall-clock time against the second's own stamp (the frame's
+        // timestamp counts from page load, so it can't be compared with it).
+        const wall = Date.now();
+        const live = wall < p.endMs && wall - headMs <= PRICE_FRESH_MS && p.close == null;
         if (live && !reduced && p.variant === "full") {
           const t = (now % PULSE_MS) / PULSE_MS;
           ctx.beginPath();
@@ -388,9 +392,12 @@ export function WindowChart({
           ctx.lineWidth = 2;
           ctx.strokeStyle = palette.surface;
           ctx.stroke();
+          // The pill rolls toward the newest second, then lands on it exactly once it reads the same, so it never
+          // rests a cent away from the live price above the chart.
           if (Number.isNaN(shownPrice) || reduced) shownPrice = headPrice;
           else shownPrice += (headPrice - shownPrice) * 0.25;
-          const rolling = Math.abs(headPrice - shownPrice) > Math.abs(headPrice) * 1e-9;
+          if (formatPrice(shownPrice) === formatPrice(headPrice)) shownPrice = headPrice;
+          const rolling = shownPrice !== headPrice;
           pulsing ||= rolling;
           // Keep the head's label clear of the price-to-beat label.
           const labelY =

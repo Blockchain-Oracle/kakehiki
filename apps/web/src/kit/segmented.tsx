@@ -49,7 +49,7 @@ export function Segmented<V extends string>({
         >
           {option.icon}
           {option.label}
-          {option.count ? <span className="text-neutral3 tabular-nums">{option.count}</span> : null}
+          {option.count ? <span className="text-neutral2 tabular-nums">{option.count}</span> : null}
         </Radio.Root>
       ))}
     </RadioGroup>

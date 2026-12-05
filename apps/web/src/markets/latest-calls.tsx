@@ -106,7 +106,7 @@ export function CallList({
                     src={houseFace}
                     alt={MARKETS.filledByHouse}
                     title={MARKETS.filledByHouse}
-                    className="absolute -right-1 -bottom-1 size-4 rounded-full ring-2 ring-surface1"
+                    className="absolute -right-1.5 -bottom-1.5 size-5 rounded-full ring-2 ring-surface1"
                   />
                 ) : null}
               </span>

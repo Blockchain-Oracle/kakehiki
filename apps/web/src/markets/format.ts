@@ -52,6 +52,14 @@ export function formatCountdown(ms: number): string {
 }
 
 /** "now", "12 s ago", "3 min ago", "2 h ago", "3 d ago". */
+/** A live price older than this shows its age, and nothing beside it says "live": the stream sends one a second. */
+export const PRICE_FRESH_MS = 10_000;
+
+/** "12 s ago" once a live price is older than {@link PRICE_FRESH_MS}; null while it's fresh or unknown. */
+export function priceAge(spotMs: number | null, nowMs: number): string | null {
+  return spotMs !== null && nowMs - spotMs > PRICE_FRESH_MS ? formatAgo(spotMs, nowMs) : null;
+}
+
 export function formatAgo(ms: number, nowMs: number): string {
   const s = Math.max(0, Math.round((nowMs - ms) / 1000));
   if (s < 5) return "now";

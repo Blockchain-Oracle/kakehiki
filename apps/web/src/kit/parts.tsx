@@ -11,7 +11,8 @@ export function Parts({ parts }: { parts: readonly (string | null | false | unde
       {shown.map((part, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: parts are a fixed sentence; the same word can come twice
         <Fragment key={i}>
-          {i > 0 ? " · " : null}
+          {/* The separator leads the next part (a no-break space after it), so a wrap never leaves it dangling. */}
+          {i > 0 ? " ·\u00a0" : null}
           <span className="whitespace-nowrap">{part}</span>
         </Fragment>
       ))}

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { TOUR } from "@/copy/web";
 import { Button } from "@/kit/button";
+import { usePageAlertUp } from "@/kit/page-alert";
 import { useHydrated } from "@/kit/use-hydrated";
 import { motionBehavior } from "@/kit/use-media-query";
 import { useConnections } from "@/wallet/active-account";
@@ -108,6 +109,7 @@ export function FirstRunTour() {
   const hydrated = useHydrated();
   const { restoring, all } = useConnections();
   const { panelOpen, testAccountOpen, paletteOpen } = useShell();
+  const alertUp = usePageAlertUp();
   const [steps, setSteps] = useState<Shown[] | null>(null);
   const [index, setIndex] = useState(0);
   // The card takes focus itself, not its first button: nobody asked for the tour, so Skip isn't lit up on arrival.
@@ -160,15 +162,16 @@ export function FirstRunTour() {
     return () => observer.disconnect();
   }, [current]);
 
-  // Out of the way while the panel, a modal or search is up, and gone once its page is left (what it points at left
-  // with it; the steps not yet seen show on a later visit).
+  // Out of the way while the panel, a modal, search or a page-wide alert ("Not updating") is up, and gone once its page
+  // is left (what it points at left with it; the steps not yet seen show on a later visit).
   const open =
     current?.anchor.isConnected === true &&
     anchorLive &&
     visitor &&
     !panelOpen &&
     !testAccountOpen &&
-    !paletteOpen;
+    !paletteOpen &&
+    !alertUp;
 
   // The thing a step names wears a ring while the step is open. The page comes to it the first time only: when it
   // returns at a round's opening, someone who scrolled on stays where they are.

@@ -72,9 +72,9 @@ export function StepList({
                   className={cn(
                     "relative flex size-6 items-center justify-center overflow-hidden rounded-full [&_svg]:size-3.5",
                     done
-                      ? "bg-success text-white"
+                      ? "bg-success text-on-fill"
                       : bad
-                        ? "bg-critical text-white"
+                        ? "bg-critical text-on-fill"
                         : step.house
                           ? "bg-surface3 text-neutral1"
                           : "bg-surface2",

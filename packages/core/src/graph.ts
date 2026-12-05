@@ -125,12 +125,12 @@ export const CONDITIONS = {
     fixCopy: "Use {cap}",
   }, // 2% of vault (R01 §6.4)
   "house-side-full": {
-    copy: "The house can take {left} more {side} this round",
+    copy: "The House can take {left} more {side} this round",
     fix: "step:set-amount:{left}",
     fixCopy: "Use {left}",
   }, // 4% of vault
   "house-at-limit": {
-    copy: "The house is at its open-risk limit · next round in {mmss}",
+    copy: "The House is at its open-risk limit · next round in {mmss}",
     fix: "place:/markets?round=next",
     fixCopy: "See next rounds",
   }, // 10% of vault
@@ -141,7 +141,7 @@ export const CONDITIONS = {
     fixCopy: null,
   }, // (R08 §10.2 PriceGate)
   "house-paused": {
-    copy: "Markets paused: the house is down 20% today · back at {time}",
+    copy: "Markets paused: the House is down 20% today · back at {time}",
     fix: null,
     fixCopy: null,
   }, // (R01 §6.4)
@@ -166,13 +166,13 @@ export const CONDITIONS = {
     fixCopy: "Try again",
   }, // (D37)
   "request-waiting": {
-    copy: "Still waiting for the house",
+    copy: "Still waiting for the House",
     fix: "step:fill-myself",
     fixCopy: "Fill it myself",
   }, // after 8 s (D37)
   "sell-back-closed": { copy: "Selling back closes 60 s before the end", fix: null, fixCopy: null },
   "not-sold": {
-    copy: "Not sold: the price fell more than 2¢ before the house bought · you keep your position",
+    copy: "Not sold: the price fell more than 2¢ before the House bought · you keep your position",
     fix: "step:requote",
     fixCopy: "Try again",
   }, // the sale's minimum is its held price − 2¢ (D53)

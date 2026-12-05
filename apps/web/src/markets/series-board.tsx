@@ -11,15 +11,16 @@ import { cn } from "@/kit/cn";
 import { Sheet } from "@/kit/sheet";
 import { useHydrated } from "@/kit/use-hydrated";
 import { useNow } from "@/live/clock";
-import { liveStream, useLive } from "@/live/stream";
+import { useLive } from "@/live/stream";
 import type { Board } from "@/server/market";
 import { useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
 import { AssetLogo } from "./asset-logo";
 import { faces } from "./chart-faces";
 import { EndsIn } from "./ends-in";
-import { formatCents, formatPrice, formatSigned } from "./format";
+import { formatAgo, formatCents, formatPrice, formatSigned, priceAge } from "./format";
 import { seriesHref } from "./model";
+import { NotUpdating } from "./not-updating";
 import { type ProofRound, ProofSheet } from "./proof-sheet";
 import { ReviewCall } from "./review-call";
 import { SeriesChart } from "./series-chart";
@@ -67,7 +68,13 @@ export function SeriesBoard({
   const series = seriesNow(board, row, view, nowMs);
   const status = freshStatus(board, view);
   const lastHeard = view.net === net && view.heardAt > 0 ? view.heardAt : mountedAt;
-  const silent = hydrated && nowMs - lastHeard > SILENT_MS;
+  // How long the stream has been quiet, said from its last message (a board refetch may seed a newer second).
+  const silent =
+    hydrated && nowMs - lastHeard > SILENT_MS
+      ? view.heardAt > 0
+        ? formatAgo(lastHeard, nowMs).replace(" ago", "")
+        : "a while"
+      : null;
 
   return (
     <SeriesLive
@@ -95,7 +102,8 @@ function SeriesLive({
   series: SeriesNow;
   status: ReturnType<typeof freshStatus>;
   nowMs: number;
-  silent: boolean;
+  /** The stream's silence, as an age ("2 min"), once it's long enough to say so. */
+  silent: string | null;
   extra: SeriesExtra | null;
   houseFace: string;
 }) {
@@ -129,29 +137,24 @@ function SeriesLive({
 
   return (
     <div className="flex flex-col gap-6">
-      {silent ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-16 bg-warning-secondary px-4 py-3"
-        >
-          <p className="text-body-3 text-warning-ink">
-            {MARKETS.notUpdating(
-              series.spotMs ? clock.ago(series.spotMs, nowMs).replace(" ago", "") : "a while",
-            )}
-          </p>
-          <Button variant="warning" emphasis="tertiary" size="xsmall" onClick={() => liveStream().retry()}>
-            <RefreshCw aria-hidden />
-            {MARKETS.retry}
-          </Button>
-        </div>
-      ) : null}
+      {silent ? <NotUpdating age={silent} /> : null}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-x-20">
         <div className="flex min-w-0 flex-col gap-6">
           <Header series={series} nowMs={nowMs} />
-          <RoundSummary series={series} />
+          <RoundSummary series={series} nowMs={nowMs} />
           <SeriesChart series={series} faces={roundFaces} className="h-[220px] md:h-[360px]" />
-          <LastRound series={series} />
+          <LastRound
+            series={series}
+            onProof={() =>
+              setProofOf({
+                startMs: series.previous.startMs,
+                endMs: series.previous.endMs,
+                open: series.previous.round?.strike ?? series.previous.strike ?? null,
+                close: series.previous.round?.close ?? null,
+              })
+            }
+          />
           <YourCalls ticket={ticket} onProof={setProofOf} />
 
           <Ticket ticket={ticket} className="hidden md:flex xl:hidden" />
@@ -173,28 +176,47 @@ function SeriesLive({
         </aside>
       </div>
 
-      {/* Phones: Up and Down stay in reach; either opens the ticket as a sheet with that side chosen. */}
-      <div className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-2 gap-2 border-surface3 border-t bg-surface1 p-3 md:hidden">
-        {(["up", "down"] as const).map((side) => {
-          const q = series.quote?.[side] ?? null;
-          return (
-            <button
-              key={side}
-              type="button"
-              onClick={() => {
-                ticket.setSide(side);
-                setSheetOpen(true);
-              }}
-              className={cn(
-                "flex min-h-12 items-center justify-center gap-1.5 rounded-16 text-button-2 tabular-nums active:scale-[0.98]",
-                side === "up" ? "bg-up text-white" : "bg-down text-white",
-              )}
-            >
-              {TICKET.phone.open(side === "up" ? MARKETS.up : MARKETS.down)}
-              {q ? <span className="opacity-90">{formatCents(q.price)}</span> : null}
-            </button>
-          );
-        })}
+      {/* Phones: Up and Down stay in reach; either opens the ticket as a sheet with that side chosen. While the series
+          can't take a call the bar says why in one line, and opens the ticket, which shows the fix. */}
+      <div className="fixed inset-x-0 bottom-0 z-10 border-surface3 border-t bg-surface1 p-3 md:hidden">
+        {stop ? (
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="flex min-h-12 w-full items-center justify-between gap-3 rounded-16 bg-surface2 px-4 text-left active:scale-[0.99]"
+          >
+            <span role="status" className="line-clamp-2 min-w-0 text-body-3 text-neutral2">
+              {stop.copy}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-button-3 text-accent1-ink">
+              {TICKET.seeWhy}
+              <ChevronRight aria-hidden className="size-4" />
+            </span>
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {(["up", "down"] as const).map((side) => {
+              const q = series.quote?.[side] ?? null;
+              return (
+                <button
+                  key={side}
+                  type="button"
+                  onClick={() => {
+                    ticket.setSide(side);
+                    setSheetOpen(true);
+                  }}
+                  className={cn(
+                    "flex min-h-12 items-center justify-center gap-1.5 rounded-16 text-button-2 tabular-nums active:scale-[0.98]",
+                    side === "up" ? "bg-up text-on-fill" : "bg-down text-on-fill",
+                  )}
+                >
+                  {TICKET.phone.open(side === "up" ? MARKETS.up : MARKETS.down)}
+                  {q ? <span className="opacity-90">{formatCents(q.price)}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <Sheet
         open={sheetOpen && !ticket.reviewOpen}
@@ -207,7 +229,8 @@ function SeriesLive({
             startMs={series.live.startMs}
             endMs={series.live.endMs}
             strike={series.live.strike?.price ?? null}
-            className="h-32"
+            // Short screens give the ticket the room: its button stays above the fold at 390×700.
+            className="h-24 [@media(max-height:760px)]:hidden"
             label={MARKETS.seeSeries(series.asset, cadenceLabel)}
           />
           <Ticket ticket={ticket} className="border-0 p-0" />
@@ -265,16 +288,22 @@ function Header({ series, nowMs }: { series: SeriesNow; nowMs: number }) {
             </Link>
           ))}
         </div>
-        <EndsIn endMs={series.live.endMs} nowMs={nowMs} className="ml-auto text-body-2" />
+        <EndsIn
+          endMs={series.live.endMs}
+          nowMs={nowMs}
+          delayed={priceAge(series.spotMs, nowMs) !== null}
+          className="ml-auto text-body-2"
+        />
       </div>
     </header>
   );
 }
 
 /** The price to beat, what the side that's behind needs, and the live price. */
-function RoundSummary({ series }: { series: SeriesNow }) {
+function RoundSummary({ series, nowMs }: { series: SeriesNow; nowMs: number }) {
   const strike = series.live.strike?.price ?? null;
   const spot = series.spot;
+  const age = priceAge(series.spotMs, nowMs);
   const delta = strike !== null && spot !== null ? spot - strike : null;
   const needs =
     delta === null
@@ -308,6 +337,7 @@ function RoundSummary({ series }: { series: SeriesNow }) {
         <dd className="text-heading-3 text-neutral1 tabular-nums">
           {spot !== null ? formatPrice(spot) : <span className="text-neutral3">{MARKETS.noPrice}</span>}
         </dd>
+        {age ? <dd className="text-body-3 text-warning-ink tabular-nums">{age}</dd> : null}
       </div>
     </dl>
   );
@@ -317,7 +347,8 @@ function RoundSummary({ series }: { series: SeriesNow }) {
  * The round that just ended: waiting for its closing price, its result stamped with the closing price and second,
  * or refunded. Untraded rounds read their result from the archived proof.
  */
-function LastRound({ series }: { series: SeriesNow }) {
+/** The round that just ended: its result stamp, closing price and second, the price it had to beat, and its Proof. */
+function LastRound({ series, onProof }: { series: SeriesNow; onProof: () => void }) {
   const clock = useClock();
   const prev = series.previous;
   const open = prev.round?.strike?.price ?? prev.strike?.price ?? null;
@@ -354,6 +385,15 @@ function LastRound({ series }: { series: SeriesNow }) {
         {SERIES.previous} · {clock.window(prev.startMs, prev.endMs)}
       </span>
       {body}
+      {open !== null || close !== null ? (
+        <button
+          type="button"
+          onClick={onProof}
+          className="-my-2 inline-flex min-h-11 items-center px-1 text-button-3 text-accent1-ink hover:underline max-md:basis-full md:ml-auto"
+        >
+          {SERIES.past.proof}
+        </button>
+      ) : null}
     </section>
   );
 }

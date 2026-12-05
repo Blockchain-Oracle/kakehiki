@@ -18,6 +18,7 @@ import {
 import { previousWindow, SERIES, type StrikeView, type Window, windowsAt } from "@/markets/model";
 import { db } from "./db";
 import { type LivePoint, type LiveStatus, liveHub, toDollars } from "./live-hub";
+import { withOwnerIds } from "./names";
 
 /** A round on the board: its window, what the chain knows of it, and its opening price as best known. */
 export interface BoardRound extends Window {
@@ -95,7 +96,9 @@ export async function readBoard(net: Network, nowMs = Date.now()): Promise<Board
     strikesAt(database, net, version, boundaries, PRICE_RULES.windowMs),
     version ? roundsStarting(database, net, version, starts) : Promise.resolve([]),
     liveHub().status(net),
-    version ? latestCalls(database, net, version, LATEST_CALLS) : Promise.resolve([]),
+    version
+      ? latestCalls(database, net, version, LATEST_CALLS).then((c) => withOwnerIds(net, c))
+      : Promise.resolve([]),
     version ? houseAddress(database, net, version) : Promise.resolve(null),
   ]);
   const strikeOf = new Map(strikes.map((s) => [`${s.asset}:${s.boundaryMs}`, s]));
@@ -216,5 +219,5 @@ export async function readPast(
 export async function readSeriesCalls(net: Network, asset: Asset, cadence: Cadence): Promise<CallRow[]> {
   const version = currentDeployment(net)?.version ?? null;
   if (!version) return [];
-  return latestCalls(db(), net, version, SERIES_CALLS, { asset, cadence });
+  return withOwnerIds(net, await latestCalls(db(), net, version, SERIES_CALLS, { asset, cadence }));
 }

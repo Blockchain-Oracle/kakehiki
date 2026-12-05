@@ -122,7 +122,7 @@ function StepRow({
           className={cn(
             "flex size-6 shrink-0 items-center justify-center rounded-full border [&_svg]:size-3.5",
             step.done
-              ? "border-transparent bg-success text-white"
+              ? "border-transparent bg-success text-on-fill"
               : next
                 ? "border-accent1"
                 : "border-surface3",
