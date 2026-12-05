@@ -47,21 +47,21 @@ interface TokensJson {
 
 /** An account by id (`0.0.x`) or EVM address; null when there is no account there yet. */
 export async function readAccount(network: Network, idOrAddress: string): Promise<AccountSnapshot | null> {
-  const account = await get<AccountJson>(
-    network,
-    `/accounts/${idOrAddress.toLowerCase()}?transactions=false`,
-  );
-  if (!account) return null;
-  // One token per query: the mirror's `token.id` filter takes one id, and an account may hold hundreds of tokens.
+  const id = idOrAddress.toLowerCase();
+  // One token per query: the mirror's `token.id` filter takes one id, and an account may hold hundreds of tokens. The
+  // tokens path takes an EVM address as well as an account ID, so all three reads go out together (one round trip on
+  // a slow mirror, not two).
   const balance = async (tokenId: EntityId) => {
-    const found = await get<TokensJson>(network, `/accounts/${account.account}/tokens?token.id=${tokenId}`);
+    const found = await get<TokensJson>(network, `/accounts/${id}/tokens?token.id=${tokenId}`);
     const row = found?.tokens.find((t) => t.token_id === tokenId);
     return row ? BigInt(row.balance) : null;
   };
-  const [usdc, whbar] = await Promise.all([
+  const [account, usdc, whbar] = await Promise.all([
+    get<AccountJson>(network, `/accounts/${id}?transactions=false`),
     balance(NETWORK_CONFIG[network].usdc),
     balance(NETWORK_CONFIG[network].whbar),
   ]);
+  if (!account) return null;
   const type = account.key?._type;
   return {
     accountId: account.account,
