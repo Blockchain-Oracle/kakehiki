@@ -56,8 +56,9 @@ export interface TopicExecution {
 
 export interface TopicDecision {
   n: number;
-  /** Its place on the topic and when the network put it there. */
+  /** Its place on the topic and when the network put it there (the timestamp HashScan finds it by). */
   sequence: number;
+  consensus: string;
   atMs: number;
   outcome: DecisionOutcome;
   action: string;
@@ -117,6 +118,7 @@ export async function topicDecisions(
       const row: TopicDecision = {
         n: d.n,
         sequence: m.sequence_number,
+        consensus: m.consensus_timestamp,
         atMs: Math.floor(Number(m.consensus_timestamp) * 1000),
         outcome: d.outcome,
         action: d.action,

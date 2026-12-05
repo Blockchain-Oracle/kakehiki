@@ -98,6 +98,31 @@ export async function accountInfo(
   };
 }
 
+const balancesSchema = z.object({
+  timestamp: z.string().nullable(),
+  balances: z.array(z.object({ account: entityId, balance: z.number() })),
+});
+
+/**
+ * An account's HBAR (tinybars) as of a moment, from the mirror node's balance snapshots (taken every few minutes): the
+ * latest snapshot at or before `atMs` and when it was taken, or null when there is none (the account didn't exist).
+ */
+export async function hbarAt(
+  network: Network,
+  account: EntityId,
+  atMs: number,
+): Promise<{ snapshotMs: number; tinybars: number } | null> {
+  const seconds = Math.floor(atMs / 1000);
+  const found = await mirrorGet(
+    network,
+    `/balances?account.id=${account}&timestamp=lte:${seconds}.000000000`,
+    balancesSchema,
+  );
+  const row = found?.balances[0];
+  if (!found?.timestamp || !row) return null;
+  return { snapshotMs: Math.floor(Number(found.timestamp) * 1000), tinybars: row.balance };
+}
+
 const tokenRelationshipsSchema = z.object({
   tokens: z.array(
     z.object({

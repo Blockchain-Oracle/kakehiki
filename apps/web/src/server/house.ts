@@ -7,11 +7,11 @@ import {
   USDC_UNITS,
 } from "@kakehiki/core";
 import { type FinishedRound, finishedRounds, firstSnapshotMs, navHistory } from "@kakehiki/db";
-import { accountInfo, type TopicDecision, tokenRelationship, topicDecisions } from "@kakehiki/hedera";
+import { accountInfo, hbarAt, type TopicDecision, tokenRelationship, topicDecisions } from "@kakehiki/hedera";
+import { NAV_RANGES, type NavRange } from "@/house/model";
 import { db } from "./db";
 
-export const NAV_RANGES = ["1D", "1W", "All"] as const;
-export type NavRange = (typeof NAV_RANGES)[number];
+export { NAV_RANGES, type NavRange };
 
 const DAY_MS = 86_400_000;
 const SPAN: Record<NavRange, number> = { "1D": DAY_MS, "1W": 7 * DAY_MS, All: Number.POSITIVE_INFINITY };
@@ -76,6 +76,78 @@ export async function readHouseAgent(net: Network): Promise<HouseAgent | null> {
     decisions: record?.decisions ?? null,
     hold: record?.hold ?? null,
   };
+}
+
+const HOUR_MS = 3_600_000;
+/** The House agent's HBAR is read at these steps back from now: a day hourly, a week six-hourly, all of it daily. */
+const HBAR_STEPS: Record<NavRange, { stepMs: number; count: number }> = {
+  "1D": { stepMs: HOUR_MS, count: 24 },
+  "1W": { stepMs: 6 * HOUR_MS, count: 28 },
+  All: { stepMs: DAY_MS, count: 60 },
+};
+/** A point older than this has its snapshot for good, so it is kept; newer ones are read again. */
+const SETTLED_MS = 30 * 60_000;
+const hbarSeen = new Map<string, HbarPoint | null>();
+
+export interface HbarPoint {
+  ms: number;
+  hbar: number;
+}
+
+/**
+ * The House agent's HBAR over a range, oldest first, from the mirror node's balance snapshots at whole steps back from
+ * now (the same instants on every read, so a point once read is never asked for again), and nothing from before the
+ * account existed. The caller adds this second's balance at the end.
+ */
+export async function readHouseHbar(
+  net: Network,
+  account: EntityId,
+  range: NavRange,
+  nowMs = Date.now(),
+): Promise<HbarPoint[]> {
+  const { stepMs, count } = HBAR_STEPS[range];
+  const last = Math.floor(nowMs / stepMs) * stepMs;
+  const instants = Array.from({ length: count }, (_, i) => last - (count - 1 - i) * stepMs);
+  const points = await Promise.all(
+    instants.map(async (atMs) => {
+      const key = `${net}:${account}:${atMs}`;
+      const seen = hbarSeen.get(key);
+      if (seen !== undefined) return seen;
+      const found = await hbarAt(net, account, atMs);
+      const point = found ? { ms: atMs, hbar: found.tinybars / 1e8 } : null;
+      if (nowMs - atMs > SETTLED_MS) {
+        if (hbarSeen.size > 5_000) hbarSeen.clear();
+        hbarSeen.set(key, point);
+      }
+      return point;
+    }),
+  );
+  return points.filter((p): p is HbarPoint => p !== null);
+}
+
+/** What `/api/house` answers: the NAV over a range, the House agent and its HBAR over the range, with when read. */
+export interface HouseAnswer {
+  range: NavRange;
+  nav: { points: NavPoint[]; bornMs: number | null };
+  agent: HouseAgent | null;
+  /** Oldest first, ending with this second's balance; null when the mirror didn't answer. */
+  hbar: HbarPoint[] | null;
+  readAtMs: number;
+}
+
+/** The House page's read for one range: the NAV, the House agent and its HBAR, side by side. */
+export async function readHouse(net: Network, range: NavRange, nowMs = Date.now()): Promise<HouseAnswer> {
+  const account = OUR_ACCOUNTS[net].house;
+  const [nav, agent, history] = await Promise.all([
+    readHouseNav(net, range, nowMs),
+    readHouseAgent(net),
+    account ? readHouseHbar(net, account, range, nowMs).catch(() => null) : Promise.resolve(null),
+  ]);
+  const hbar =
+    history && agent?.hbar !== null && agent?.hbar !== undefined
+      ? [...history, { ms: nowMs, hbar: agent.hbar }]
+      : history;
+  return { range, nav, agent, hbar, readAtMs: nowMs };
 }
 
 /** Finished rounds with calls on them, newest first, a page at a time (`next` is where the next one starts). */
