@@ -1,4 +1,5 @@
 export * from "./abis";
+export * from "./accounts";
 export * from "./assets";
 export * from "./deployments";
 export * from "./graph";

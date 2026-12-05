@@ -10,6 +10,7 @@ import { EvmSigner } from "@kakehiki/hedera";
 import { DecisionLog } from "./agents/decisions";
 import { Journal } from "./agents/journal";
 import { startIndexer } from "./chain/indexer";
+import { Funder } from "./funder/funder";
 import { createHealthState, startHealthServer } from "./health";
 import { HouseAgent, houseAgentId } from "./house/agent";
 import { HOUSE_POLICY, Keeper } from "./keeper/keeper";
@@ -27,6 +28,7 @@ const HOUSE_EVERY_MS = HOUSE_RULES.everyS * 1000;
 const POOL_EVERY_MS = HOUSE_RULES.pool.everyS * 1000;
 const SWEEPS_EVERY_MS = 30_000;
 const STATUS_EVERY_MS = 5_000;
+const FUNDER_EVERY_MS = 1_000;
 const TINYBARS_PER_HBAR = 100_000_000;
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -51,6 +53,16 @@ for (const network of NETWORKS) {
     version: market?.version ?? null,
     lastError: status.lastError,
   });
+  // The test funder (D6): testnet only, with its own key; without one, test accounts read `test-funds-out`.
+  const funderRole = network === "testnet" ? roleFromEnv("FUNDER", network) : null;
+  if (funderRole) {
+    const funder = new Funder(db, network, funderRole);
+    stops.push(every(FUNDER_EVERY_MS, () => funder.tick()));
+    closers.push(() => funder.close());
+    health.sections[`funder:${network}`] = () => funder.health;
+    console.log(`[worker:${network}] test funder ${funderRole.accountId}`);
+  }
+
   if (!market) {
     console.log(`[worker:${network}] no deployment: prices and status only`);
     continue;

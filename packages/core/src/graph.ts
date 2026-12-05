@@ -62,7 +62,11 @@ export const CONDITIONS = {
     fixCopy: "{testnet: Get test USDC | mainnet: Add USDC}",
   },
   "test-funds-wait": { copy: "Test funds: one top-up a day · next at {time}", fix: null, fixCopy: null }, // (R03 §6.1 faucet limits)
-  "test-funds-out": { copy: "Test funds are out for today · back at {time}", fix: null, fixCopy: null },
+  "test-funds-out": {
+    copy: "Test funds are out for now · we're refilling them",
+    fix: "connect",
+    fixCopy: "Connect a wallet",
+  }, // D55 decision 15: said truthfully, with a way in that doesn't need our stock (no promised time)
   "test-account-limit": {
     copy: "One test account per browser · this one is yours",
     fix: "place:/portfolio",

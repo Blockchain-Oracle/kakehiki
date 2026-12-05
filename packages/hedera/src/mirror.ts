@@ -172,6 +172,35 @@ export async function topicMessageByTransaction(
   return message.sequence_number;
 }
 
+const transactionResultSchema = z.object({
+  transactions: z.array(
+    z.object({ result: z.string(), name: z.string(), entity_id: entityId.nullable().optional() }),
+  ),
+});
+
+/**
+ * What became of the transaction sent under `transactionId` (the parent, not its child records): its result
+ * (`SUCCESS` or the network's refusal), or null when the mirror node has no such transaction.
+ */
+export async function transactionResult(network: Network, transactionId: string): Promise<string | null> {
+  const [account, validStart] = transactionId.split("@");
+  if (!account || !validStart) throw new Error(`Not a transaction id: ${transactionId}`);
+  const found = await mirrorGet(
+    network,
+    `/transactions/${account}-${validStart.replace(".", "-")}`,
+    transactionResultSchema,
+  );
+  return found?.transactions[0]?.result ?? null;
+}
+
+const aliasAccountSchema = z.object({ account: entityId });
+
+/** The account that holds an EVM address as its alias, or null while there is none. */
+export async function accountByEvmAddress(network: Network, address: Hex): Promise<EntityId | null> {
+  const found = await mirrorGet(network, `/accounts/${address.toLowerCase()}`, aliasAccountSchema);
+  return found?.account ?? null;
+}
+
 /** Repeats `read` until it returns a value; fails after `timeoutMs`. */
 export async function untilMirrored<T>(
   what: string,
