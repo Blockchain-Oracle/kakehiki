@@ -3906,6 +3906,11 @@ export const agentPolicyAbi = [
         "name": "amount",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "usedAt",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],

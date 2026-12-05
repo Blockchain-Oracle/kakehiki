@@ -4,7 +4,8 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { HOUSE_RULES } from "@kakehiki/core";
+import { HOUSE_RULES, liveAnchorNav } from "@kakehiki/core";
+import { tickToSqrtPriceX96, tradeStart, tradeToPrice } from "@kakehiki/hedera";
 import { decide, type HouseView, lean, skewFor, spreadFor, tiltFor } from "./policy";
 import { decidePool } from "./pool";
 
@@ -112,6 +113,20 @@ describe("House levers", () => {
   it("holds on a 15% fall in 24 h even with principal intact", () => {
     const hold = decide(view({ anchorNav: 34n * USDC })).find((i) => i.kind === "hold");
     assert.ok(hold?.kind === "hold" && hold.held);
+  });
+
+  it("lets a 24 h hold go once its anchor is a day old, though nothing rolled the anchor while held", () => {
+    // Held on a fall from 34 to 28 (17.6% in 24 h); the vault only rolls its anchor on new risk, which a hold stops.
+    const anchorAt = 1_800_000_000n;
+    const nav = 28n * USDC;
+    const at = (hoursLater: number) => {
+      const nowS = Number(anchorAt) + hoursLater * 3_600;
+      const anchorNav = liveAnchorNav(nav, 34n * USDC, anchorAt, nowS);
+      return decide(view({ nav, anchorNav, houseHold: true })).find((i) => i.kind === "hold");
+    };
+    assert.equal(at(23.99), undefined, "still inside the day: stays held");
+    const resume = at(24);
+    assert.ok(resume?.kind === "hold" && resume.held === false);
   });
 
   it("refills its float from USDC, and says why when it can't", () => {
@@ -245,6 +260,27 @@ describe("House pool (testnet)", () => {
     });
     assert.equal(worth?.kind, "trade");
   });
+  it("sizes a trade back from our range's edge when the pool's price has left it (no liquidity there)", () => {
+    const position = { tickLower: -32_400, tickUpper: -30_000, liquidity: 10n ** 12n };
+    const lower = tickToSqrtPriceX96(position.tickLower);
+    const upper = tickToSqrtPriceX96(position.tickUpper);
+    const inside = (lower + upper) / 2n;
+    // Priced below the range: free to its lower edge, then through our liquidity.
+    const below = tradeStart({ liquidity: 0n, sqrtPriceX96: lower / 2n }, position);
+    assert.deepEqual(below, { liquidity: position.liquidity, sqrtPriceX96: lower });
+    const move = tradeToPrice(below.liquidity, below.sqrtPriceX96, inside, 1500);
+    assert.ok(move.amountIn > 0n && move.tokenIn === "token1");
+    // Above it, and right on the upper edge (where the position stops counting): from the upper edge.
+    assert.equal(tradeStart({ liquidity: 0n, sqrtPriceX96: upper * 2n }, position)?.sqrtPriceX96, upper);
+    assert.equal(tradeStart({ liquidity: 0n, sqrtPriceX96: upper }, position)?.sqrtPriceX96, upper);
+    // A pool with liquidity trades from where it is; with none and no range of ours there is nothing to trade.
+    assert.deepEqual(tradeStart({ liquidity: 7n, sqrtPriceX96: inside }, position), {
+      liquidity: 7n,
+      sqrtPriceX96: inside,
+    });
+    assert.equal(tradeStart({ liquidity: 0n, sqrtPriceX96: inside }, null), null);
+  });
+
   it("moves the range before the oracle reaches an edge", () => {
     const move = decidePool({ poolUsd: 0.0392, oracleUsd: 0.0392, oracleAgeMs: 500, range, spare, tradeUsd });
     assert.equal(move?.kind, "move_range");

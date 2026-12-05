@@ -3,6 +3,7 @@ import {
   BREAKERS,
   CADENCES,
   houseVaultAbi,
+  liveAnchorNav,
   type Network,
   PRICE_RULES,
   roundBookAbi,
@@ -236,8 +237,10 @@ export class MarketStatus {
           paused: v.paused,
           houseHold: v.houseHold,
           breakers: {
-            drawdown24h:
-              v.anchorNav > 0n && v.nav < (v.anchorNav * (BPS - BigInt(BREAKERS.drawdown24hBps))) / BPS,
+            drawdown24h: (() => {
+              const anchor = liveAnchorNav(v.nav, v.anchorNav, v.anchorAt, Math.floor(Date.now() / 1000));
+              return anchor > 0n && v.nav < (anchor * (BPS - BigInt(BREAKERS.drawdown24hBps))) / BPS;
+            })(),
             underPrincipalFloor:
               v.principal > 0n && v.nav < (v.principal * BigInt(BREAKERS.floorOfPrincipalBps)) / BPS,
             /** No money yet: every entry is refused with HouseAtLimit or BelowMin until the vault is seeded. */
