@@ -32,14 +32,17 @@ interface VaultView {
   limits: readonly [bigint, bigint, bigint, bigint, bigint];
   paused: boolean;
   assetPaused: boolean[];
+  houseHold: boolean;
   sigmaBps: number[];
+  /** The House's spread per asset (WAD). */
+  spread: bigint[];
 }
 
 /**
  * The market's health for the app (one `market_status` row per network): the oracle's age per asset, Chainlink and
- * its distance from Supra (the quoting band, D43), the vault's limits and pause flags, σ, and every breaker
- * (oracle older than 5 s, Supra more than 25 bps from a fresh Chainlink, NAV down 20% in 24 h, NAV under 70% of
- * principal). The breakers that act on chain do so in the vault; these are what the app shows and the House reads.
+ * its distance from Supra (the quoting band, D49), the vault's limits and pause flags, the House's σ, spread and
+ * hold, and every breaker (oracle older than 5 s, Supra more than 5% from a fresh Chainlink, NAV down 20% in 24 h,
+ * NAV under 70% of principal). The breakers that act on chain do so in the vault; these are what the app shows and the House reads.
  */
 export class MarketStatus {
   private chainlink = new Map<string, ChainlinkAnswer>();
@@ -98,6 +101,7 @@ export class MarketStatus {
       anchorAt,
       limits,
       paused,
+      houseHold,
     ] = await Promise.all([
       client.readContract({ ...vault, functionName: "cash" }),
       client.readContract({ ...vault, functionName: "reserved" }),
@@ -112,13 +116,19 @@ export class MarketStatus {
       client.readContract({ ...vault, functionName: "anchorAt" }),
       client.readContract({ ...vault, functionName: "limits" }),
       client.readContract({ ...vault, functionName: "paused" }),
+      client.readContract({ ...vault, functionName: "houseHold" }),
     ]);
     const assetPaused = await Promise.all(
       ASSETS.map((_, i) => client.readContract({ ...vault, functionName: "assetPaused", args: [i] })),
     );
-    const sigmaBps = await Promise.all(
-      ASSETS.map((_, i) => client.readContract({ ...book, functionName: "sigmaBps", args: [i] })),
-    );
+    const [sigmaBps, spread] = await Promise.all([
+      Promise.all(
+        ASSETS.map((_, i) => client.readContract({ ...book, functionName: "sigmaBps", args: [i] })),
+      ),
+      Promise.all(
+        ASSETS.map((_, i) => client.readContract({ ...book, functionName: "houseSpread", args: [i] })),
+      ),
+    ]);
     return {
       cash,
       reserved,
@@ -134,7 +144,9 @@ export class MarketStatus {
       limits,
       paused,
       assetPaused,
+      houseHold,
       sigmaBps: sigmaBps.map(Number),
+      spread,
     };
   }
 
@@ -166,6 +178,7 @@ export class MarketStatus {
               : null,
             deviationBps: deviation,
             sigmaBps: this.vault?.sigmaBps[i] ?? null,
+            spread: this.vault?.spread[i]?.toString() ?? null,
             paused: this.vault?.assetPaused[i] ?? false,
             breakers: {
               oracleStale: ageMs === null || ageMs > BREAKERS.oracleMaxAgeS * 1000,
@@ -195,6 +208,7 @@ export class MarketStatus {
             minStake: v.limits[4].toString(),
           },
           paused: v.paused,
+          houseHold: v.houseHold,
           breakers: {
             drawdown24h:
               v.anchorNav > 0n && v.nav < (v.anchorNav * (BPS - BigInt(BREAKERS.drawdown24hBps))) / BPS,
@@ -240,6 +254,7 @@ export class MarketStatus {
         minStake: v.limits[4],
         paused: v.paused,
         pausedAssets: ASSETS.filter((_, i) => v.assetPaused[i]),
+        houseHold: v.houseHold,
       })
       .onConflictDoNothing();
   }

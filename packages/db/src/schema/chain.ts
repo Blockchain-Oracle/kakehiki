@@ -163,6 +163,8 @@ export const requests = pgTable(
     /** Sell-back only: the least proceeds accepted. */
     minProceeds: amount("min_proceeds"),
     sigmaBps: integer("sigma_bps").notNull(),
+    /** The House's spread (WAD) locked in when the request landed; its fill prices with it, widened for lag. */
+    spread: scaledPrice("spread").notNull(),
     /** The request's consensus second on chain (`createdAt`): its fill window is [t + 1 s, t + 3 s). */
     createdS: bigint("created_s", { mode: "number" }).notNull(),
     status: requestStatusEnum().notNull(),
@@ -234,6 +236,8 @@ export const vaultSnapshots = pgTable(
     minStake: amount("min_stake").notNull(),
     paused: boolean().notNull(),
     pausedAssets: jsonb("paused_assets").$type<string[]>().notNull(),
+    /** The House's own stop on new risk (`HouseVault.houseHold`), apart from the guardian's pause. */
+    houseHold: boolean("house_hold").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.net, t.version, t.atMs] })],
 );
