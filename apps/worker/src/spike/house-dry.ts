@@ -33,7 +33,7 @@ import {
   usdPerHbarToSqrtPriceX96,
 } from "@kakehiki/hedera";
 import { houseNftSerials } from "../house/positions";
-import { balancesOf, readPosition } from "../house/saucer";
+import { balancesOf, poolTradeSize, readPosition } from "../house/saucer";
 import { marketOf } from "../market";
 
 const network = "testnet";
@@ -100,6 +100,9 @@ if (move.amountIn > 0n && whbarIn) {
 const balances = await balancesOf(network, HOUSE_EVM);
 const keep = BigInt(HOUSE_RULES.float.targetHbar) * 100_000_000n;
 const spareTinybars = balances.tinybars > keep ? balances.tinybars - keep : 0n;
+const back = poolTradeSize(pool, target, { maxHbarIn: spareTinybars, maxUsdcIn: balances.usdc });
+const worthUsd = back.whbarIn ? (Number(back.amountIn) / 1e8) * oracleUsd : Number(back.amountIn) / 1e6;
+console.log(`the trade back to the oracle: $${worthUsd.toFixed(4)} ${back.whbarIn ? "HBAR" : "USDC"} in`);
 const serials = await houseNftSerials(network, HOUSE);
 for (const serial of serials) {
   const p = await readPosition(network, serial);
@@ -111,6 +114,7 @@ for (const serial of serials) {
     oracleAgeMs: Date.now() - hbar.timestampMs,
     range: { lowUsd: low, highUsd: high, liquidity: p.liquidity },
     spare: { tinybars: spareTinybars, usdc: balances.usdc },
+    tradeUsd: worthUsd,
   });
   console.log(`pool rules: ${verdict ? `${verdict.kind} · ${verdict.why}` : "nothing to do"}`);
 }

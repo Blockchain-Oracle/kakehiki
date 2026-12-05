@@ -9,12 +9,17 @@ export interface PoolView {
   range: { lowUsd: number; highUsd: number; liquidity: bigint } | null;
   /** What the House may sell into the pool: tinybars above the float it keeps for gas, and its USDC. */
   spare: { tinybars: bigint; usdc: bigint };
+  /** What trading the pool back to the oracle would move, in dollars, within that spare. */
+  tradeUsd: number;
 }
 
 export type PoolIntent =
   | { kind: "move_range"; why: string; checks: Check[] }
   | { kind: "trade"; driftBps: number; why: string; checks: Check[] }
-  /** It can't pay for the trade. The reason never carries a price, so the same block is recorded once, not per look. */
+  /**
+   * It can't pay for the trade, or the trade is too small to be worth its gas. The reason never carries a price or an
+   * amount, so the same block is recorded once, not per look; the checks carry them.
+   */
   | { kind: "blocked"; why: string; checks: Check[] };
 
 const bps = (a: number, b: number) => Math.round(((a - b) / b) * 10_000);
@@ -89,10 +94,23 @@ export function decidePool(view: PoolView): PoolIntent | null {
       ],
     };
   }
+  const sized: Check = {
+    name: "trade size",
+    limit: `≥ $${HOUSE_RULES.minTradeUsd.toFixed(2)}`,
+    value: `$${view.tradeUsd.toFixed(2)}`,
+    pass: view.tradeUsd >= HOUSE_RULES.minTradeUsd,
+  };
+  if (!sized.pass) {
+    return {
+      kind: "blocked",
+      why: "The pool is off the oracle, but trading it back is smaller than the trade's gas is worth: it leaves the pool until the gap is worth a trade",
+      checks: [freshness, drifted, sized],
+    };
+  }
   return {
     kind: "trade",
     driftBps: drift,
     why: `The pool prices HBAR at ${usd(view.poolUsd)}, ${(Math.abs(drift) / 100).toFixed(2)}% ${drift > 0 ? "over" : "under"} the oracle's ${usd(view.oracleUsd)}: trading it back`,
-    checks: [freshness, drifted],
+    checks: [freshness, drifted, sized],
   };
 }

@@ -9,6 +9,7 @@ import {
   PRICE_RULES,
   roundBookAbi,
   SUPRA_PAIRS,
+  USDC_DECIMALS,
 } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
 import {
@@ -34,6 +35,7 @@ import {
   balancesOf,
   type HousePosition,
   moveRange,
+  poolTradeSize,
   readPosition,
   swapUsdcForHbar,
   tradePoolTo,
@@ -116,12 +118,22 @@ export class HouseAgent {
         tinybars: balances.tinybars > keep ? balances.tinybars - keep : 0n,
         usdc: balances.usdc,
       };
+      const target = usdPerHbarToSqrtPriceX96(
+        hbar.observation.price,
+        hbar.observation.decimals,
+        pool.whbarIsToken0,
+      );
+      const size = poolTradeSize(pool, target, { maxHbarIn: spare.tinybars, maxUsdcIn: spare.usdc });
+      const tradeUsd = size.whbarIn
+        ? (Number(size.amountIn) / Number(TINYBARS_PER_HBAR)) * oracleUsd
+        : Number(size.amountIn) / 10 ** USDC_DECIMALS;
       const intent = decidePool({
         poolUsd: pool.usdPerHbar,
         oracleUsd,
         oracleAgeMs: Date.now() - hbar.observation.timestampMs,
         range: position ? { lowUsd, highUsd, liquidity: position.liquidity } : null,
         spare,
+        tradeUsd,
       });
       if (intent) await this.runPool(intent, { pool, position, oracleUsd, hbar: hbar.observation, spare });
       this.health.lastPoolTickAtMs = Date.now();

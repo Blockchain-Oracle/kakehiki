@@ -76,6 +76,13 @@ export const HOUSE_RULES = {
     /** The least it accepts for its USDC, against the oracle's HBAR price. */
     slippageBps: 100,
   },
+  /**
+   * The least a gas-paid trade (a float swap or a pool trade) may move, in dollars. One costs ≈ $0.075 in gas
+   * (≈ 900,000 gas on SaucerSwap's router, measured 5 Dec) once the router holds a standing allowance. Under this it
+   * would buy less than about five times its own cost: swaps of $0.03–0.06 lost 0.5–1.2 HBAR each, net of their gas
+   * (House topic 0.0.11736078, 03:11–03:46 UTC), and drained the float they were meant to refill.
+   */
+  minTradeUsd: 0.4,
   pool: {
     /** Testnet only (A10): how often the House compares our pool with the oracle. */
     everyS: 30,

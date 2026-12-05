@@ -126,8 +126,25 @@ describe("House levers", () => {
     assert.ok(all?.kind === "float" && all.usdcIn === 1n * USDC, "never more USDC than it has");
   });
 
+  it("swaps only USDC worth more than the swap's gas, with one reason whatever the amount", () => {
+    const small = [100_000n, 399_999n].map((usdc) => decide(view({ hbar: 20, usdc }))[0]);
+    assert.deepEqual(
+      small.map((i) => i?.kind === "blocked" && i.action),
+      ["swap", "swap"],
+    );
+    assert.equal(small[0]?.why, small[1]?.why);
+    const [enough] = decide(view({ hbar: 20, usdc: 400_000n }));
+    assert.ok(enough?.kind === "float" && enough.usdcIn === 400_000n);
+  });
+
   it("holds when the float is nearly gone and nothing can refill it", () => {
     assert.deepEqual(kinds(view({ hbar: 4 })), ["hold", "blocked:swap"]);
+    assert.deepEqual(
+      kinds(view({ hbar: 4, usdc: 300_000n })),
+      ["hold", "blocked:swap"],
+      "USDC too small to swap",
+    );
+    assert.deepEqual(kinds(view({ hbar: 4, usdc: 1n * USDC })), ["float"], "it refills instead");
   });
 
   it("moves σ only on a 15% change, from 300 returns, at most every 5 minutes", () => {
@@ -179,12 +196,16 @@ describe("House levers", () => {
 describe("House pool (testnet)", () => {
   const range = { lowUsd: 0.0381, highUsd: 0.0506, liquidity: 1n };
   const spare = { tinybars: 10n * 100_000_000n, usdc: 5n * USDC };
+  const tradeUsd = 1;
   it("waits on an oracle older than 10 s", () => {
-    assert.equal(decidePool({ poolUsd: 0.05, oracleUsd: 0.04, oracleAgeMs: 10_001, range, spare }), null);
+    assert.equal(
+      decidePool({ poolUsd: 0.05, oracleUsd: 0.04, oracleAgeMs: 10_001, range, spare, tradeUsd }),
+      null,
+    );
   });
   it("trades back from 30 bps of drift, not before", () => {
     assert.equal(
-      decidePool({ poolUsd: 0.04343 * 1.0029, oracleUsd: 0.04343, oracleAgeMs: 500, range, spare }),
+      decidePool({ poolUsd: 0.04343 * 1.0029, oracleUsd: 0.04343, oracleAgeMs: 500, range, spare, tradeUsd }),
       null,
     );
     const trade = decidePool({
@@ -193,17 +214,52 @@ describe("House pool (testnet)", () => {
       oracleAgeMs: 500,
       range,
       spare,
+      tradeUsd,
     });
     assert.equal(trade?.kind, "trade");
   });
+  it("leaves a drift whose trade is worth less than its gas, with one reason whatever the size", () => {
+    const small = [0.05, 0.39].map((usd) =>
+      decidePool({
+        poolUsd: 0.04343 * 1.006,
+        oracleUsd: 0.04343,
+        oracleAgeMs: 500,
+        range,
+        spare,
+        tradeUsd: usd,
+      }),
+    );
+    assert.deepEqual(
+      small.map((d) => d?.kind),
+      ["blocked", "blocked"],
+    );
+    assert.equal(small[0]?.why, small[1]?.why);
+    assert.ok(small[0]?.checks.some((c) => c.name === "trade size" && !c.pass));
+    const worth = decidePool({
+      poolUsd: 0.04343 * 1.006,
+      oracleUsd: 0.04343,
+      oracleAgeMs: 500,
+      range,
+      spare,
+      tradeUsd: 0.4,
+    });
+    assert.equal(worth?.kind, "trade");
+  });
   it("moves the range before the oracle reaches an edge", () => {
-    const move = decidePool({ poolUsd: 0.0392, oracleUsd: 0.0392, oracleAgeMs: 500, range, spare });
+    const move = decidePool({ poolUsd: 0.0392, oracleUsd: 0.0392, oracleAgeMs: 500, range, spare, tradeUsd });
     assert.equal(move?.kind, "move_range");
   });
   it("is blocked, with one reason whatever the prices, when it has nothing to sell the way the pool needs", () => {
     const noHbar = { tinybars: 0n, usdc: 5n * USDC };
     const dear = [1.004, 1.006].map((m) =>
-      decidePool({ poolUsd: 0.04343 * m, oracleUsd: 0.04343, oracleAgeMs: 500, range, spare: noHbar }),
+      decidePool({
+        poolUsd: 0.04343 * m,
+        oracleUsd: 0.04343,
+        oracleAgeMs: 500,
+        range,
+        spare: noHbar,
+        tradeUsd,
+      }),
     );
     assert.deepEqual(
       dear.map((d) => d?.kind),
@@ -217,6 +273,7 @@ describe("House pool (testnet)", () => {
       oracleAgeMs: 500,
       range,
       spare: noHbar,
+      tradeUsd,
     });
     assert.equal(cheap?.kind, "trade");
     const noUsdc = decidePool({
@@ -225,6 +282,7 @@ describe("House pool (testnet)", () => {
       oracleAgeMs: 500,
       range,
       spare: { tinybars: spare.tinybars, usdc: 0n },
+      tradeUsd: 0,
     });
     assert.equal(noUsdc?.kind, "blocked");
   });

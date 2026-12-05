@@ -300,9 +300,14 @@ function sigmaIntent(view: HouseView, i: number, asset: Asset): Intent | null {
   };
 }
 
+const usdcUsd = (micro: bigint) => Number(micro) / 1e6;
+/** Whether this much USDC is worth a gas-paid swap (`HOUSE_RULES.minTradeUsd`). */
+const worthATrade = (micro: bigint) => usdcUsd(micro) >= HOUSE_RULES.minTradeUsd;
+
 function holdIntent(view: HouseView, loss: number, drawdown: number): Intent | null {
   const rules = HOUSE_RULES.hold;
-  const noFuel = view.hbar < HOUSE_RULES.float.criticalHbar && (view.usdc === 0n || view.usdPerHbar === null);
+  const noFuel =
+    view.hbar < HOUSE_RULES.float.criticalHbar && (!worthATrade(view.usdc) || view.usdPerHbar === null);
   const checks: Check[] = [
     {
       name: "loss of principal",
@@ -318,7 +323,7 @@ function holdIntent(view: HouseView, loss: number, drawdown: number): Intent | n
     },
     {
       name: "HBAR float",
-      limit: `≥ ${HOUSE_RULES.float.criticalHbar} HBAR or USDC to refill`,
+      limit: `≥ ${HOUSE_RULES.float.criticalHbar} HBAR, or $${HOUSE_RULES.minTradeUsd.toFixed(2)} of USDC to refill it`,
       value: `${view.hbar.toFixed(2)} HBAR`,
       pass: !noFuel,
     },
@@ -332,7 +337,7 @@ function holdIntent(view: HouseView, loss: number, drawdown: number): Intent | n
     const reasons = [
       !lossCheck.pass && `the vault is down ${pct(loss)} on its principal`,
       !drawdownCheck.pass && `NAV fell ${pct(drawdown)} in 24 h`,
-      noFuel && `its HBAR float is ${view.hbar.toFixed(2)} with nothing to refill it`,
+      noFuel && `its HBAR float is ${view.hbar.toFixed(2)} with no USDC worth a swap to refill it`,
     ].filter(Boolean);
     return { kind: "hold", held: true, why: `Holding new risk: ${reasons.join("; ")}`, checks };
   }
@@ -357,7 +362,12 @@ function floatIntent(view: HouseView): Intent | null {
       value: `${view.hbar.toFixed(2)} HBAR`,
       pass: false,
     },
-    { name: "USDC to swap", limit: "> 0", value: String(view.usdc), pass: view.usdc > 0n },
+    {
+      name: "USDC to swap",
+      limit: `≥ $${HOUSE_RULES.minTradeUsd.toFixed(2)}`,
+      value: `$${usdcUsd(view.usdc).toFixed(2)}`,
+      pass: worthATrade(view.usdc),
+    },
     {
       name: "oracle HBAR price",
       limit: "fresh",
@@ -365,7 +375,7 @@ function floatIntent(view: HouseView): Intent | null {
       pass: view.usdPerHbar !== null,
     },
   ];
-  if (view.usdc === 0n || view.usdPerHbar === null) {
+  if (!worthATrade(view.usdc) || view.usdPerHbar === null) {
     return {
       kind: "blocked",
       action: "swap",
@@ -373,7 +383,9 @@ function floatIntent(view: HouseView): Intent | null {
       why:
         view.usdc === 0n
           ? "Float low and no USDC to swap: earning it from settlement fees"
-          : "Float low but the oracle's HBAR price is stale",
+          : !worthATrade(view.usdc)
+            ? "Float low and its USDC is worth less than a swap's gas: it waits for more from settlement fees"
+            : "Float low but the oracle's HBAR price is stale",
       checks,
     };
   }

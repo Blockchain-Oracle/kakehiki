@@ -56,7 +56,14 @@ export async function balancesOf(
   return { tinybars: weibars / 10n ** 10n, usdc: usdcBalance };
 }
 
-/** Approves `spender` for at least `amount` of USDC from the signer, if it isn't already. */
+/**
+ * What the House approves SaucerSwap's router and position manager to take, once: 1,000 USDC. An approve costs 726,816
+ * gas, nearly what the swap it precedes does (≈ 900,000), so approving each trade's exact amount doubled every
+ * trade's gas (House topic 0.0.11736078, 5 Dec 02:10–03:46 UTC). The House holds far less than this.
+ */
+const STANDING_ALLOWANCE = 1_000_000_000n;
+
+/** Approves `spender` for at least `amount` of USDC from the signer, if it isn't already, as a standing allowance. */
 async function ensureAllowance(signer: Sender, spender: Hex, amount: bigint): Promise<SendResult | null> {
   const { usdc } = contracts(signer.network);
   const allowance = await publicClient(signer.network).readContract({
@@ -65,7 +72,8 @@ async function ensureAllowance(signer: Sender, spender: Hex, amount: bigint): Pr
     args: [signer.address, spender],
   });
   if (allowance >= amount) return null;
-  return signer.send({ ...usdc, functionName: "approve", args: [spender, amount] }, PRIORITY.admin);
+  const approve = amount > STANDING_ALLOWANCE ? amount : STANDING_ALLOWANCE;
+  return signer.send({ ...usdc, functionName: "approve", args: [spender, approve] }, PRIORITY.admin);
 }
 
 /** Swaps USDC for HBAR through the WHBAR/USDC pool (the House's float); HBAR lands in the signer's account. */
@@ -124,6 +132,24 @@ export interface PoolTrade {
 }
 
 /**
+ * What trading our pool to `targetSqrtPriceX96` takes within the budget: which token goes in (HBAR or USDC), how much
+ * (tinybars or USDC base units) and about what comes out. The House weighs its size against the gas before trading.
+ */
+export function poolTradeSize(
+  pool: WhbarUsdcPool,
+  targetSqrtPriceX96: bigint,
+  budget: { maxHbarIn: bigint; maxUsdcIn: bigint },
+): { whbarIn: boolean; amountIn: bigint; estimatedOut: bigint } {
+  const move = tradeToPrice(pool.liquidity, pool.sqrtPriceX96, targetSqrtPriceX96, pool.fee);
+  const whbarIn = (move.tokenIn === "token0") === pool.whbarIsToken0;
+  const cap = whbarIn ? budget.maxHbarIn : budget.maxUsdcIn;
+  // biome-ignore lint/complexity/useMathMinMax: Math.min throws on bigints
+  const amountIn = cap <= 0n ? 0n : move.amountIn < cap ? move.amountIn : cap;
+  const estimatedOut = (move.amountOut * amountIn) / (move.amountIn === 0n ? 1n : move.amountIn);
+  return { whbarIn, amountIn, estimatedOut };
+}
+
+/**
  * Trades our pool toward `targetSqrtPriceX96`, spending at most `maxHbarIn` tinybars or `maxUsdcIn` USDC. The swap
  * carries the target as its price limit, so it stops exactly there (or short of it when the budget runs out), and
  * every unit trades at a price between the pool's and the oracle's: no minimum out is needed to protect it.
@@ -135,15 +161,10 @@ export async function tradePoolTo(
   budget: { maxHbarIn: bigint; maxUsdcIn: bigint },
 ): Promise<PoolTrade | { blocked: string }> {
   const { router } = contracts(signer.network);
-  const move = tradeToPrice(pool.liquidity, pool.sqrtPriceX96, targetSqrtPriceX96, pool.fee);
-  const whbarIn = (move.tokenIn === "token0") === pool.whbarIsToken0;
+  const { whbarIn, amountIn, estimatedOut } = poolTradeSize(pool, targetSqrtPriceX96, budget);
   const whbar = pool.whbarIsToken0 ? pool.token0 : pool.token1;
   const usdcAddress = pool.whbarIsToken0 ? pool.token1 : pool.token0;
-  const cap = whbarIn ? budget.maxHbarIn : budget.maxUsdcIn;
-  if (cap <= 0n) return { blocked: whbarIn ? "no HBAR to spare above the float" : "no USDC" };
-  // biome-ignore lint/complexity/useMathMinMax: Math.min throws on bigints
-  const amountIn = move.amountIn < cap ? move.amountIn : cap;
-  const estimatedOut = (move.amountOut * amountIn) / (move.amountIn === 0n ? 1n : move.amountIn);
+  if (amountIn <= 0n) return { blocked: whbarIn ? "no HBAR to spare above the float" : "no USDC" };
   const swap = (recipient: Hex) =>
     encodeFunctionData({
       abi: router.abi,
