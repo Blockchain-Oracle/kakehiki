@@ -30,6 +30,8 @@ export const agentKindEnum = pgEnum("agent_kind", [
   "order_manager",
   "liquidation_guardian",
   "treasury",
+  /** The House: the market's counterparty, run by us, an agent like the rest (A9). */
+  "house",
 ]);
 export const autonomyEnum = pgEnum("autonomy", ["watch", "ask", "auto"]);
 export const agentStateEnum = pgEnum("agent_state", [
@@ -66,3 +68,6 @@ export const flowStateEnum = pgEnum("flow_state", [
 ]);
 export const actorEnum = pgEnum("actor", ["person", "test_account", "agent", "house", "keeper"]);
 export const surfaceEnum = pgEnum("surface", ["web", "voice", "push", "api", "mcp", "worker"]);
+
+/** An HCS record's way out: written before it is sent, sent under one transaction id, confirmed with its sequence. */
+export const hcsRecordStateEnum = pgEnum("hcs_record_state", ["queued", "confirmed"]);

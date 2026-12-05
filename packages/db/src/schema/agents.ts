@@ -18,6 +18,7 @@ import {
   autonomyEnum,
   decisionOutcomeEnum,
   flowStateEnum,
+  hcsRecordStateEnum,
   netEnum,
 } from "./enums";
 
@@ -88,6 +89,8 @@ export const decisions = pgTable(
       .notNull()
       .references(() => agents.id),
     net: netEnum().notNull(),
+    /** The agent's own decision counter, from 1: the `n` in its decision record. */
+    n: integer().notNull(),
     outcome: decisionOutcomeEnum().notNull(),
     action: text().notNull(),
     reason: text().notNull(),
@@ -97,6 +100,7 @@ export const decisions = pgTable(
     memoryHash: text("memory_hash"),
     prevHash: text("prev_hash"),
     recordHash: text("record_hash").notNull(),
+    executionHash: text("execution_hash"),
     decisionSeq: integer("decision_seq"),
     executionSeq: integer("execution_seq"),
     executionState: flowStateEnum("execution_state"),
@@ -107,5 +111,35 @@ export const decisions = pgTable(
   (t) => [
     index("decisions_agent_idx").on(t.agentId, t.createdAt),
     uniqueIndex("decisions_hash_idx").on(t.recordHash),
+    uniqueIndex("decisions_n_idx").on(t.agentId, t.n),
+  ],
+);
+
+/**
+ * Every record bound for an HCS topic, in the order it chains (`n` per topic), stored before it is sent so a crash
+ * can't lose or reorder one. Each keeps the transaction id it was first sent under, so a retry lands at most once;
+ * an id too old to resend is looked up on the mirror node first. Nothing is ever dropped from here.
+ */
+export const hcsRecords = pgTable(
+  "hcs_records",
+  {
+    net: netEnum().notNull(),
+    topicId: text("topic_id").notNull(),
+    n: integer().notNull(),
+    /** The exact bytes posted. */
+    body: text().notNull(),
+    hash: text().notNull(),
+    prev: text(),
+    transactionId: text("transaction_id").notNull(),
+    state: hcsRecordStateEnum().notNull(),
+    sequence: integer(),
+    attempts: integer().default(0).notNull(),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.net, t.topicId, t.n] }),
+    index("hcs_records_queued_idx").on(t.net, t.state, t.topicId, t.n),
   ],
 );
