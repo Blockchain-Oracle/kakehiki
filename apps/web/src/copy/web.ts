@@ -554,6 +554,10 @@ export const MARKETS = {
   /** The chart's crosshair: a candle's prices, and how far a price is from the price to beat. */
   ohlc: (open: string, high: string, low: string, close: string) => `O ${open} H ${high} L ${low} C ${close}`,
   vsLine: "vs line",
+  /** A call an agent made, until agents have names (S03). */
+  agentCall: (who: string) => `Agent ${who}`,
+  /** The round chart's faces, for screen readers. */
+  callsOnRound: (n: number) => (n === 1 ? "1 call on this round" : `${n} calls on this round`),
 } as const;
 
 /** A series page (`/markets/btc/5m`): one series' live round, its chart, the ticket and its history. */

@@ -3,16 +3,21 @@
 import type { Asset } from "@kakehiki/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MARKETS } from "@/copy/web";
+import { hues } from "@/kit/account-avatar";
 import { cn } from "@/kit/cn";
+import { useHydrated } from "@/kit/use-hydrated";
 import { liveStream } from "@/live/stream";
 import { formatClock, formatPrice, formatSigned } from "@/markets/format";
 import { pill, readPalette, withAlpha } from "./canvas";
+import type { ChartFace } from "./chart-faces";
 
 /**
  * The Window chart (the product's signature): one round's price against its price to beat. A dashed line at the
  * price to beat, the price green above it and red below with a soft fill, the time left washed out to the right, open
  * and close marks, a pulsing head with its price, and a crosshair readout. Drawn on a canvas from the tab's live
- * stream, redrawn when a second arrives and while the head pulses; the y range eases instead of jumping.
+ * stream, redrawn when a second arrives and while the head pulses; the y range eases instead of jumping. The faces
+ * of everyone who called the round sit on the price at the second they entered (look.md: people and agents competing
+ * on the same line).
  */
 export interface WindowChartProps {
   asset: Asset;
@@ -25,6 +30,8 @@ export interface WindowChartProps {
   ghost?: { startMs: number; endMs: number } | null;
   /** The settled closing price: the head stops at the close mark. */
   close?: number | null;
+  /** The round's calls, drawn as faces on the line (full charts only). */
+  faces?: readonly ChartFace[];
   /** "spark": a card's small line, no labels, no crosshair, no pulse. */
   variant?: "full" | "spark";
   className?: string;
@@ -37,6 +44,22 @@ const PAD = {
 };
 const EASE = 0.18;
 const PULSE_MS = 1_600;
+/** A face's radius, and how far a stream second may be from a call's entry to stand for its price. */
+const FACE_R = 9;
+const FACE_NEAR_MS = 30_000;
+
+/** The price at `at`: the last second at or before it (or the first after), if one is near enough. */
+function priceAt(ms: ArrayLike<number>, price: ArrayLike<number>, at: number): number | null {
+  let lo = 0;
+  let hi = ms.length - 1;
+  if (hi < 0) return null;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((ms[mid] as number) <= at) lo = mid;
+    else hi = mid - 1;
+  }
+  return Math.abs((ms[lo] as number) - at) <= FACE_NEAR_MS ? (price[lo] as number) : null;
+}
 
 export function WindowChart({
   asset,
@@ -46,6 +69,7 @@ export function WindowChart({
   leadInMs,
   ghost = null,
   close = null,
+  faces,
   variant = "full",
   className,
   label,
@@ -54,11 +78,15 @@ export function WindowChart({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<{ x: number; ms: number; price: number } | null>(null);
   const hoverRef = useRef<{ x: number } | null>(null);
+  const [tip, setTip] = useState<{ x: number; y: number; label: string } | null>(null);
+  const hydrated = useHydrated();
+  // Where each face was drawn last frame, for its tooltip.
+  const placedRef = useRef<{ x: number; y: number; face: ChartFace }[]>([]);
   // Props the frame loop reads without restarting it; a change redraws at once.
-  const props = useRef({ asset, startMs, endMs, strike, leadInMs, ghost, close, variant });
+  const props = useRef({ asset, startMs, endMs, strike, leadInMs, ghost, close, faces, variant });
   const kickRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    props.current = { asset, startMs, endMs, strike, leadInMs, ghost, close, variant };
+    props.current = { asset, startMs, endMs, strike, leadInMs, ghost, close, faces, variant };
     kickRef.current();
   });
 
@@ -78,6 +106,17 @@ export function WindowChart({
     let shownPrice = Number.NaN;
     let frame = 0;
     let visible = true;
+    const images = new Map<string, HTMLImageElement>();
+    const imageOf = (src: string) => {
+      let img = images.get(src);
+      if (!img) {
+        img = new Image();
+        img.onload = () => kick();
+        img.src = src;
+        images.set(src, img);
+      }
+      return img;
+    };
 
     const resize = () => {
       const rect = wrap.getBoundingClientRect();
@@ -261,6 +300,57 @@ export function WindowChart({
           pill(ctx, palette, width - pad.right + 8, strikeY, formatPrice(p.strike), "quiet");
       }
 
+      // The faces: each call on the price at the second it entered (a call made before the open sits on the open
+      // mark, on the price to beat), ringed in its side's colour, yours ringed again in pink; a face that would cover
+      // another steps away from it, up for Up and down for Down.
+      const placed: { x: number; y: number; face: ChartFace }[] = [];
+      if (p.variant === "full" && p.faces?.length) {
+        for (const face of p.faces) {
+          const early = face.ms < p.startMs;
+          const v = early ? (p.strike ?? priceAt(ms, price, p.startMs)) : priceAt(ms, price, face.ms);
+          if (v === null || face.ms > p.endMs) continue;
+          const x = xOf(early ? p.startMs : Math.min(face.ms, until));
+          let y = yOf(v);
+          for (let tries = 0; tries < 6; tries += 1) {
+            if (!placed.some((q) => Math.hypot(q.x - x, q.y - y) < FACE_R * 1.7)) break;
+            y += (face.side === "up" ? -1 : 1) * FACE_R * 1.2;
+          }
+          placed.push({ x, y, face });
+          const ring = face.side === "up" ? palette.up : palette.down;
+          if (face.you) {
+            ctx.beginPath();
+            ctx.arc(x, y, FACE_R + 4.5, 0, Math.PI * 2);
+            ctx.strokeStyle = palette.accent;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(x, y, FACE_R + 2, 0, Math.PI * 2);
+          ctx.fillStyle = ring;
+          ctx.fill();
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(x, y, FACE_R, 0, Math.PI * 2);
+          ctx.clip();
+          const img = face.src ? imageOf(face.src) : null;
+          if (img?.complete && img.naturalWidth > 0) {
+            ctx.drawImage(img, x - FACE_R, y - FACE_R, FACE_R * 2, FACE_R * 2);
+          } else if (face.src) {
+            ctx.fillStyle = palette.wash;
+            ctx.fillRect(x - FACE_R, y - FACE_R, FACE_R * 2, FACE_R * 2);
+          } else {
+            const [a, b] = hues(face.seed);
+            const disc = ctx.createLinearGradient(x - FACE_R, y - FACE_R, x + FACE_R, y + FACE_R);
+            disc.addColorStop(0, `hsl(${a} 85% 62%)`);
+            disc.addColorStop(1, `hsl(${b} 80% 48%)`);
+            ctx.fillStyle = disc;
+            ctx.fillRect(x - FACE_R, y - FACE_R, FACE_R * 2, FACE_R * 2);
+          }
+          ctx.restore();
+        }
+      }
+      placedRef.current = placed;
+
       // The head: the newest second, pulsing, with its price.
       let pulsing = false;
       if (last >= first) {
@@ -327,6 +417,9 @@ export function WindowChart({
       if (props.current.variant !== "full") return;
       const rect = canvas.getBoundingClientRect();
       const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const onFace = placedRef.current.findLast((q) => Math.hypot(q.x - x, q.y - y) <= FACE_R + 3);
+      setTip(onFace ? { x: onFace.x, y: onFace.y, label: onFace.face.label } : null);
       const p = props.current;
       const pad = PAD.full;
       const span = p.endMs - p.startMs;
@@ -357,6 +450,7 @@ export function WindowChart({
     const onLeave = () => {
       hoverRef.current = null;
       setHover(null);
+      setTip(null);
       kick();
     };
 
@@ -398,6 +492,23 @@ export function WindowChart({
   return (
     <div ref={wrapRef} className={cn("relative w-full select-none", className)}>
       <canvas ref={canvasRef} role="img" aria-label={label} className="absolute inset-0 touch-pan-y" />
+      {/* Who called reads "You" only in the browser, which knows the account: listed once hydrated. */}
+      {hydrated && variant === "full" && faces?.length ? (
+        <ul className="sr-only" aria-label={MARKETS.callsOnRound(faces.length)}>
+          {faces.map((face) => (
+            <li key={face.key}>{face.label}</li>
+          ))}
+        </ul>
+      ) : null}
+      {tip ? (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute z-2 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 text-body-4 text-neutral1 shadow-short tabular-nums"
+          style={{ left: tip.x, top: tip.y - FACE_R - 8 }}
+        >
+          {tip.label}
+        </div>
+      ) : null}
       {hover && variant === "full" ? (
         <div
           className="pointer-events-none absolute top-0 z-1 -translate-x-1/2 whitespace-nowrap rounded-8 border border-surface3 bg-surface1 px-2 py-1 font-mono text-body-4 text-neutral1 shadow-short"
