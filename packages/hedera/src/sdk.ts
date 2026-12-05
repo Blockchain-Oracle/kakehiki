@@ -3,12 +3,16 @@ import {
   Client,
   ContractExecuteTransaction,
   ContractId,
+  PrecheckStatusError,
   PrivateKey,
   ScheduleCreateTransaction,
+  Status,
   Timestamp,
   TopicCreateTransaction,
   TopicId,
   TopicMessageSubmitTransaction,
+  TransactionId,
+  TransactionReceiptQuery,
 } from "@hiero-ledger/sdk";
 import type { EntityId, Network } from "@kakehiki/core";
 import { type Hex, hexToBytes } from "viem";
@@ -69,6 +73,55 @@ export async function submitTopicMessage(
     chunks: responses.length,
     transactionId: responses[0]?.transactionId.toString() ?? "",
   };
+}
+
+/**
+ * How long a transaction id can be sent (the SDK's default valid duration). Within it, sending the same id again is
+ * safe: the network answers DUPLICATE_TRANSACTION if the first one landed. After it, only the mirror node can say.
+ */
+export const TRANSACTION_VALID_S = 120;
+
+/** A transaction id made before a record's first send and kept for every retry, so a record lands at most once. */
+export function newTransactionId(operator: Operator): string {
+  return TransactionId.generate(AccountId.fromString(operator.accountId)).toString();
+}
+
+/** Seconds since a transaction id's valid start. */
+export function transactionIdAgeS(transactionId: string, nowMs: number): number {
+  const start = TransactionId.fromString(transactionId).validStart;
+  if (!start) throw new Error(`Transaction id ${transactionId} has no valid start`);
+  return nowMs / 1000 - start.seconds.toNumber();
+}
+
+/**
+ * Posts one record (a single chunk, at most 1,024 bytes) under a transaction id chosen beforehand. If that id
+ * already reached consensus (a retry after a lost answer or a restart), returns the first send's sequence number
+ * instead of posting twice.
+ */
+export async function submitRecord(
+  client: Client,
+  topicId: EntityId,
+  message: string,
+  transactionId: string,
+): Promise<{ sequence: number }> {
+  const id = TransactionId.fromString(transactionId);
+  const tx = new TopicMessageSubmitTransaction()
+    .setTopicId(TopicId.fromString(topicId))
+    .setMessage(message)
+    .setMaxChunks(1)
+    .setTransactionId(id)
+    .freezeWith(client);
+  let receipt: Awaited<ReturnType<TransactionReceiptQuery["execute"]>>;
+  try {
+    receipt = await (await tx.execute(client)).getReceipt(client);
+  } catch (error) {
+    if (!(error instanceof PrecheckStatusError && error.status === Status.DuplicateTransaction)) throw error;
+    receipt = await new TransactionReceiptQuery().setTransactionId(id).execute(client);
+  }
+  const sequence = receipt.topicSequenceNumber;
+  if (!sequence)
+    throw new Error(`Record ${transactionId} on ${topicId}: ${receipt.status.toString()}, no sequence`);
+  return { sequence: sequence.toNumber() };
 }
 
 export interface Scheduled {

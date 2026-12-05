@@ -23,9 +23,25 @@ export const saucerPositionManagerAbi = parseAbi([
   "function createAndInitializePoolIfNecessary(address token0, address token1, uint24 fee, uint160 sqrtPriceX96) payable returns (address pool)",
   "function mint(MintParams params) payable returns (uint256 tokenSN, uint128 liquidity, uint256 amount0, uint256 amount1)",
   "function refundETH() payable",
+  "struct DecreaseLiquidityParams { uint256 tokenSN; uint128 liquidity; uint256 amount0Min; uint256 amount1Min; uint256 deadline; }",
+  "struct CollectParams { uint256 tokenSN; address recipient; uint128 amount0Max; uint128 amount1Max; }",
+  "function decreaseLiquidity(DecreaseLiquidityParams params) payable returns (uint256 amount0, uint256 amount1)",
+  "function collect(CollectParams params) payable returns (uint256 amount0, uint256 amount1)",
+  "function burn(uint256 tokenSN) payable",
+  "function unwrapWHBAR(uint256 amountMinimum, address recipient) payable",
+  "function sweepToken(address token, uint256 amountMinimum, address recipient) payable",
   "function positions(uint256 tokenSN) view returns (address token0, address token1, uint24 fee, int24 tickLower, int24 tickUpper, uint128 liquidity, uint256 feeGrowthInside0LastX128, uint256 feeGrowthInside1LastX128, uint128 tokensOwed0, uint128 tokensOwed1)",
   "function nft() view returns (address)",
   "event IncreaseLiquidity(uint256 indexed tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)",
+]);
+
+/** The V2 SwapRouter (Uniswap V3 periphery's): selectors checked in the deployed bytecode on testnet, 5 Dec. */
+export const saucerRouterAbi = parseAbi([
+  "struct ExactInputSingleParams { address tokenIn; address tokenOut; uint24 fee; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }",
+  "function exactInputSingle(ExactInputSingleParams params) payable returns (uint256 amountOut)",
+  "function multicall(bytes[] data) payable returns (bytes[] results)",
+  "function unwrapWHBAR(uint256 amountMinimum, address recipient) payable",
+  "function refundETH() payable",
 ]);
 
 export const saucerPoolAbi = parseAbi([
@@ -123,6 +139,103 @@ export async function readWhbarUsdcPool(network: Network): Promise<WhbarUsdcPool
     liquidity,
     observationCardinalityNext,
   };
+}
+
+/** A pool fee tier in hundredths of a basis point (1500 = 0.15%), as Uniswap V3 counts it. */
+const FEE_DENOMINATOR = 1_000_000n;
+
+export interface PriceMove {
+  /** Which token goes in to move the price there: the pool's raw price rises when token1 goes in. */
+  tokenIn: "token0" | "token1";
+  /** What goes in, the pool's fee included, rounded up. */
+  amountIn: bigint;
+  /** What comes out, rounded down. */
+  amountOut: bigint;
+}
+
+/**
+ * The trade that moves a pool from `from` to `to` (both √price × 2^96) through `liquidity`, assuming that liquidity
+ * holds across the move (one position, no tick with other liquidity in between): Uniswap V3's swap-step formulas.
+ * The swap itself carries `to` as its price limit, so it stops there whatever this estimate is off by.
+ */
+export function tradeToPrice(liquidity: bigint, from: bigint, to: bigint, fee: number): PriceMove {
+  if (liquidity === 0n || from === to) return { tokenIn: "token1", amountIn: 0n, amountOut: 0n };
+  const withFee = (net: bigint) => {
+    const keep = FEE_DENOMINATOR - BigInt(fee);
+    return (net * FEE_DENOMINATOR + keep - 1n) / keep;
+  };
+  const [lo, hi] = from < to ? [from, to] : [to, from];
+  const amount0 = (liquidity * Q96 * (hi - lo)) / (hi * lo);
+  const amount1 = (liquidity * (hi - lo)) / Q96;
+  return to > from
+    ? { tokenIn: "token1", amountIn: withFee(amount1 + 1n), amountOut: amount0 }
+    : { tokenIn: "token0", amountIn: withFee(amount0 + 1n), amountOut: amount1 };
+}
+
+/** √(1.0001^tick) × 2^96, for the range edges of a position. */
+export function tickToSqrtPriceX96(tick: number): bigint {
+  return BigInt(Math.round(Math.sqrt(1.0001 ** tick) * Number(Q96)));
+}
+
+/**
+ * A position mint's gas limit. The relay can't estimate a mint (its EVM gives the new NFT another serial), and a
+ * first mint to an account also pays the NFT's automatic association as gas: 719,300 of 1,477,079 (spike.md #18).
+ */
+export const SAUCER_MINT_GAS = 2_200_000n;
+
+/** A range `rangeBps` either side of a dollar price of HBAR, rounded outward to the pool's tick spacing. */
+export function rangeTicks(
+  usdPerHbar: number,
+  rangeBps: number,
+  spacing: number,
+  whbarIsToken0: boolean,
+): { tickLower: number; tickUpper: number } {
+  const centre = usdPerHbarToTick(usdPerHbar, whbarIsToken0);
+  const halfWidth = Math.log(1 + rangeBps / 10_000) / Math.log(1.0001);
+  return {
+    tickLower: Math.floor((centre - halfWidth) / spacing) * spacing,
+    tickUpper: Math.ceil((centre + halfWidth) / spacing) * spacing,
+  };
+}
+
+/** The dollar prices of HBAR at a range's edges, low first (tick order flips with the token order). */
+export function rangeUsd(tickLower: number, tickUpper: number, whbarIsToken0: boolean): [number, number] {
+  const a = tickToUsdPerHbar(tickLower, whbarIsToken0);
+  const b = tickToUsdPerHbar(tickUpper, whbarIsToken0);
+  return a < b ? [a, b] : [b, a];
+}
+
+/** Uniswap V3's LiquidityAmounts, in floating point: what `liquidity` in [tickLower, tickUpper] holds at `sqrtPriceX96`. */
+export function amountsForLiquidity(
+  sqrtPriceX96: bigint,
+  tickLower: number,
+  tickUpper: number,
+  liquidity: bigint,
+): { amount0: bigint; amount1: bigint } {
+  const [s, a, b] = sqrtRange(sqrtPriceX96, tickLower, tickUpper);
+  const l = Number(liquidity);
+  const amount0 = s < b ? l * (1 / Math.max(s, a) - 1 / b) : 0;
+  const amount1 = s > a ? l * (Math.min(s, b) - a) : 0;
+  return { amount0: BigInt(Math.floor(amount0)), amount1: BigInt(Math.floor(amount1)) };
+}
+
+/** The most liquidity `amount0` and `amount1` can add in [tickLower, tickUpper] at `sqrtPriceX96`. */
+export function liquidityForAmounts(
+  sqrtPriceX96: bigint,
+  tickLower: number,
+  tickUpper: number,
+  amount0: bigint,
+  amount1: bigint,
+): bigint {
+  const [s, a, b] = sqrtRange(sqrtPriceX96, tickLower, tickUpper);
+  const from0 = (lo: number, hi: number) => Number(amount0) / (1 / lo - 1 / hi);
+  const from1 = (lo: number, hi: number) => Number(amount1) / (hi - lo);
+  const l = s <= a ? from0(a, b) : s >= b ? from1(a, b) : Math.min(from0(s, b), from1(a, s));
+  return BigInt(Math.floor(l));
+}
+
+function sqrtRange(sqrtPriceX96: bigint, tickLower: number, tickUpper: number): [number, number, number] {
+  return [Number(sqrtPriceX96) / Number(Q96), 1.0001 ** (tickLower / 2), 1.0001 ** (tickUpper / 2)];
 }
 
 function isqrt(value: bigint): bigint {

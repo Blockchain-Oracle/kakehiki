@@ -27,8 +27,10 @@ import {
   observationToNumber,
   PRIORITY,
   publicClient,
+  rangeTicks,
   readChainlink,
   readWhbarUsdcPool,
+  SAUCER_MINT_GAS,
   saucerFactoryAbi,
   saucerPoolAbi,
   saucerPositionManagerAbi,
@@ -37,7 +39,6 @@ import {
   tinycentsToTinybars,
   untilMirrored,
   usdPerHbarToSqrtPriceX96,
-  usdPerHbarToTick,
   WHBAR_DECIMALS,
   weibarsToHbar,
   whbarUsdcPoolKey,
@@ -64,13 +65,6 @@ const HBAR_HEADROOM_PERCENT = 2n;
 /** HBAR the owner keeps for gas after paying for the pool. */
 const GAS_RESERVE_TINYBARS = 5n * 10n ** 8n;
 const DEADLINE_S = 600;
-/**
- * The relay can't estimate a position mint (its simulation gives the NFT a different serial and reverts), so the
- * mint goes with a fixed limit. Measured on testnet (tx 0xc04d307b…, out of gas at 1.5M): the pool mint 344k, the
- * HTS NFT mint 283k, and the NFT's transfer to an account not yet associated with it 719k (the automatic
- * association is charged as gas). Hedera charges at least 80% of the limit, so it stays close to that.
- */
-const MINT_GAS = 2_200_000n;
 
 const { values } = parseArgs({
   options: {
@@ -195,10 +189,7 @@ const spacing = await client.readContract({
   functionName: "feeAmountTickSpacing",
   args: [key.fee],
 });
-const centre = usdPerHbarToTick(pool.usdPerHbar, key.whbarIsToken0);
-const halfWidth = Math.log(1 + rangePct / 100) / Math.log(1.0001);
-const tickLower = Math.floor((centre - halfWidth) / spacing) * spacing;
-const tickUpper = Math.ceil((centre + halfWidth) / spacing) * spacing;
+const { tickLower, tickUpper } = rangeTicks(pool.usdPerHbar, rangePct * 100, spacing, key.whbarIsToken0);
 const s = Number(pool.sqrtPriceX96) / 2 ** 96;
 const sLower = 1.0001 ** (tickLower / 2);
 const sUpper = 1.0001 ** (tickUpper / 2);
@@ -271,7 +262,7 @@ const minted = report(
         ],
       ],
       value: tinybarsToWeibars(value),
-      gas: MINT_GAS,
+      gas: SAUCER_MINT_GAS,
     },
     PRIORITY.admin,
   ),

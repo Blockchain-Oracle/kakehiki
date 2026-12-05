@@ -93,6 +93,35 @@ export async function tinycentsToTinybars(network: Network, tinycents: bigint): 
   return current > next ? current : next;
 }
 
+const transactionsSchema = z.object({
+  transactions: z.array(z.object({ consensus_timestamp: z.string(), result: z.string(), name: z.string() })),
+});
+const topicMessageSchema = z.object({ topic_id: entityId, sequence_number: z.number().int() });
+
+/**
+ * Where a topic message sent under `transactionId` landed: its sequence number, `"failed"` when the network took
+ * the transaction but refused it, or null when the mirror node has no such transaction (it never reached consensus).
+ */
+export async function topicMessageByTransaction(
+  network: Network,
+  topicId: EntityId,
+  transactionId: string,
+): Promise<number | "failed" | null> {
+  const [account, validStart] = transactionId.split("@");
+  if (!account || !validStart) throw new Error(`Not a transaction id: ${transactionId}`);
+  const found = await mirrorGet(
+    network,
+    `/transactions/${account}-${validStart.replace(".", "-")}`,
+    transactionsSchema,
+  );
+  const tx = found?.transactions.find((t) => t.name === "CONSENSUSSUBMITMESSAGE");
+  if (!tx) return null;
+  if (tx.result !== "SUCCESS") return "failed";
+  const message = await mirrorGet(network, `/topics/messages/${tx.consensus_timestamp}`, topicMessageSchema);
+  if (!message || message.topic_id !== topicId) return "failed";
+  return message.sequence_number;
+}
+
 /** Repeats `read` until it returns a value; fails after `timeoutMs`. */
 export async function untilMirrored<T>(
   what: string,
