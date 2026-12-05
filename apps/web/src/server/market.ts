@@ -1,4 +1,11 @@
-import { type Asset, type Cadence, currentDeployment, type Network, PRICE_RULES } from "@kakehiki/core";
+import {
+  type Asset,
+  CADENCES,
+  type Cadence,
+  currentDeployment,
+  type Network,
+  PRICE_RULES,
+} from "@kakehiki/core";
 import {
   type CallRow,
   houseAddress,
@@ -126,4 +133,88 @@ export async function readBoard(net: Network, nowMs = Date.now()): Promise<Board
     calls,
     house,
   };
+}
+
+/** A finished round of a series: its prices, and what the chain did with it when anyone traded it. */
+export interface PastRound extends Window {
+  open: StrikeView | null;
+  close: StrikeView | null;
+  /** On chain only when someone called it. */
+  idx: number | null;
+  status: "open" | "settled" | "voided" | null;
+  upWon: boolean | null;
+  positionCount: number;
+  /** The settle (or void) transaction. */
+  finishedTx: string | null;
+}
+
+export interface SeriesPage {
+  rounds: PastRound[];
+  /** The cursor for the next (older) page: the end of the oldest round shown; null when there's nothing older. */
+  before: number | null;
+}
+
+export const PAST_PAGE = 20;
+const SERIES_CALLS = 20;
+
+/**
+ * A series' finished rounds, newest first, 20 a page, from the clock rather than the chain: every round has its
+ * opening and closing price (on chain when someone traded it, else the archiver's signed proof), so a quiet hour still
+ * shows its results. Rounds before the first recorded price are left out, and paging stops there.
+ */
+export async function readPast(
+  net: Network,
+  asset: Asset,
+  cadence: Cadence,
+  beforeMs: number,
+  limit = PAST_PAGE,
+): Promise<SeriesPage> {
+  const database = db();
+  const version = currentDeployment(net)?.version ?? null;
+  const len = CADENCES[cadence] * 1000;
+  const lastEnd = Math.floor(beforeMs / len) * len;
+  const windows: Window[] = Array.from({ length: limit }, (_, i) => ({
+    startMs: lastEnd - (i + 1) * len,
+    endMs: lastEnd - i * len,
+  }));
+  const boundaries = [lastEnd, ...windows.map((w) => w.startMs)].map((boundaryMs) => ({ asset, boundaryMs }));
+  const [strikes, roundRows] = await Promise.all([
+    strikesAt(database, net, version, boundaries, PRICE_RULES.windowMs),
+    version
+      ? roundsStarting(
+          database,
+          net,
+          version,
+          windows.map((w) => w.startMs),
+        )
+      : Promise.resolve([]),
+  ]);
+  const strikeOf = new Map(strikes.map((s) => [s.boundaryMs, s]));
+  const roundOf = new Map(
+    roundRows.filter((r) => r.asset === asset && r.cadence === cadence).map((r) => [r.startMs, r]),
+  );
+  const rounds = windows
+    .map((w): PastRound => {
+      const r = roundOf.get(w.startMs);
+      return {
+        ...w,
+        open: strikeView(strikeOf.get(w.startMs)),
+        close: strikeView(strikeOf.get(w.endMs)),
+        idx: r?.idx ?? null,
+        status: r?.status ?? null,
+        upWon: r?.upWon ?? null,
+        positionCount: r?.positionCount ?? 0,
+        finishedTx: r?.finishedTx ?? null,
+      };
+    })
+    .filter((r) => r.open !== null || r.close !== null || r.idx !== null);
+  const oldest = rounds.at(-1);
+  return { rounds, before: rounds.length === limit && oldest ? oldest.startMs : null };
+}
+
+/** The latest calls on one series, any owner, newest first: the series page's Activity tab. */
+export async function readSeriesCalls(net: Network, asset: Asset, cadence: Cadence): Promise<CallRow[]> {
+  const version = currentDeployment(net)?.version ?? null;
+  if (!version) return [];
+  return latestCalls(db(), net, version, SERIES_CALLS, { asset, cadence });
 }
