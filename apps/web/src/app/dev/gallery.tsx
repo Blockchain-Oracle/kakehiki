@@ -10,6 +10,7 @@ import { Segmented } from "@/kit/segmented";
 import { Modal, Sheet } from "@/kit/sheet";
 import { Switch } from "@/kit/switch";
 import { Tooltip } from "@/kit/tooltip";
+import { pageStatus, usePageStatus } from "@/live/page-status";
 import { notify } from "@/shell/alerts";
 
 const VARIANTS: ButtonVariant[] = ["default", "branded", "critical", "warning"];
@@ -22,6 +23,7 @@ export function Gallery() {
   const [segment, setSegment] = useState<"a" | "b" | "c">("a");
   const [modal, setModal] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const { maintenance } = usePageStatus();
 
   return (
     <main className="mx-auto flex max-w-[1200px] flex-col gap-10 px-4 py-10">
@@ -117,6 +119,17 @@ export function Gallery() {
             }
           >
             Critical alert
+          </Button>
+        </div>
+      </Block>
+
+      <Block title="Page notices (the data layer sets these)">
+        <div className="flex flex-wrap gap-2">
+          <Button emphasis="secondary" onClick={() => pageStatus.setMaintenance(!maintenance)}>
+            {maintenance ? "End maintenance" : "Maintenance"}
+          </Button>
+          <Button emphasis="secondary" onClick={() => pageStatus.rateLimited(30)}>
+            Rate-limited 30 s
           </Button>
         </div>
       </Block>
