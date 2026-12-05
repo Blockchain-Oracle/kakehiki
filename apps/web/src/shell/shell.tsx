@@ -1,6 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 import { NAV } from "@/copy/web";
 import { TooltipProvider } from "@/kit/tooltip";
+import { CallResults } from "@/markets/call-results";
 import { CommandPalette } from "./command-palette";
 import { Nav } from "./nav";
 import { NetworkSwitchProvider } from "./network-switch";
@@ -16,6 +17,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <ShellStateProvider>
         <NetworkSwitchProvider>
           <SettingsSync />
+          <CallResults />
           {/* The first stop for the keyboard: past the nav's nine stops to the page. */}
           <a
             href="#content"
