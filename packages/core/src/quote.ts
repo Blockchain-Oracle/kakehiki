@@ -163,3 +163,33 @@ export function liveAsk(input: {
   );
   return { price, fairUp: fair, spread };
 }
+
+/**
+ * A side's next-lane price, as `RoundBook._nextAsk`: fair Up is one half plus the series' tie tilt (Up wins ties,
+ * D38), then the House's spread and the book's skew.
+ */
+export function nextAsk(input: {
+  up: boolean;
+  tilt: number;
+  spread: number;
+  skew: { premium: number; discount: number };
+}): number {
+  const fair = 0.5 + input.tilt;
+  return ask(
+    input.up ? fair : 1 - fair,
+    input.spread,
+    input.skew.premium,
+    input.skew.discount,
+    MARKET.floorPrice,
+    MARKET.ceilingPrice,
+  );
+}
+
+/** How much more a side can pay out in this round, as `RoundBook._sideRoom`: the cap plus cash in, less what it owes. */
+export function sideRoom(book: Book, up: boolean, perSide: number): number {
+  const cost = (up ? book.payUp + book.pendUp : book.payDown + book.pendDown) + book.paidOut;
+  return Math.max(perSide + book.stakesIn - cost, 0);
+}
+
+/** An empty book: a round nobody has touched yet. */
+export const EMPTY_BOOK: Book = { payUp: 0, payDown: 0, pendUp: 0, pendDown: 0, stakesIn: 0, paidOut: 0 };

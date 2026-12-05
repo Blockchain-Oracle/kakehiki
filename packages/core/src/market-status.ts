@@ -1,4 +1,5 @@
 import type { Asset } from "./assets";
+import type { Cadence } from "./market";
 
 /**
  * The `market_status` row the worker writes every 5 s per network, as the web app reads it: the oracle and Chainlink
@@ -41,8 +42,30 @@ export interface VaultStatus {
   readAtMs: number;
 }
 
+/**
+ * A running or upcoming round's book as `RoundBook.rounds(idx)` holds it (USDC base units): what its skew and the
+ * room left on each side are worked out from. Only rounds someone has touched have one.
+ */
+export interface RoundBookStatus {
+  idx: number;
+  payUp: string;
+  payDown: string;
+  pendUp: string;
+  pendDown: string;
+  stakesIn: string;
+  paidOut: string;
+  openStake: string;
+  count: number;
+}
+
+/** The key of a round in `books`: its series and start (ms), as `btc-5m-1764950400000`. */
+export const bookKey = (asset: Asset, cadence: Cadence, startMs: number): string =>
+  `${asset}-${cadence}-${startMs}`;
+
 export interface MarketStatusData {
   assets: Record<Asset, AssetStatus>;
   vault: VaultStatus | null;
+  /** The live and next rounds' books, read from the chain with the vault. */
+  books: Record<string, RoundBookStatus>;
   contracts: unknown;
 }
