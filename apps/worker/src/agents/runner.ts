@@ -418,7 +418,6 @@ export class AgentRunner {
     }
 
     const usages: { purpose: string; usage: Usage }[] = [];
-    let verdict: Verdict;
     if (!ownerAsked) {
       const triage = await worthDeciding(ctx);
       usages.push({ purpose: "check", usage: triage.usage });
@@ -447,7 +446,7 @@ export class AgentRunner {
     }
     const made = await decideCall(ctx);
     usages.push({ purpose: "decide", usage: made.usage });
-    verdict = made.verdict;
+    const verdict: Verdict = made.verdict;
     const ruling = rule(ctx, verdict, { floatHbar, houseHolding });
     const call = ruling.call;
     const market = call
@@ -626,7 +625,7 @@ export class AgentRunner {
   /** An ask its owner approved: the agent sends it now if the round is still open, under a new decision record. */
   async approve(askId: string, surface: string): Promise<{ ok: boolean; reason: string }> {
     const [ask] = await this.db.select().from(schema.agentAsks).where(eq(schema.agentAsks.id, askId));
-    if (!ask || ask.state !== "approved") return { ok: false, reason: "not approved" };
+    if (ask?.state !== "approved") return { ok: false, reason: "not approved" };
     const live = this.live.get(ask.agentId);
     if (!live) return { ok: false, reason: "agent not running" };
     const call = ask.action as unknown as NonNullable<Ruling["call"]> & { roundKey: string };

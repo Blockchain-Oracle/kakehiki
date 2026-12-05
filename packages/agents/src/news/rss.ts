@@ -103,7 +103,11 @@ export async function readFeeds(
   const seen = new Set<string>();
   const headlines = results
     .flat()
-    .filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true)))
+    .filter((h) => {
+      if (seen.has(h.id)) return false;
+      seen.add(h.id);
+      return true;
+    })
     .sort((a, b) => b.publishedMs - a.publishedMs);
   return { headlines, failed };
 }
