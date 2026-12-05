@@ -18,16 +18,15 @@ export const MENU_SECTIONS = { app: "App", about: "Kakehiki" } as const;
 export const NETWORK = {
   badge: "Testnet",
   badgeLabel: "You're on Testnet",
-  badgeBody: "Test HBAR and test USDC from the faucet. Nothing here costs real money.",
+  badgeBody: "Test HBAR and test USDC. Nothing here costs real money.",
   banner: "You're on Testnet",
   settings: "Network settings",
   pageTitle: "Network",
-  testnetBlurb: "Test money from the faucet, every market open",
+  testnetBlurb: "Test money, every market open",
   mainnetBlurb: "Real HBAR and USDC from your own wallet",
   current: "Current network",
   confirmTitle: "Switch to Mainnet?",
-  confirmBody:
-    "Mainnet uses real HBAR and USDC from your own wallet. Its markets open once the vault is funded; until then you can look around, and switch back any time.",
+  confirmBody: "Trades and agents use real money.",
   confirm: "Switch to Mainnet",
   stay: "Stay on Testnet",
   switchTo: (name: string) => `Switch to ${name}`,
@@ -75,6 +74,7 @@ export const PALETTE = {
   placeholder: "Search Kakehiki",
   groups: { places: "Go to", settings: "Settings", network: "Network" },
   empty: "No results found.",
+  current: "Current",
   open: "Open",
   close: "Close",
   themeTo: (name: string) => `${name} theme`,
@@ -94,38 +94,22 @@ export const PALETTE = {
 } as const;
 
 /**
- * The places that open in a later stage, until then saying what each will do (acceptance S02, Shell): the tab is
- * there from the start, so the nav never changes shape under a returning visitor.
+ * The places that open in a later stage, until then saying in one line what each will do (acceptance S02, Shell):
+ * the tab is there from the start, so the nav never changes shape under a returning visitor.
  */
 export const PLACES_AHEAD = {
-  badge: "Opening soon",
   cta: "Go to Markets",
   agents: {
     title: "Agents",
-    promise: "Make agents that call rounds and run DeFi jobs for you, within the limits you set.",
-    points: [
-      "Pick a kind: round caller, news trader, DCA, order manager or guardian",
-      "Give it a budget; it asks you first whenever you want it to",
-      "Every decision is written to Hedera before it acts, and ranked on the leaderboard",
-    ],
+    line: "Opening soon: make agents that call rounds and run DeFi jobs for you, within the limits you set.",
   },
   borrow: {
     title: "Borrow",
-    promise: "Borrow USDC against your HBAR, with a guardian agent watching the loan.",
-    points: [
-      "Supply HBAR and borrow USDC against it",
-      "See your health and liquidation price as they move",
-      "A guardian adds collateral or repays before it gets close",
-    ],
+    line: "Opening soon: borrow USDC against your HBAR, with a guardian agent watching the loan.",
   },
   treasury: {
     title: "Treasury",
-    promise: "Shared money that moves only when enough of its owners sign.",
-    points: [
-      "Choose the owners and how many must sign",
-      "A treasury agent proposes payments and swaps, each with its reason",
-      "Every owner signs from their own wallet, and large moves always wait for them",
-    ],
+    line: "Opening soon: shared money that moves only when enough of its owners sign.",
   },
 } as const;
 
@@ -136,5 +120,7 @@ export const SYSTEM = {
   errorBody: "Nothing was sent. Calls already placed and agents already running carry on as usual.",
   retry: "Retry",
   backToMarkets: "Go to Markets",
+  /** An action that needs the network, while the browser is offline. */
+  offline: "Offline",
   digest: (id: string) => `Reference ${id}`,
 } as const;

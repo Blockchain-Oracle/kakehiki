@@ -1,12 +1,14 @@
 "use client";
 
-import { NETWORK_NAMES, type Network } from "@kakehiki/core";
+import { condition, marketLive, NETWORK_NAMES, type Network } from "@kakehiki/core";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NETWORK } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { Modal } from "@/kit/sheet";
+import { useIsPhone } from "@/kit/use-media-query";
 import { deviceSettings } from "@/settings/store";
+import { useShell } from "./shell-state";
 
 /**
  * Switching network, from Settings, the testnet badge or the palette. Going to Mainnet asks first, since its money
@@ -30,6 +32,8 @@ const SwitchContext = createContext<NetworkSwitch | null>(null);
 
 export function NetworkSwitchProvider({ children }: { children: ReactNode }) {
   const [confirming, setConfirming] = useState(false);
+  const phone = useIsPhone();
+  const { closePanel } = useShell();
 
   const switchTo = useCallback((to: Network) => {
     if (deviceSettings.get().network === to) return;
@@ -42,10 +46,12 @@ export function NetworkSwitchProvider({ children }: { children: ReactNode }) {
   const requestSwitch = useCallback(
     (to: Network) => {
       if (deviceSettings.get().network === to) return;
-      if (to === "mainnet") setConfirming(true);
-      else switchTo(to);
+      if (to !== "mainnet") return switchTo(to);
+      // On a phone the panel is a sheet too: close it rather than stack a second sheet on it.
+      if (phone) closePanel();
+      setConfirming(true);
     },
-    [switchTo],
+    [switchTo, phone, closePanel],
   );
 
   const value = useMemo(() => ({ requestSwitch }), [requestSwitch]);
@@ -56,7 +62,11 @@ export function NetworkSwitchProvider({ children }: { children: ReactNode }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={NETWORK.confirmTitle}
-        description={NETWORK.confirmBody}
+        description={
+          marketLive("mainnet")
+            ? NETWORK.confirmBody
+            : `${NETWORK.confirmBody} ${condition("network-not-live", "mainnet").copy}.`
+        }
       >
         <div className="flex flex-col gap-2">
           <Button
