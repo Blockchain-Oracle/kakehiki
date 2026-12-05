@@ -29,6 +29,7 @@ import { CopyButton } from "@/kit/copy-button";
 import { IconButton } from "@/kit/icon-button";
 import { LOGO_DATA } from "@/kit/logo-data";
 import { useOnline } from "@/live/online";
+import { AccountNeedsYou } from "@/markets/needs-you-strip";
 import { useDeviceSettings } from "@/settings/store";
 import { useMoney } from "@/settings/use-money";
 import { getTestFunds, nextTopUp } from "@/wallet/account-actions";
@@ -224,6 +225,8 @@ export function AccountPage({ account }: { account: ActiveAccount }) {
       {accountId || snapshot.data === null ? (
         <ReadinessCard account={account} snapshot={snapshot.data} />
       ) : null}
+
+      {accountId ? <AccountNeedsYou net={network} account={account} className="mt-4" /> : null}
 
       {accountId ? <LatestActivity accountId={accountId} /> : null}
 

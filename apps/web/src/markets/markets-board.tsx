@@ -16,6 +16,7 @@ import { formatAgo } from "./format";
 import { HeroCard, HeroSkeleton } from "./hero-card";
 import { LatestCalls } from "./latest-calls";
 import { seriesHref } from "./model";
+import { AccountNeedsYou } from "./needs-you-strip";
 import { SeriesCard, SeriesCardSkeleton } from "./series-card";
 import { freshStatus, type SeriesNow, seriesNow } from "./series-now";
 import { blocked, laneLine } from "./stop-copy";
@@ -89,6 +90,7 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
 
       <div className="grid gap-6 xxl:grid-cols-[minmax(0,1fr)_360px] xxl:items-start">
         <div className="flex min-w-0 flex-col gap-6">
+          {hydrated && active ? <AccountNeedsYou net={net} account={active} /> : null}
           {hero ? (
             <HeroCard
               series={hero}
