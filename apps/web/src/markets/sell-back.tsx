@@ -10,6 +10,7 @@ import { useMoneyAction } from "@/flow/use-money-action";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
+import { Parts, partsOf } from "@/kit/parts";
 import { Modal } from "@/kit/sheet";
 import { useOnline } from "@/live/online";
 import { notify } from "@/shell/alerts";
@@ -349,8 +350,8 @@ export function SellBack({
               <p className="text-heading-3 text-neutral1 tabular-nums">
                 {hold ? formatUsdc(hold.proceeds) : "—"}
               </p>
-              <p className="truncate text-body-3 text-neutral2">
-                {REVIEW.amountLine(side, position.asset, window)}
+              <p className="text-body-3 text-neutral2">
+                <Parts parts={partsOf(REVIEW.amountLine(side, position.asset, window))} />
               </p>
             </div>
             <AssetLogo asset={position.asset} className="size-10" />

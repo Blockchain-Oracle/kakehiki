@@ -6,6 +6,7 @@ import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { cn } from "@/kit/cn";
+import { Parts } from "@/kit/parts";
 import { caller } from "./chart-faces";
 import { formatPays, formatUsdc } from "./format";
 import { seriesHref } from "./model";
@@ -119,9 +120,15 @@ export function CallList({
                 <span className="text-right text-body-3 text-neutral1 tabular-nums">
                   {formatUsdc(call.stake)}
                 </span>
-                <span className="truncate text-body-4 text-neutral2">
-                  {who} · {MARKETS.lane[call.lane]}
-                  {byHouse ? ` · ${MARKETS.filledByHouse}` : ""} · {clock.ago(call.enteredAtMs, nowMs)}
+                <span className="min-w-0 text-body-4 text-neutral2">
+                  <Parts
+                    parts={[
+                      who,
+                      MARKETS.lane[call.lane],
+                      byHouse && MARKETS.filledByHouse,
+                      clock.ago(call.enteredAtMs, nowMs),
+                    ]}
+                  />
                 </span>
                 <span className="text-right text-body-4 text-neutral2 tabular-nums">
                   {MARKETS.pays(formatPays(pays))}

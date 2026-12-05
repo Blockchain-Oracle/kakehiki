@@ -581,6 +581,8 @@ export const MARKETS = {
   callRound: (asset: string, cadence: string, time: string) => `${asset} ${cadence} ${time}`,
   you: "You",
   filledByHouse: "Filled by the House",
+  /** A card's stop when the hero above already says it in full (a hold, a pause): said once, not on every card. */
+  stopSaidAbove: "Not taking calls · see above",
   house: "House",
   lane: { live: "live", next: "next" } as const,
   notUpdating: (age: string) => `Not updating · last price ${age} ago`,

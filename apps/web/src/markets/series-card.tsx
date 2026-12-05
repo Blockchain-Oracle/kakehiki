@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { cn } from "@/kit/cn";
+import { Parts, partsOf } from "@/kit/parts";
 import { AssetLogo } from "./asset-logo";
 import { EndsIn } from "./ends-in";
 import { formatPercent, formatPrice } from "./format";
@@ -22,11 +23,14 @@ export function SeriesCard({
   series,
   nowMs,
   blocked,
+  said = false,
   line,
 }: {
   series: SeriesNow;
   nowMs: number;
   blocked: Condition | null;
+  /** The stop is the hero's own, said in full there: the card only points at it. */
+  said?: boolean;
   line: string;
 }) {
   const clock = useClock();
@@ -53,8 +57,8 @@ export function SeriesCard({
               {asset}
             </Link>
           </h3>
-          <p className="truncate text-body-4 text-neutral2 tabular-nums">
-            {cadenceLabel} · {clock.window(live.startMs, live.endMs)}
+          <p className="text-body-4 text-neutral2 tabular-nums">
+            <Parts parts={[cadenceLabel, clock.window(live.startMs, live.endMs)]} />
           </p>
         </div>
         <EndsIn endMs={live.endMs} nowMs={nowMs} short className="ml-auto text-body-3" />
@@ -83,8 +87,10 @@ export function SeriesCard({
         label={MARKETS.seeSeries(asset, cadenceLabel)}
       />
 
-      <SideButtons series={series} stop={blocked} />
-      <p className="truncate text-body-4 text-neutral2 tabular-nums">{line}</p>
+      <SideButtons series={series} stop={blocked} said={said} />
+      <p className="text-body-4 text-neutral2 tabular-nums">
+        <Parts parts={partsOf(line)} />
+      </p>
     </article>
   );
 }

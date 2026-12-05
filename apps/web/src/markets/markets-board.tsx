@@ -1,6 +1,6 @@
 "use client";
 
-import { type Cadence, type EntityId, entityIdToEvmAddress } from "@kakehiki/core";
+import { type Cadence, type ConditionId, type EntityId, entityIdToEvmAddress } from "@kakehiki/core";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useClock } from "@/clock/use-clock";
@@ -25,6 +25,15 @@ import { blocked, laneLine } from "./stop-copy";
 import { useBoard } from "./use-board";
 
 type CadenceFilter = "all" | Cadence;
+
+/** Stops that hold every series at once: said in full once, in the hero, and pointed at from each card. */
+const WIDE_STOPS: ReadonlySet<ConditionId> = new Set<ConditionId>([
+  "network-not-live",
+  "maintenance",
+  "house-holding",
+  "house-paused",
+  "oracle-stale",
+]);
 
 /** No message from the stream for this long, and the page says it isn't updating. */
 const SILENT_MS = 60_000;
@@ -53,6 +62,7 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
   const status = freshStatus(board, view);
   const all = board.series.map((s) => seriesNow(board, s, view, nowMs));
   const hero = busiest(all);
+  const heroStop = hero ? blocked(hero, net, status, nowMs, clock) : null;
   const count = (c: Cadence | null) =>
     all.filter((s) => c === null || s.cadence === c).reduce((sum, s) => sum + s.calls, 0);
   const shown = all.filter((s) => cadence === "all" || s.cadence === cadence);
@@ -91,7 +101,7 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
               series={hero}
               net={net}
               nowMs={nowMs}
-              blocked={blocked(hero, net, status, nowMs, clock)}
+              blocked={heroStop}
               line={laneLine(hero, nowMs, clock)}
               visitor={hydrated && !restoring && active === null}
               faces={faces(
@@ -121,15 +131,20 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
               />
             </div>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {shown.map((s) => (
-                <SeriesCard
-                  key={`${s.asset}-${s.cadence}`}
-                  series={s}
-                  nowMs={nowMs}
-                  blocked={blocked(s, net, status, nowMs, clock)}
-                  line={laneLine(s, nowMs, clock)}
-                />
-              ))}
+              {shown.map((s) => {
+                const stop = blocked(s, net, status, nowMs, clock);
+                return (
+                  <SeriesCard
+                    key={`${s.asset}-${s.cadence}`}
+                    series={s}
+                    nowMs={nowMs}
+                    blocked={stop}
+                    // A stop over every series (a hold, a pause) in the hero's own words: the hero says it in full.
+                    said={stop !== null && WIDE_STOPS.has(stop.id) && stop.copy === heroStop?.copy}
+                    line={laneLine(s, nowMs, clock)}
+                  />
+                );
+              })}
             </div>
           </section>
         </div>

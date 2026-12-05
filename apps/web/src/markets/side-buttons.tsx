@@ -26,6 +26,7 @@ export function SideButtons({
   size = "card",
   fix,
   tour = false,
+  said = false,
 }: {
   series: SeriesNow;
   stop: Condition | null;
@@ -34,18 +35,20 @@ export function SideButtons({
   fix?: React.ReactNode;
   /** The first-run tour's "Call a round" points here, only while the buttons take a call. */
   tour?: boolean;
+  /** The stop is said in full nearby (the hero above the cards): a short line in its place. */
+  said?: boolean;
 }) {
   if (stop) {
     return (
       <div data-tour-slot={tour ? "call" : undefined} className="relative z-1 flex flex-col gap-2">
         <p
-          role="status"
+          role={said ? undefined : "status"}
           className={cn(
             "flex items-center justify-center rounded-16 bg-surface2 px-3 text-center text-neutral2",
             size === "hero" ? "min-h-14 text-body-3" : "min-h-10 text-body-4",
           )}
         >
-          {stop.copy}
+          {said ? MARKETS.stopSaidAbove : stop.copy}
         </p>
         {fix}
       </div>

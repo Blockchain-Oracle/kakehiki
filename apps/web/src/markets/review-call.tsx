@@ -22,6 +22,7 @@ import { AccountAvatar } from "@/kit/account-avatar";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
+import { Parts, partsOf } from "@/kit/parts";
 import { Modal } from "@/kit/sheet";
 import { TokenLogo } from "@/kit/token-logo";
 import { useOnline } from "@/live/online";
@@ -634,8 +635,8 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-heading-3 text-neutral1 tabular-nums">{dollars(hold.stake)}</p>
-            <p className="truncate text-body-3 text-neutral2">
-              {REVIEW.amountLine(side, series.asset, window)}
+            <p className="text-body-3 text-neutral2">
+              <Parts parts={partsOf(REVIEW.amountLine(side, series.asset, window))} />
             </p>
           </div>
           <AssetLogo asset={series.asset} className="size-10" />
