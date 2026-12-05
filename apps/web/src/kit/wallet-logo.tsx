@@ -1,6 +1,9 @@
 import { cn } from "./cn";
 
-/** A wallet's own logo (a file, or the data URI its extension announces); its first letter when it has none. */
+/**
+ * A wallet's own logo (bundled, or the data URI its extension announces) on one tile for every wallet, with a 1 px
+ * border, so a logo with its own background and one without sit the same; its first letter when it has none.
+ */
 export function WalletLogo({
   name,
   logo,
@@ -17,7 +20,7 @@ export function WalletLogo({
       <span
         aria-hidden
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-8 bg-surface3 text-button-3 text-neutral1",
+          "inline-flex shrink-0 items-center justify-center rounded-12 border border-surface3 bg-surface2 text-button-3 text-neutral1",
           className,
         )}
         style={{ width: size, height: size }}
@@ -27,14 +30,16 @@ export function WalletLogo({
     );
   }
   return (
-    // biome-ignore lint/performance/noImgElement: wallet logos are tiny and may be data URIs from the wallet itself
-    <img
-      src={logo}
-      alt=""
-      width={size}
-      height={size}
-      className={cn("shrink-0 rounded-8 object-contain", className)}
+    <span
+      aria-hidden
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-12 border border-surface3 bg-surface1",
+        className,
+      )}
       style={{ width: size, height: size }}
-    />
+    >
+      {/* biome-ignore lint/performance/noImgElement: wallet logos are tiny and may be data URIs from the wallet itself */}
+      <img src={logo} alt="" className="size-full object-contain" />
+    </span>
   );
 }

@@ -3,6 +3,8 @@
  * Native Hedera wallets pair over WalletConnect; browser wallets come from EIP-6963 through wagmi and bring their own
  * icon. HashPack and Kabila also announce an EVM provider; the panel lists them once, as native, by `rdns`.
  */
+
+import { LOGO_DATA } from "@/kit/logo-data";
 import { NATIVE_WALLETS, type NativeWallet } from "./constants";
 
 export interface WalletIdentity {
@@ -13,15 +15,15 @@ export interface WalletIdentity {
 }
 
 export const NATIVE_LOGOS: Record<NativeWallet["id"], string> = {
-  hashpack: "/logos/hashpack.png",
-  kabila: "/logos/kabila.svg",
+  hashpack: LOGO_DATA.hashpack,
+  kabila: LOGO_DATA.kabila,
 };
 
-export const METAMASK: WalletIdentity = { id: "metamask", name: "MetaMask", logo: "/logos/metamask.svg" };
+export const METAMASK: WalletIdentity = { id: "metamask", name: "MetaMask", logo: LOGO_DATA.metamask };
 export const WALLETCONNECT: WalletIdentity = {
   id: "walletconnect",
   name: "WalletConnect",
-  logo: "/logos/walletconnect.svg",
+  logo: LOGO_DATA.walletconnect,
 };
 export const TEST_WALLET: WalletIdentity = { id: "test", name: "Test account", logo: "" };
 

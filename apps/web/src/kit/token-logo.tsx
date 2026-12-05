@@ -1,10 +1,11 @@
 import { cn } from "./cn";
+import { LOGO_DATA } from "./logo-data";
 
 /** Each token's real logo; HBAR's mark is black, so it turns white in the dark theme. WHBAR is wrapped HBAR. */
 const LOGOS: Record<string, { src: string; invert: boolean }> = {
-  HBAR: { src: "/logos/hbar.svg", invert: true },
-  WHBAR: { src: "/logos/hbar.svg", invert: true },
-  USDC: { src: "/logos/usdc.svg", invert: false },
+  HBAR: { src: LOGO_DATA.hbar, invert: true },
+  WHBAR: { src: LOGO_DATA.hbar, invert: true },
+  USDC: { src: LOGO_DATA.usdc, invert: false },
 };
 
 export function TokenLogo({ symbol, className }: { symbol: string; className?: string }) {

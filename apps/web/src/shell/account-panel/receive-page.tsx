@@ -4,6 +4,7 @@ import { NETWORK_NAMES } from "@kakehiki/core";
 import { useState } from "react";
 import { ACCOUNT, RECEIVE } from "@/copy/web";
 import { CopyButton } from "@/kit/copy-button";
+import { LOGO_DATA } from "@/kit/logo-data";
 import { QrCode } from "@/kit/qr-code";
 import { Segmented } from "@/kit/segmented";
 import { useDeviceSettings } from "@/settings/store";
@@ -37,7 +38,7 @@ export function ReceivePage({ account }: { account: ActiveAccount }) {
           <Segmented label={RECEIVE.title} value={shown} onValueChange={setShown} options={options} />
         ) : null}
         {value ? (
-          <QrCode value={value} logo="/logos/hbar.svg" label={`${RECEIVE.title} · ${value}`} size={200} />
+          <QrCode value={value} logo={LOGO_DATA.hbar} label={`${RECEIVE.title} · ${value}`} size={200} />
         ) : null}
         <div className="flex w-full items-center gap-2 rounded-16 bg-surface2 p-3">
           <p className="min-w-0 flex-1 break-all font-mono text-body-3 text-neutral1">{value}</p>

@@ -8,6 +8,7 @@ import { ACCOUNT, TEST_ACCOUNT_COPY } from "@/copy/web";
 import { formatHbar, formatUsdc } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
+import { LOGO_DATA } from "@/kit/logo-data";
 import { Modal } from "@/kit/sheet";
 import { markFresh, setActiveSource, useAccountSnapshot } from "@/wallet/active-account";
 import { hashscanTx } from "@/wallet/sign";
@@ -193,12 +194,12 @@ function Funded({ usdcMissing, onFirstRound }: { usdcMissing: boolean; onFirstRo
         <p className="text-heading-3 text-neutral1">{state.accountId}</p>
         <div className="mt-3 flex gap-4">
           <Amount
-            logo="/logos/hbar.svg"
+            logo={LOGO_DATA.hbar}
             text={snapshot.data ? `${formatHbar(snapshot.data.tinybars)} HBAR` : null}
             invert
           />
           <Amount
-            logo="/logos/usdc.svg"
+            logo={LOGO_DATA.usdc}
             text={snapshot.data?.usdc != null ? `${formatUsdc(snapshot.data.usdc)} USDC` : null}
           />
         </div>
