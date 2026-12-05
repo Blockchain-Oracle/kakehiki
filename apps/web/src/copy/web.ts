@@ -142,7 +142,7 @@ export const TEST_ACCOUNT_COPY = {
   usdcStayed: "USDC stayed: your wallet can't hold USDC yet",
   moveFailed: "Test funds didn't move",
   making: "Making your test account…",
-  makingShort: "Setting up…",
+  makingShort: "Creating…",
 } as const;
 
 export const READINESS = {
