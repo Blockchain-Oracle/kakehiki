@@ -35,7 +35,7 @@ export function ProductMenu() {
         openOnHover
         className="w-[400px] rounded-12 bg-surface2 p-4"
         trigger={
-          <IconButton label={NAV.openMenu} className="md:size-6! md:[&_svg]:size-3">
+          <IconButton label={NAV.openMenu} data-tour="menu" className="md:size-6! md:[&_svg]:size-3">
             <Menu className="md:hidden" />
             <ChevronDown className="max-md:hidden" strokeWidth={3} />
           </IconButton>

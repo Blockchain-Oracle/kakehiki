@@ -386,6 +386,13 @@
 
 /* Surfaces shared by every menu, panel and sheet (Base UI parts carry the data attributes). */
 @layer components {
+  /* What a first-run tour step names: a 2 px accent ring that follows the element's own corners. */
+  [data-tour-active] {
+    outline: 2px solid var(--color-accent1);
+    outline-offset: 4px;
+    transition: outline-offset 100ms ease-out;
+  }
+
   /* A nav dropdown or menu: radius 16, 1 px border; scales from 0.95 and fades in 100 ms. */
   .dropdown {
     background: var(--surface1);

@@ -15,6 +15,7 @@ export function NavTabs() {
           key={tab.href}
           href={tab.href}
           aria-current={isActive(tab, pathname) ? "page" : undefined}
+          data-tour={tab.href === "/agents" ? "agents" : undefined}
           className="rounded-12 px-3 py-2 text-subheading-1 text-neutral2 hover:text-neutral1 aria-[current=page]:text-neutral1"
         >
           {tab.label}

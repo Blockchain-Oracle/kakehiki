@@ -3,6 +3,7 @@
 import { PANEL } from "@/copy/web";
 import { Dropdown } from "@/kit/dropdown";
 import { useConnections } from "@/wallet/active-account";
+import { FirstRunTour } from "../first-run-tour";
 import { type PanelPage, useShell } from "../shell-state";
 import { AccountPage } from "./account-page";
 import { ConnectPage } from "./connect-page";
@@ -45,6 +46,7 @@ export function AccountPanel() {
         </div>
       </Dropdown>
       <TestAccountModal />
+      <FirstRunTour />
       <KeepWorkModal />
     </>
   );

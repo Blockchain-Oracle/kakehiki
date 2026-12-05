@@ -25,12 +25,15 @@ export function SideButtons({
   stop,
   size = "card",
   fix,
+  tour = false,
 }: {
   series: SeriesNow;
   stop: Condition | null;
   size?: Size;
   /** The stop's fix as a control (the hero offers it; cards only say why). */
   fix?: React.ReactNode;
+  /** The first-run tour's "Call a round" points here, only while the buttons take a call. */
+  tour?: boolean;
 }) {
   if (stop) {
     return (
@@ -55,7 +58,7 @@ export function SideButtons({
     { side: "down" as const, label: MARKETS.down, quote: series.quote?.down ?? null },
   ];
   return (
-    <div className="relative z-1 grid grid-cols-2 gap-2">
+    <div data-tour={tour ? "call" : undefined} className="relative z-1 grid grid-cols-2 gap-2 rounded-20">
       {sides.map(({ side, label, quote }) => (
         <Link
           key={side}

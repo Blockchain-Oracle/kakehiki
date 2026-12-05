@@ -4,7 +4,7 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { type Condition, MARKET } from "@kakehiki/core";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { MARKETS, TICKET } from "@/copy/web";
 import { Button } from "@/kit/button";
@@ -24,6 +24,8 @@ const SIDE_STYLE = {
 } as const;
 
 const dollars = (n: number) => formatUsdc(BigInt(Math.round(n * 1e6)));
+/** After a new test account is funded, how long the ticket waits for its button to reach Review before letting go. */
+const RESUME_MS = 10_000;
 
 /**
  * The ticket: which round, Up or Down, how much, what it gets, and one button that is either Review or the reason it
@@ -50,8 +52,31 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
   const sideName = side === "up" ? MARKETS.up : side === "down" ? MARKETS.down : null;
   const fair = laneQuote && side ? (side === "up" ? laneQuote.fairUp : 1 - laneQuote.fairUp) : null;
 
+  // Get started that ends in a new test account comes back here: the call goes on to its review once the account
+  // reads ready (flows/money.md, "Done": the action that triggered it continues where it was).
+  const section = useRef<HTMLElement>(null);
+  const [resumed, setResumed] = useState(false);
+  const { setReviewOpen } = ticket;
+  useEffect(() => {
+    if (!resumed) return;
+    const timer = window.setTimeout(() => setResumed(false), RESUME_MS);
+    return () => window.clearTimeout(timer);
+  }, [resumed]);
+  useEffect(() => {
+    if (!resumed || button.kind !== "review") return;
+    setResumed(false);
+    setReviewOpen(true);
+  }, [resumed, button.kind, setReviewOpen]);
+
   const onButton = () => {
-    if (button.kind === "connect") openPanel();
+    if (button.kind === "connect")
+      openPanel("main", {
+        label: TICKET.backToCall,
+        run: () => {
+          setResumed(true);
+          section.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        },
+      });
     else if (button.kind === "fix") fix.run(button.condition);
     else if (button.kind === "review") ticket.setReviewOpen(true);
   };
@@ -65,6 +90,7 @@ export function Ticket({ ticket, className }: { ticket: TicketState; className?:
 
   return (
     <section
+      ref={section}
       aria-label={MARKETS.upOrDown(series.asset)}
       className={cn("flex flex-col gap-3 rounded-24 border border-surface3 bg-surface1 p-4", className)}
     >

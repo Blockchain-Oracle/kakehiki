@@ -118,7 +118,7 @@ export function HeroCard({
         label={MARKETS.seeSeries(asset, cadenceLabel)}
       />
 
-      <SideButtons series={series} stop={blocked} size="hero" fix={fix} />
+      <SideButtons series={series} stop={blocked} size="hero" fix={fix} tour />
       <p className="text-body-3 text-neutral2 tabular-nums">{line}</p>
       {visitor && !blocked ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-16 bg-surface2 px-4 py-3">

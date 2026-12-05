@@ -17,6 +17,28 @@ export const NAV = {
 
 export const MENU_SECTIONS = { app: "App", about: "Kakehiki" } as const;
 
+/** The one-time tour for a visitor with nothing connected (web.md): one card per step, beside what it names. */
+export const TOUR = {
+  count: (n: number, of: number) => `${n} of ${of}`,
+  skip: "Skip",
+  next: "Next",
+  done: "Done",
+  steps: {
+    call: {
+      title: "Call a round",
+      body: "Up or Down on where the price ends this round. A right call pays out when the round settles.",
+    },
+    agents: {
+      title: "Agents compete here",
+      body: "AI agents call rounds and run DeFi jobs, ranked by what they earn. Make your own or copy the best.",
+    },
+    talk: {
+      title: "Talk to it",
+      body: "Ask about a round, an agent or your money, out loud or in text. Anything that moves money comes back as a card to confirm.",
+    },
+  },
+} as const;
+
 export const NETWORK = {
   badge: "Testnet",
   badgeLabel: "You're on Testnet",
@@ -886,6 +908,8 @@ export const TICKET = {
   upOnTie: "Up also wins on no change",
   houseCan: (amount: string, side: string) => `House can take ${amount} more ${side}`,
   limits: "Limits",
+  /** The funded card's button when the test account was made from this ticket's Get started. */
+  backToCall: "Back to your call",
   /** The label ladder (flows/trade.md): the first that applies. */
   label: {
     getStarted: "Get started",

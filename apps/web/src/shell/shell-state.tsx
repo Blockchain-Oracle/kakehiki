@@ -31,6 +31,16 @@ export const PAGE_DEPTH: Record<PanelPage, number> = {
 };
 const PAGE_RESET_MS = 250;
 
+/**
+ * What the person was doing when they went to connect (the ticket's Get started), continued once a new test account is
+ * funded (flows/money.md, "Done": the action that triggered it continues where it was). `label` names it on the
+ * funded card's button.
+ */
+export interface Resume {
+  label: string;
+  run: () => void;
+}
+
 interface ShellState {
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
@@ -40,8 +50,14 @@ interface ShellState {
   panelDirection: "forward" | "back" | "none";
   /** The page this one was opened from, for a back arrow that returns there (Spending limits from Settings). */
   panelPrevious: PanelPage;
-  /** Opens the account panel, on a sub-page if given (a condition's fix, the badge's "Network settings"). */
-  openPanel: (page?: PanelPage) => void;
+  /**
+   * Opens the account panel, on a sub-page if given (a condition's fix, the badge's "Network settings"), and with what
+   * to continue once an account arrives if it was opened for an action. Any other opening forgets an older one.
+   */
+  openPanel: (page?: PanelPage, resume?: Resume) => void;
+  /** The action the panel was last opened for, until it's continued or the panel is opened for something else. */
+  resume: Resume | null;
+  clearResume: () => void;
   closePanel: () => void;
   setPanelPage: (page: PanelPage) => void;
   /** The test-account modal: the offer, its three steps, then "You're funded". */
@@ -55,6 +71,8 @@ export function ShellStateProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [testAccountOpen, setTestAccountOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [resume, setResume] = useState<Resume | null>(null);
+  const clearResume = useCallback(() => setResume(null), []);
   const [panel, setPanel] = useState<{
     page: PanelPage;
     direction: ShellState["panelDirection"];
@@ -68,8 +86,9 @@ export function ShellStateProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
   const resetTimer = useRef<number | undefined>(undefined);
-  const openPanel = useCallback((page: PanelPage = "main") => {
+  const openPanel = useCallback((page: PanelPage = "main", next?: Resume) => {
     window.clearTimeout(resetTimer.current);
+    setResume(next ?? null);
     setPanel({ page, direction: "none", previous: "main" });
     setPanelOpen(true);
   }, []);
@@ -94,8 +113,20 @@ export function ShellStateProvider({ children }: { children: ReactNode }) {
       setPanelPage,
       testAccountOpen,
       setTestAccountOpen,
+      resume,
+      clearResume,
     }),
-    [paletteOpen, panelOpen, panel, openPanel, closePanel, setPanelPage, testAccountOpen],
+    [
+      paletteOpen,
+      panelOpen,
+      panel,
+      openPanel,
+      closePanel,
+      setPanelPage,
+      testAccountOpen,
+      resume,
+      clearResume,
+    ],
   );
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
 }

@@ -3,7 +3,7 @@
 import { condition, TEST_ACCOUNT, TEST_FAUCETS } from "@kakehiki/core";
 import { Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { ACCOUNT, TEST_ACCOUNT_COPY } from "@/copy/web";
 import { formatHbar, formatUsdc } from "@/format";
 import { Button } from "@/kit/button";
@@ -35,7 +35,7 @@ const STEPS: readonly TestStepId[] = ["key", "account", "funds"];
  * link, then "You're funded" for eight seconds. A refusal names its reason and offers a wallet instead.
  */
 export function TestAccountModal() {
-  const { testAccountOpen, setTestAccountOpen, openPanel } = useShell();
+  const { testAccountOpen, setTestAccountOpen, openPanel, resume, clearResume } = useShell();
   const router = useRouter();
   const state = useSyncExternalStore(
     testAccountStore.subscribe,
@@ -44,26 +44,35 @@ export function TestAccountModal() {
   );
   const funded = state.status === "ready" && state.justFunded;
 
+  // Closing the funded card goes on with what the person came to do (the ticket's call), when there was something.
+  const carryOn = useCallback(() => {
+    acknowledgeFunded();
+    setTestAccountOpen(false);
+    if (!resume) return false;
+    resume.run();
+    clearResume();
+    return true;
+  }, [resume, clearResume, setTestAccountOpen]);
+
   // The account it just made becomes the one the app acts as.
   useEffect(() => {
     if (!funded) return;
     setActiveSource("test");
     markFresh("test");
-    const timer = window.setTimeout(() => {
-      acknowledgeFunded();
-      setTestAccountOpen(false);
-    }, FUNDED_MS);
+    const timer = window.setTimeout(carryOn, FUNDED_MS);
     return () => window.clearTimeout(timer);
-  }, [funded, setTestAccountOpen]);
+  }, [funded, carryOn]);
 
   const close = (open: boolean) => {
     if (open) return;
+    // Dismissed: the page stays as it was, and nothing goes on by itself.
     if (funded) acknowledgeFunded();
+    clearResume();
     setTestAccountOpen(false);
   };
   const toWallet = () => {
     setTestAccountOpen(false);
-    openPanel();
+    openPanel("main", resume ?? undefined);
   };
 
   const title = funded
@@ -81,10 +90,9 @@ export function TestAccountModal() {
       {funded ? (
         <Funded
           usdcMissing={state.usdcMissing}
-          onFirstRound={() => {
-            acknowledgeFunded();
-            setTestAccountOpen(false);
-            router.push("/");
+          next={resume?.label ?? TEST_ACCOUNT_COPY.callFirst}
+          onNext={() => {
+            if (!carryOn()) router.push("/");
           }}
         />
       ) : state.status === "creating" || state.status === "failed" ? (
@@ -189,8 +197,8 @@ function Step({ id, state, txId }: { id: TestStepId; state: StepState; txId: str
   );
 }
 
-/** "You're funded": the new account, what it holds, and the way to the first round. */
-function Funded({ usdcMissing, onFirstRound }: { usdcMissing: boolean; onFirstRound: () => void }) {
+/** "You're funded": the new account, what it holds, and the way on: back to the call it was made for, or a first round. */
+function Funded({ usdcMissing, next, onNext }: { usdcMissing: boolean; next: string; onNext: () => void }) {
   const state = testAccountStore.getSnapshot();
   const snapshot = useAccountSnapshot(
     state.accountId
@@ -229,8 +237,8 @@ function Funded({ usdcMissing, onFirstRound }: { usdcMissing: boolean; onFirstRo
           </a>
         </p>
       ) : null}
-      <Button variant="branded" fill className="mt-4" onClick={onFirstRound}>
-        {TEST_ACCOUNT_COPY.callFirst}
+      <Button variant="branded" fill className="mt-4" onClick={onNext}>
+        {next}
       </Button>
     </div>
   );
