@@ -114,6 +114,8 @@ export interface AgentTx {
   entityId: EntityId | null;
   hbar: bigint;
   fee: bigint;
+  /** The account's USDC change (base units) in this record; a contract's token transfer is a child record of its own. */
+  usdc: bigint;
   /** The other side of the House's HBAR: the account that gave the most, or took the most (fee accounts aside). */
   counterparty: EntityId | null;
   ok: boolean;
@@ -149,6 +151,8 @@ export interface LedgerSent {
   to: EntityId | null;
   kind: CostKind;
   tinybar: string;
+  /** USDC (base units, signed) the same transaction moved on the House's account: what a sale brought in. */
+  usdc: string;
   usd: number;
   tx: string;
   atMs: number;
@@ -175,6 +179,8 @@ export interface LedgerCostTx {
 /** One swap of the House's USDC for HBAR. */
 export interface LedgerBuy {
   tinybar: string;
+  /** USDC (base units, signed) the swap moved on the House's account: what it spent, negative. */
+  usdc: string;
   tx: string;
   atMs: number;
 }
@@ -233,6 +239,8 @@ export const DAY_MS = 86_400_000;
 export const LEDGER_FIRST_DAY = "2026-12-01";
 /** After midnight, how long until the indexer and the mirror node hold the whole day and its numbers stop moving. */
 export const LEDGER_SETTLE_MS = 10 * 60_000;
+/** How often the House agent looks for a finished day to post to its topic. */
+export const LEDGER_POST_EVERY_MS = 5 * 60_000;
 
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const dayStartMs = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
@@ -295,6 +303,9 @@ export function buildLedgerDay(input: {
   const bought = { count: 0, tinybar: zero, usd: 0, rows: [] as LedgerBuy[] };
   let spent = zero;
   let spentUsd = 0;
+  // A swap's USDC moves in a child record under the same transaction id: count it with the swap.
+  const usdcOf = new Map<string, bigint>();
+  for (const tx of input.txs) usdcOf.set(tx.id, (usdcOf.get(tx.id) ?? zero) + tx.usdc);
   for (const tx of input.txs) {
     const usd = (tinybar: bigint) => (Number(tinybar) / TINYBARS) * input.usdPerHbar(hourOf(tx.atMs));
     const kind = costKindOf(tx, input.costMap);
@@ -320,7 +331,12 @@ export function buildLedgerDay(input: {
       bought.count += 1;
       bought.tinybar += flow;
       bought.usd += usd(flow);
-      bought.rows.push({ tinybar: flow.toString(), tx: tx.id, atMs: tx.atMs });
+      bought.rows.push({
+        tinybar: flow.toString(),
+        usdc: (usdcOf.get(tx.id) ?? zero).toString(),
+        tx: tx.id,
+        atMs: tx.atMs,
+      });
     } else if (flow > zero) {
       topUps.push({
         from: tx.counterparty,
@@ -335,6 +351,7 @@ export function buildLedgerDay(input: {
         to: tx.counterparty,
         kind,
         tinybar: (-flow).toString(),
+        usdc: (usdcOf.get(tx.id) ?? zero).toString(),
         usd: usd(-flow),
         tx: tx.id,
         atMs: tx.atMs,

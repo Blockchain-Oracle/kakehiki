@@ -12,7 +12,7 @@ import {
   utcDay,
 } from "@kakehiki/core";
 import { type Db, ledgerInputs, ledgerPost } from "@kakehiki/db";
-import { houseLedgerDay } from "@kakehiki/hedera";
+import { accountCreatedMs, houseLedgerDay } from "@kakehiki/hedera";
 import type { Journal } from "../agents/journal";
 
 /** Finished days looked back over on each pass, for a day missed while the worker was down. */
@@ -40,7 +40,10 @@ export class LedgerPoster {
     if (this.running) return;
     this.running = true;
     try {
-      for (const day of this.dueDays(nowMs)) {
+      // Nothing before the House agent's account existed: a week of empty days is no record of anything.
+      const createdMs = await accountCreatedMs(this.network, this.house);
+      if (createdMs === null) return;
+      for (const day of this.dueDays(nowMs, utcDay(createdMs))) {
         if (await ledgerPost(this.db, this.network, this.journal.topicId, day)) continue;
         await this.post(day, nowMs);
       }
@@ -53,12 +56,12 @@ export class LedgerPoster {
     }
   }
 
-  /** Settled days from the week before, oldest first, none before the House kept books. */
-  private dueDays(nowMs: number): string[] {
+  /** Settled days from the week before, oldest first, none before the House kept books or its account existed. */
+  private dueDays(nowMs: number, accountDay: string): string[] {
     const days: string[] = [];
     for (let back = LOOK_BACK_DAYS; back >= 1; back -= 1) {
       const day = utcDay(nowMs - back * DAY_MS);
-      if (day < LEDGER_FIRST_DAY) continue;
+      if (day < LEDGER_FIRST_DAY || day < accountDay) continue;
       if (nowMs < dayStartMs(day) + DAY_MS + LEDGER_SETTLE_MS) continue;
       days.push(day);
     }

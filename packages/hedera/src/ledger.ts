@@ -38,6 +38,9 @@ const transactionsSchema = z.object({
       result: z.string(),
       charged_tx_fee: z.number(),
       transfers: z.array(z.object({ account: z.string(), amount: z.number() })).default([]),
+      token_transfers: z
+        .array(z.object({ token_id: z.string(), account: z.string(), amount: z.number() }))
+        .default([]),
     }),
   ),
   links: z.object({ next: z.string().nullable() }),
@@ -96,6 +99,7 @@ export async function agentTransactions(
   toMs: number,
 ): Promise<AgentTx[]> {
   const out: AgentTx[] = [];
+  const usdc = NETWORK_CONFIG[network].usdc;
   let path: string | null =
     `/transactions?account.id=${account}&timestamp=gte:${tsArg(fromMs)}&timestamp=lt:${tsArg(toMs)}&order=asc&limit=${PAGE}`;
   for (let page = 0; path !== null && page < MAX_PAGES; page += 1) {
@@ -117,6 +121,9 @@ export async function agentTransactions(
         entityId: (t.entity_id ?? null) as EntityId | null,
         hbar: own,
         fee: feeShare(t.transfers, account, payer, own, BigInt(t.charged_tx_fee)),
+        usdc: t.token_transfers
+          .filter((x) => x.account === account && x.token_id === usdc)
+          .reduce((sum, x) => sum + BigInt(x.amount), 0n),
         counterparty: counterpartyOf(t.transfers, account, own),
         ok: t.result === "SUCCESS",
       });
@@ -127,23 +134,53 @@ export async function agentTransactions(
 }
 
 const createdSchema = z.object({ created_timestamp: z.string().nullable() });
+/** An account's creation never changes: read once per account for the life of the process. */
+const createdSeen = new Map<string, number | null>();
 
 /**
- * An account's HBAR (tinybars) at exactly `atMs`, before anything at that instant: the mirror node's last balance
- * snapshot (taken every few minutes) plus every HBAR transfer on the account after it, fees included; with no snapshot
- * yet, every transfer it ever had (0 before it existed). A day's books open and close on it, so their rows add up to
- * the change to the tinybar. Throws when the mirror node fails.
+ * When an account was created (ms), from the mirror node; null when the mirror doesn't know it (not yet created).
+ * Throws when the mirror node fails, so a caller never mistakes an outage for "no account".
+ */
+export async function accountCreatedMs(network: Network, account: EntityId): Promise<number | null> {
+  const key = `${network}:${account}`;
+  const seen = createdSeen.get(key);
+  if (seen !== undefined) return seen;
+  const created = (await mirrorGet(network, `/accounts/${account}`, createdSchema))?.created_timestamp;
+  const ms = created ? Math.floor(Number(created) * 1000) : null;
+  if (ms !== null) createdSeen.set(key, ms);
+  return ms;
+}
+
+/**
+ * An account's HBAR (tinybars) at exactly `atMs`, before anything at that instant. Throws when the mirror node fails.
  */
 export async function hbarExactlyAt(network: Network, account: EntityId, atMs: number): Promise<bigint> {
+  return (await exactlyAt(network, account, atMs, null)).hbar;
+}
+
+/**
+ * An account's HBAR (tinybars) and one token's balance (base units) at exactly `atMs`, before anything at that
+ * instant: the mirror node's last balance snapshot (taken every few minutes) plus every transfer on the account after
+ * it, fees and a contract's token transfers (child records) included; with no snapshot yet, every transfer it ever had
+ * (0 before it existed). A day's books open and close on it, so their rows add up to the change to the unit. Throws
+ * when the mirror node fails.
+ */
+export async function exactlyAt(
+  network: Network,
+  account: EntityId,
+  atMs: number,
+  token: EntityId | null,
+): Promise<{ hbar: bigint; token: bigint }> {
   const snapshot = await hbarAt(network, account, atMs);
   let after = snapshot ? `gt:${snapshot.consensus}` : null;
   if (!after) {
     // No snapshot yet: count from the account's creation (asking from time 0 walks the mirror's empty windows).
-    const created = (await mirrorGet(network, `/accounts/${account}`, createdSchema))?.created_timestamp;
-    if (!created || Number(created) * 1000 >= atMs) return 0n;
-    after = `gte:${created}`;
+    const createdMs = await accountCreatedMs(network, account);
+    if (createdMs === null || createdMs >= atMs) return { hbar: 0n, token: 0n };
+    after = `gte:${tsArg(createdMs)}`;
   }
   let total = BigInt(snapshot?.tinybars ?? 0);
+  let held = BigInt(snapshot?.tokens.find((t) => t.token_id === token)?.balance ?? 0);
   let path: string | null =
     `/transactions?account.id=${account}&timestamp=${after}&timestamp=lt:${tsArg(atMs)}&order=asc&limit=${PAGE}`;
   for (let page = 0; path !== null; page += 1) {
@@ -154,11 +191,14 @@ export async function hbarExactlyAt(network: Network, account: EntityId, atMs: n
       transactionsSchema,
     );
     if (!body) break;
-    for (const t of body.transactions)
+    for (const t of body.transactions) {
       for (const x of t.transfers) if (x.account === account) total += BigInt(x.amount);
+      for (const x of t.token_transfers)
+        if (x.account === account && x.token_id === token) held += BigInt(x.amount);
+    }
     path = body.links.next ? body.links.next.replace(/^\/api\/v1/, "") : null;
   }
-  return total;
+  return { hbar: total, token: held };
 }
 
 const rateSchema = z.object({

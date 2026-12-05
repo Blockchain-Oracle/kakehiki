@@ -100,7 +100,13 @@ export async function accountInfo(
 
 const balancesSchema = z.object({
   timestamp: z.string().nullable(),
-  balances: z.array(z.object({ account: entityId, balance: z.number() })),
+  balances: z.array(
+    z.object({
+      account: entityId,
+      balance: z.number(),
+      tokens: z.array(z.object({ token_id: z.string(), balance: z.number() })).default([]),
+    }),
+  ),
 });
 
 /**
@@ -112,7 +118,13 @@ export async function hbarAt(
   network: Network,
   account: EntityId,
   atMs: number,
-): Promise<{ snapshotMs: number; consensus: string; tinybars: number } | null> {
+): Promise<{
+  snapshotMs: number;
+  consensus: string;
+  tinybars: number;
+  /** Each token's balance (base units) in the same snapshot. */
+  tokens: { token_id: string; balance: number }[];
+} | null> {
   const seconds = Math.floor(atMs / 1000);
   const found = await mirrorGet(
     network,
@@ -125,6 +137,7 @@ export async function hbarAt(
     snapshotMs: Math.floor(Number(found.timestamp) * 1000),
     consensus: found.timestamp,
     tinybars: row.balance,
+    tokens: row.tokens,
   };
 }
 
@@ -265,8 +278,23 @@ export async function contractResultsFrom(
 const DEPOSITED_TOPIC = "0x2da466a7b24304f47e87fa2e1e5a81b9831ce54fec19055ce277ca2f39ba42c4";
 
 const logsSchema = z.object({
-  logs: z.array(z.object({ data: z.string(), timestamp: z.string(), transaction_hash: z.string() })),
+  logs: z.array(
+    z.object({
+      data: z.string(),
+      timestamp: z.string(),
+      transaction_hash: z.string(),
+      topics: z.array(z.string()).default([]),
+    }),
+  ),
 });
+
+/** A deposit into the vault: USDC (6 decimals), when, its transaction, and who sent it (its EVM address). */
+export interface VaultDepositLog {
+  amount: bigint;
+  consensus: string;
+  txHash: string;
+  from: Hex | null;
+}
 
 /** The mirror searches logs by topic only within a window shorter than 7 days. */
 const LOG_WINDOW_S = 7 * 86_400 - 1;
@@ -280,16 +308,24 @@ export async function vaultDeposits(
   vault: EntityId,
   fromMs: number,
   toMs: number,
-): Promise<{ amount: bigint; consensus: string }[]> {
-  const deposits: { amount: bigint; consensus: string }[] = [];
+): Promise<VaultDepositLog[]> {
+  const deposits: VaultDepositLog[] = [];
   for (let from = Math.floor(fromMs / 1000); from <= toMs / 1000; from += LOG_WINDOW_S + 1) {
     const found = await mirrorGet(
       network,
       `/contracts/${vault}/results/logs?topic0=${DEPOSITED_TOPIC}&timestamp=gte:${from}&timestamp=lte:${from + LOG_WINDOW_S}&order=asc&limit=25`,
       logsSchema,
     );
-    for (const log of found?.logs ?? [])
-      deposits.push({ amount: BigInt(log.data), consensus: log.timestamp });
+    for (const log of found?.logs ?? []) {
+      // `Deposited(address indexed from, uint256 amount)`: the sender is the second topic, left-padded to 32 bytes.
+      const topic = log.topics[1];
+      deposits.push({
+        amount: BigInt(log.data),
+        consensus: log.timestamp,
+        txHash: log.transaction_hash,
+        from: topic ? (`0x${topic.slice(-40)}` as Hex) : null,
+      });
+    }
   }
   return deposits;
 }

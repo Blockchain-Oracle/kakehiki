@@ -4,7 +4,7 @@
  * market status (oracle age, Chainlink band, vault, breakers) and Coinbase candles. The archiver runs apart
  * (src/archiver.ts) with its own key and its own feed.
  */
-import { HOUSE_RULES, NETWORKS } from "@kakehiki/core";
+import { HOUSE_RULES, LEDGER_POST_EVERY_MS, NETWORKS } from "@kakehiki/core";
 import { createDb, savePrices } from "@kakehiki/db";
 import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
@@ -34,7 +34,6 @@ const STATUS_EVERY_MS = 5_000;
 const FUNDER_EVERY_MS = 1_000;
 const RECONCILE_EVERY_MS = 15_000;
 /** Each finished day of the House's books is posted to its topic on the first pass after it settles. */
-const LEDGER_EVERY_MS = 5 * 60_000;
 const TINYBARS_PER_HBAR = 100_000_000;
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -142,7 +141,7 @@ for (const network of NETWORKS) {
   // Our testnet pool has nobody else to keep it at the oracle (A10); mainnet uses SaucerSwap's own.
   if (network === "testnet") stops.push(every(POOL_EVERY_MS, () => agent.poolTick()));
   const ledger = new LedgerPoster(db, network, role.accountId, journal);
-  stops.push(every(LEDGER_EVERY_MS, () => ledger.tick()));
+  stops.push(every(LEDGER_POST_EVERY_MS, () => ledger.tick()));
   health.sections[`house:${network}`] = () => ({
     ...agent.health,
     topic: role.topicId,

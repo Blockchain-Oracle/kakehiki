@@ -32,6 +32,7 @@ function tx(over: Partial<AgentTx>): AgentTx {
     entityId: null,
     hbar: BigInt(0),
     fee: BigInt(0),
+    usdc: BigInt(0),
     counterparty: null,
     ok: true,
     ...over,
