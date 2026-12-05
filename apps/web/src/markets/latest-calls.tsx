@@ -1,19 +1,13 @@
 "use client";
 
-import { evmAddressToEntityId } from "@kakehiki/core";
 import type { CallRow } from "@kakehiki/db";
 import Link from "next/link";
 import { MARKETS } from "@/copy/web";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { cn } from "@/kit/cn";
+import { caller } from "./chart-faces";
 import { formatAgo, formatClock, formatPays, formatUsdc } from "./format";
 import { seriesHref } from "./model";
-
-/** An owner as people know it: its `0.0.x` when the address is one, else the address shortened. */
-function ownerName(owner: string): string {
-  const id = evmAddressToEntityId(owner as `0x${string}`);
-  return id ?? `${owner.slice(0, 6)}…${owner.slice(-4)}`;
-}
 
 /**
  * The latest calls on the market, any owner, newest first: who, which side, how much, which round, and on a live call
@@ -86,7 +80,7 @@ export function CallList({
   return (
     <ul className={cn("grid gap-x-2", className ?? "md:grid-cols-2 xxl:grid-cols-1")}>
       {calls.map((call) => {
-        const you = mine.includes(call.owner);
+        const { who, src } = caller(call, house, mine);
         const byHouse = call.lane === "live" && house !== null && call.filler === house;
         const pays = Number(call.payout) / Math.max(1, Number(call.stake));
         return (
@@ -97,7 +91,12 @@ export function CallList({
               className="flex items-center gap-3 rounded-16 px-2 py-2 outline-none hover:bg-surface2 focus-visible:bg-surface2"
             >
               <span className="relative shrink-0">
-                <AccountAvatar seed={call.owner} size={32} />
+                {src ? (
+                  // biome-ignore lint/performance/noImgElement: a small cached SVG face
+                  <img src={src} alt="" className="size-8 rounded-full bg-surface2" />
+                ) : (
+                  <AccountAvatar seed={call.owner} size={32} />
+                )}
                 {byHouse ? (
                   // biome-ignore lint/performance/noImgElement: a data URI drawn on the server
                   <img
@@ -119,7 +118,7 @@ export function CallList({
                   {formatUsdc(call.stake)}
                 </span>
                 <span className="truncate text-body-4 text-neutral2">
-                  {you ? MARKETS.you : ownerName(call.owner)} · {MARKETS.lane[call.lane]}
+                  {who} · {MARKETS.lane[call.lane]}
                   {byHouse ? ` · ${MARKETS.filledByHouse}` : ""} · {formatAgo(call.enteredAtMs, nowMs)}
                 </span>
                 <span className="text-right text-body-4 text-neutral2 tabular-nums">
