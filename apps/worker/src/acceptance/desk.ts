@@ -6,6 +6,7 @@
 import {
   ASSETS,
   type Asset,
+  agentPolicyAbi,
   currentDeployment,
   type EntityId,
   entityIdToEvmAddress,
@@ -13,6 +14,7 @@ import {
   MARKET,
   NETWORK_CONFIG,
   type Network,
+  PRICE_RULES,
   priceGateAbi,
   quote,
   roundBookAbi,
@@ -20,6 +22,7 @@ import {
 } from "@kakehiki/core";
 import {
   type Call,
+  decodeRevert,
   EvmSigner,
   fetchSupraProof,
   mirrorGet,
@@ -34,6 +37,7 @@ import {
   type ContractFunctionName,
   decodeEventLog,
   encodeEventTopics,
+  encodeFunctionData,
   erc20Abi,
   type Hex,
   parseEventLogs,
@@ -43,6 +47,9 @@ import { z } from "zod";
 const WAD = 10n ** 18n;
 const POLL_MS = 1_000;
 export const S = 1_000;
+/** The relay's passing faults on a read, as opposed to the contract's own revert. */
+const RELAY_FAULT =
+  /FAIL_INVALID|BUSY|timed? ?out|fetch failed|HTTP request failed|status: 5\d\d|429|ECONNRESET/i;
 
 export const dollars = (units: bigint) => Number(units) / 1e6;
 export const share = (wad: bigint) => Number(wad) / 1e18;
@@ -103,6 +110,7 @@ export class Desk {
       [this.contracts.RoundBook, roundBookAbi],
       [this.contracts.PriceGate, priceGateAbi],
       [this.contracts.HouseVault, houseVaultAbi],
+      [this.contracts.AgentPolicy, agentPolicyAbi],
     ];
     for (const [contract, abi] of contracts) {
       this.abis.set(contract.address.toLowerCase(), abi);
@@ -135,17 +143,34 @@ export class Desk {
     return this.contracts.HouseVault.address as Hex;
   }
 
-  private read<A extends Abi>(address: Hex, abi: A, functionName: string, args: readonly unknown[] = []) {
-    return publicClient(this.network).readContract({
-      address,
-      abi,
-      functionName,
-      args,
-    } as never) as Promise<unknown>;
+  /**
+   * A view call through the relay. The relay sometimes answers a good read with `FAIL_INVALID`, a timeout or a
+   * 5xx; those are asked again (four times, a second apart). A contract's own error is not.
+   */
+  private async read<A extends Abi>(
+    address: Hex,
+    abi: A,
+    functionName: string,
+    args: readonly unknown[] = [],
+  ) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return (await publicClient(this.network).readContract({
+          address,
+          abi,
+          functionName,
+          args,
+        } as never)) as unknown;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (attempt >= 4 || !RELAY_FAULT.test(message)) throw error;
+        await sleep(S);
+      }
+    }
   }
 
   /** Sends a call as the trader; a refusal or a revert stops the run with the contract's own error. */
-  private async send<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
+  async send<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
     action: string,
     call: Call<A, F>,
   ): Promise<SendResult & { kind: "mined" }> {
@@ -162,6 +187,30 @@ export class Desk {
     });
     if (!result.success) throw new Error(`${action} reverted on chain: ${result.hash}`);
     return result;
+  }
+
+  /**
+   * What the contract says to a call from `from` (the trader by default) without sending it: null if it would
+   * succeed, else its error by name. How a run shows a refusal without paying for a reverted transaction.
+   */
+  async simulate<A extends Abi, F extends ContractFunctionName<A, "nonpayable" | "payable">>(
+    call: Call<A, F>,
+    from: Hex = this.address,
+  ): Promise<string | null> {
+    try {
+      await publicClient(this.network).estimateGas({
+        account: from,
+        to: call.address,
+        data: encodeFunctionData({
+          abi: call.abi,
+          functionName: call.functionName,
+          args: call.args,
+        } as never),
+      });
+      return null;
+    } catch (error) {
+      return decodeRevert(error, call.abi).error;
+    }
   }
 
   // ───────────────────────────── money ─────────────────────────────
@@ -309,6 +358,16 @@ export class Desk {
     startTs: number,
     up: boolean,
   ): Promise<{ price: number; spot: number; strike: number; tauS: number }> {
+    const { price, spot, strike, tauS } = await this.live(asset, cadence, startTs, up);
+    return { price, spot, strike, tauS };
+  }
+
+  private async live(
+    asset: Asset,
+    cadence: number,
+    startTs: number,
+    up: boolean,
+  ): Promise<{ price: number; fairUp: number; spread: number; spot: number; strike: number; tauS: number }> {
     const a = ASSETS.indexOf(asset);
     const [proof, opening, sigmaBps, halfStep, spread, maxSkew, idx, limits] = await Promise.all([
       fetchSupraProof(this.network, [SUPRA_PAIRS[asset]]),
@@ -326,7 +385,7 @@ export class Desk {
     const tauS = Math.floor(startTs + cadence - observation.timestampMs / S);
     const spot = observationToNumber(observation);
     const empty = { payUp: 0, payDown: 0, pendUp: 0, pendDown: 0, stakesIn: 0, paidOut: 0 };
-    const { price } = quote.liveAsk({
+    const priced = quote.liveAsk({
       up,
       spot,
       strike: opening.usd,
@@ -336,7 +395,7 @@ export class Desk {
       spread: share(spread),
       skew: quote.bookSkew(book ?? empty, up, dollars(limits.perSide), share(maxSkew)),
     });
-    return { price, spot, strike: opening.usd, tauS };
+    return { ...priced, spot, strike: opening.usd, tauS };
   }
 
   /**
@@ -428,6 +487,8 @@ export class Desk {
     cost: bigint;
     refund: bigint;
     hash: Hex;
+    /** Consensus time, `seconds.nanos`. */
+    timestamp: string;
   }> {
     const [topic0, topic1] = encodeEventTopics({
       abi: roundBookAbi,
@@ -451,11 +512,197 @@ export class Desk {
           cost: bigint;
           refund: bigint;
         };
-        return { ...args, hash: filled.hash };
+        return { ...args, hash: filled.hash, timestamp: filled.timestamp };
       }
       await sleep(2 * POLL_MS);
     }
     throw new Error(`No EntryFilled for request ${requestId} on the mirror`);
+  }
+
+  // ───────────────────────────── on its own, with no keeper ─────────────────────────────
+
+  /**
+   * A Supra proof whose observation of `asset` lies in [fromMs, untilMs): what `recordPrice` needs for a boundary
+   * (its first 5 s) and a fill needs for a request (1–3 s after it). Fetched from Supra's REST as the window opens.
+   */
+  async proofIn(asset: Asset, fromMs: number, untilMs: number): Promise<{ proof: Hex; observedMs: number }> {
+    await sleep(fromMs + 100 - Date.now());
+    for (;;) {
+      const fetched = await fetchSupraProof(this.network, [SUPRA_PAIRS[asset]]);
+      const o = fetched.observations.find((x) => x.pair === SUPRA_PAIRS[asset]);
+      if (o && o.timestampMs >= fromMs && o.timestampMs < untilMs) {
+        return { proof: fetched.proofBytes, observedMs: o.timestampMs };
+      }
+      if (Date.now() > untilMs + 2 * S) {
+        throw new Error(`Supra gave no ${asset} observation in [${utc(fromMs)}, ${utc(untilMs)})`);
+      }
+      await sleep(200);
+    }
+  }
+
+  /** Records `asset`'s price at a boundary from the first observation in its window, as anyone may (D21). */
+  async recordPrice(asset: Asset, boundaryTs: number): Promise<{ hash: Hex; observedMs: number }> {
+    const { proof, observedMs } = await this.proofIn(
+      asset,
+      boundaryTs * S,
+      boundaryTs * S + PRICE_RULES.windowMs + 1,
+    );
+    const result = await this.send(`record ${asset} at ${utc(boundaryTs * S)}`, {
+      address: this.gate,
+      abi: priceGateAbi,
+      functionName: "recordPrice",
+      args: [BigInt(boundaryTs), proof],
+    });
+    return { hash: result.hash, observedMs };
+  }
+
+  /** Fills the trader's own live request with an observation from its window, as anyone may (D37). */
+  async fillOwn(
+    requestId: bigint,
+    asset: Asset,
+  ): Promise<{
+    hash: Hex;
+    filled: { position: bigint; price: bigint; payout: bigint; cost: bigint; refund: bigint } | null;
+  }> {
+    const t = await this.requestedAt(requestId);
+    const { proof } = await this.proofIn(asset, (t + MARKET.fillFromS) * S, (t + MARKET.fillUntilS) * S);
+    const result = await this.send(`fill own request #${requestId}`, {
+      address: this.book,
+      abi: roundBookAbi,
+      functionName: "fill",
+      args: [requestId, proof],
+    });
+    const [filled] = parseEventLogs({
+      abi: roundBookAbi,
+      logs: result.receipt.logs,
+      eventName: "EntryFilled",
+    });
+    return { hash: result.hash, filled: filled ? filled.args : null };
+  }
+
+  /** Expires a request nobody filled, once its 20 s are over, as anyone may: the stake comes back in full. */
+  async expire(requestId: bigint): Promise<Hex> {
+    const t = await this.requestedAt(requestId);
+    await sleep((t + MARKET.requestTtlS + 2) * S - Date.now());
+    const result = await this.send(`expire request #${requestId}`, {
+      address: this.book,
+      abi: roundBookAbi,
+      functionName: "expire",
+      args: [requestId],
+    });
+    return result.hash;
+  }
+
+  /** Collects what positions are owed (a win, or a voided round's refund), finishing their rounds first. */
+  async collect(positionIds: readonly bigint[], label = "collect"): Promise<Hex> {
+    const result = await this.send(`${label} #${positionIds.join(", #")}`, {
+      address: this.book,
+      abi: roundBookAbi,
+      functionName: "collect",
+      args: [[...positionIds]],
+    });
+    return result.hash;
+  }
+
+  private async requestedAt(requestId: bigint): Promise<number> {
+    const q = (await this.read(this.book, roundBookAbi, "requests", [requestId])) as { createdAt: number };
+    return Number(q.createdAt);
+  }
+
+  // ───────────────────────────── sell back ─────────────────────────────
+
+  /** What the House pays now to buy a position back: fair for its side minus the lag-widened spread (D35). */
+  async sellQuote(held: Held): Promise<{ price: number; proceeds: number }> {
+    const { fairUp, spread } = await this.live(held.asset, held.cadence, held.startTs, held.up);
+    const price = quote.bid(held.up ? fairUp : 1 - fairUp, spread, MARKET.ceilingPrice);
+    return { price, proceeds: price * dollars(held.payout) };
+  }
+
+  /** Asks the House to buy a position back for at least `minProceeds`, and waits for the fill or refusal. */
+  async sellBack(
+    held: Held,
+    minProceeds: bigint,
+  ): Promise<{
+    sellId: bigint;
+    status: (typeof REQUEST_STATUS)[number];
+    proceeds: bigint;
+    hash: Hex | null;
+  }> {
+    const result = await this.send(`sell back position #${held.positionId} for ≥ ${dollars(minProceeds)}`, {
+      address: this.book,
+      abi: roundBookAbi,
+      functionName: "requestSellBack",
+      args: [held.positionId, minProceeds],
+    });
+    const [requested] = parseEventLogs({
+      abi: roundBookAbi,
+      logs: result.receipt.logs,
+      eventName: "SellBackRequested",
+    });
+    if (!requested) throw new Error(`requestSellBack ${result.hash} emitted no SellBackRequested`);
+    const sellId = requested.args.request;
+    const until = Date.now() + (MARKET.requestTtlS + 30) * S;
+    let status: (typeof REQUEST_STATUS)[number] = "pending";
+    while (status === "pending" && Date.now() < until) {
+      await sleep(POLL_MS);
+      const s = (await this.read(this.book, roundBookAbi, "sells", [sellId])) as { status: number };
+      status = REQUEST_STATUS[s.status] ?? "none";
+    }
+    if (status !== "filled") return { sellId, status, proceeds: 0n, hash: null };
+    const [topic0, topic1] = encodeEventTopics({
+      abi: roundBookAbi,
+      eventName: "SoldBack",
+      args: { request: sellId },
+    });
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const logs = await this.logs(
+        this.book,
+        Date.now() - 5 * 60 * S,
+        Date.now() + 60 * S,
+        `&topic0=${topic0}&topic1=${topic1}`,
+      );
+      const sold = logs.find((log) => log.event.eventName === "SoldBack");
+      if (sold)
+        return {
+          sellId,
+          status,
+          proceeds: (sold.event.args as { proceeds: bigint }).proceeds,
+          hash: sold.hash,
+        };
+      await sleep(2 * POLL_MS);
+    }
+    throw new Error(`No SoldBack for sell-back #${sellId} on the mirror`);
+  }
+
+  // ───────────────────────────── the vault ─────────────────────────────
+
+  /** The vault's books and the USDC it really holds; solvent when cash covers everything locked. */
+  async vaultBooks(): Promise<{
+    cash: bigint;
+    reserved: bigint;
+    owed: bigint;
+    escrowed: bigint;
+    nav: bigint;
+    held: bigint;
+    solvent: boolean;
+  }> {
+    const [cash, reserved, owed, escrowed, nav, held] = (await Promise.all([
+      this.read(this.vault, houseVaultAbi, "cash"),
+      this.read(this.vault, houseVaultAbi, "reserved"),
+      this.read(this.vault, houseVaultAbi, "owed"),
+      this.read(this.vault, houseVaultAbi, "escrowed"),
+      this.read(this.vault, houseVaultAbi, "nav"),
+      this.read(this.usdc, erc20Abi, "balanceOf", [this.vault]),
+    ])) as bigint[] as [bigint, bigint, bigint, bigint, bigint, bigint];
+    return {
+      cash,
+      reserved,
+      owed,
+      escrowed,
+      nav,
+      held,
+      solvent: cash >= reserved + owed + escrowed && held >= cash,
+    };
   }
 
   // ───────────────────────────── outcomes ─────────────────────────────
@@ -526,6 +773,47 @@ export class Desk {
       path = page.links.next ? page.links.next.replace(/^\/api\/v1/, "") : null;
     }
     return out;
+  }
+
+  /** The trader's next-lane positions entered since `fromMs`, rebuilt from the book's events (to resume a run). */
+  async nextLaneSince(fromMs: number): Promise<Held[]> {
+    const logs = await this.logs(this.book, fromMs, Date.now());
+    const opened = new Map<number, { asset: Asset; cadence: number; startTs: number }>();
+    for (const log of logs) {
+      if (log.event.eventName !== "RoundOpened") continue;
+      const a = log.event.args as { round: number; asset: number; cadence: bigint; startTs: bigint };
+      opened.set(a.round, {
+        asset: ASSETS[a.asset] as Asset,
+        cadence: Number(a.cadence),
+        startTs: Number(a.startTs),
+      });
+    }
+    const held: Held[] = [];
+    for (const log of logs) {
+      if (log.event.eventName !== "Entered") continue;
+      const a = log.event.args as {
+        position: bigint;
+        round: number;
+        owner: Hex;
+        up: boolean;
+        stake: bigint;
+        payout: bigint;
+        price: bigint;
+      };
+      const round = opened.get(a.round);
+      if (!round || a.owner.toLowerCase() !== this.address.toLowerCase()) continue;
+      held.push({
+        positionId: a.position,
+        ...round,
+        lane: "next",
+        up: a.up,
+        stake: a.stake,
+        payout: a.payout,
+        price: a.price,
+        entryHash: log.hash,
+      });
+    }
+    return held;
   }
 
   /** Who sent a transaction (the EVM `from`), from the mirror. */
