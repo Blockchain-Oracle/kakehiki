@@ -1,0 +1,124 @@
+import type { AgentTx, EntityId, Network } from "@kakehiki/core";
+import { z } from "zod";
+import { mirrorGet } from "./mirror";
+
+/**
+ * The mirror-node reads behind the House's books (`buildLedgerDay` in `@kakehiki/core`): every transaction on the
+ * House agent's account in a window, the network's dollar rate for HBAR at an hour, and an account's EVM alias.
+ * Public data only; nothing is signed.
+ */
+
+const PAGE = 100;
+/** Pages read for one window at most: a day of House activity is about 8. */
+const MAX_PAGES = 60;
+
+const transactionsSchema = z.object({
+  transactions: z.array(
+    z.object({
+      transaction_id: z.string(),
+      consensus_timestamp: z.string(),
+      name: z.string(),
+      entity_id: z.string().nullable().optional(),
+      result: z.string(),
+      charged_tx_fee: z.number(),
+      transfers: z.array(z.object({ account: z.string(), amount: z.number() })).default([]),
+    }),
+  ),
+  links: z.object({ next: z.string().nullable() }),
+});
+
+/** Accounts below this number are the network's own (nodes, fee and staking accounts), never a counterparty. */
+const FIRST_USER_ACCOUNT = 1000;
+
+/** The other side of `account`'s HBAR: whoever gave the most when it gained, or took the most when it paid. */
+function counterpartyOf(
+  transfers: readonly { account: string; amount: number }[],
+  account: EntityId,
+  own: bigint,
+): EntityId | null {
+  const others = transfers.filter(
+    (x) => x.account !== account && Number(x.account.split(".")[2]) >= FIRST_USER_ACCOUNT,
+  );
+  const pick = own > 0n ? others.filter((x) => x.amount < 0) : others.filter((x) => x.amount > 0);
+  pick.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  return (pick[0]?.account ?? null) as EntityId | null;
+}
+
+const tsMs = (consensus: string) => Math.floor(Number(consensus) * 1000);
+const tsArg = (ms: number) => `${Math.floor(ms / 1000)}.${String((ms % 1000) * 1_000_000).padStart(9, "0")}`;
+
+/** Every transaction on `account` with a consensus time in [fromMs, toMs), oldest first. */
+export async function agentTransactions(
+  network: Network,
+  account: EntityId,
+  fromMs: number,
+  toMs: number,
+): Promise<AgentTx[]> {
+  const out: AgentTx[] = [];
+  let path: string | null =
+    `/transactions?account.id=${account}&timestamp=gte:${tsArg(fromMs)}&timestamp=lt:${tsArg(toMs)}&order=asc&limit=${PAGE}`;
+  for (let page = 0; path !== null && page < MAX_PAGES; page += 1) {
+    const body: z.infer<typeof transactionsSchema> | null = await mirrorGet(
+      network,
+      path,
+      transactionsSchema,
+    );
+    if (!body) break;
+    for (const t of body.transactions) {
+      const own = t.transfers
+        .filter((x) => x.account === account)
+        .reduce((sum, x) => sum + BigInt(x.amount), 0n);
+      out.push({
+        id: t.transaction_id,
+        atMs: tsMs(t.consensus_timestamp),
+        name: t.name,
+        entityId: (t.entity_id ?? null) as EntityId | null,
+        hbar: own,
+        fee: BigInt(t.charged_tx_fee),
+        payer: t.transaction_id.split("-")[0] as EntityId,
+        counterparty: counterpartyOf(t.transfers, account, own),
+        ok: t.result === "SUCCESS",
+      });
+    }
+    path = body.links.next ? body.links.next.replace(/^\/api\/v1/, "") : null;
+  }
+  return out;
+}
+
+const rateSchema = z.object({
+  current_rate: z.object({ cent_equivalent: z.number(), hbar_equivalent: z.number() }),
+});
+
+const rates = new Map<string, number>();
+const KEEP_RATES = 5_000;
+
+/** Dollars per HBAR by the network's own exchange rate at `ms` (fees are charged at it), cached by hour. */
+export async function usdPerHbarAt(network: Network, ms: number): Promise<number> {
+  const hour = Math.floor(ms / 3_600_000) * 3_600_000;
+  const key = `${network}:${hour}`;
+  const hit = rates.get(key);
+  if (hit !== undefined) return hit;
+  const body = await mirrorGet(
+    network,
+    `/network/exchangerate?timestamp=${tsArg(hour + 60_000)}`,
+    rateSchema,
+  );
+  if (!body) throw new Error(`No exchange rate at ${new Date(hour).toISOString()}`);
+  const usd = body.current_rate.cent_equivalent / body.current_rate.hbar_equivalent / 100;
+  if (rates.size >= KEEP_RATES) rates.delete(rates.keys().next().value as string);
+  rates.set(key, usd);
+  return usd;
+}
+
+const aliasSchema = z.object({ evm_address: z.string().nullable().optional() });
+const aliases = new Map<string, string | null>();
+
+/** An account's EVM alias (the address an ECDSA wallet calls from), or null when it has none. Cached for good. */
+export async function evmAliasOf(network: Network, account: EntityId): Promise<string | null> {
+  const key = `${network}:${account}`;
+  if (aliases.has(key)) return aliases.get(key) ?? null;
+  const body = await mirrorGet(network, `/accounts/${account}?transactions=false`, aliasSchema);
+  const alias = body?.evm_address ? body.evm_address.toLowerCase() : null;
+  aliases.set(key, alias);
+  return alias;
+}
