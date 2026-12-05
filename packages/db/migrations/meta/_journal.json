@@ -71,6 +71,13 @@
       "when": 1796481467543,
       "tag": "0009_top-up-ip",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796512299190,
+      "tag": "0010_agents",
+      "breakpoints": true
     }
   ]
 }

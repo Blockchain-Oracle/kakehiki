@@ -1,9 +1,12 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
+  numeric,
+  pgEnum,
   pgTable,
   primaryKey,
   text,
@@ -49,6 +52,8 @@ export const agents = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     net: netEnum().notNull(),
     ownerAccount: text("owner_account").notNull(),
+    /** The address the owner signs `AgentPolicy.set` from: the policy is keyed by it (positions name it as owner). */
+    ownerEvm: text("owner_evm"),
     kind: agentKindEnum().notNull(),
     name: text().notNull(),
     autonomy: autonomyEnum().notNull(),
@@ -111,6 +116,15 @@ export const decisions = pgTable(
      * restart, a lost receipt) is closed later from these hashes' receipts rather than guessed at.
      */
     sentTxs: text("sent_txs").array().default(sql`'{}'::text[]`).notNull(),
+    /** A trading agent's stated chance of being right (A7). */
+    chance: doublePrecision(),
+    /** The round it called, as `asset:cadence:startTs`, and the position it opened (filled by the runner). */
+    roundKey: text("round_key"),
+    positionId: text("position_id"),
+    /** The next-day grade (A5): what happened against the alternative, written once the round resolves. */
+    grade: jsonb().$type<Record<string, unknown> | null>(),
+    /** What its thinking cost, dollars (every model call for it). */
+    thinkingUsd: numeric("thinking_usd", { precision: 12, scale: 6 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -148,4 +162,145 @@ export const hcsRecords = pgTable(
     primaryKey({ columns: [t.net, t.topicId, t.n] }),
     index("hcs_records_queued_idx").on(t.net, t.state, t.topicId, t.n),
   ],
+);
+
+/** Every model call, with its tokens and dollar cost: summed into each agent's thinking per day (R55, D28). */
+export const modelCalls = pgTable(
+  "model_calls",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    net: netEnum().notNull(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    decisionId: uuid("decision_id"),
+    /** `check`, `decide`, `test`, `grade`, `chat`. */
+    purpose: text().notNull(),
+    model: text().notNull(),
+    effort: text(),
+    inputTokens: integer("input_tokens").notNull(),
+    cachedTokens: integer("cached_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull(),
+    ms: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("model_calls_agent_day_idx").on(t.agentId, t.createdAt),
+    index("model_calls_day_idx").on(t.createdAt),
+  ],
+);
+
+export const memoryKindEnum = pgEnum("memory_kind", ["knows", "saw", "learned"]);
+
+/**
+ * An agent's memory (flows/agents.md §4): what its owner taught it (knows), what it read and how the gate ruled
+ * (saw), and lessons from its grades (learned). Forgetting stamps `forgottenAt`; the snapshot the model sees, and its
+ * hash on every decision (`mem`), are built from what is not forgotten.
+ */
+export const agentMemory = pgTable(
+  "agent_memory",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    kind: memoryKindEnum().notNull(),
+    text: text().notNull(),
+    /** `owner`, `gate`, `grade`. */
+    source: text().notNull(),
+    decisionId: uuid("decision_id"),
+    /** The owner disagreed with a lesson: kept, shown struck, never given to the model. */
+    disputed: boolean().default(false).notNull(),
+    forgottenAt: timestamp("forgotten_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("agent_memory_agent_idx").on(t.agentId, t.kind, t.createdAt)],
+);
+
+export const askStateEnum = pgEnum("ask_state", [
+  "waiting",
+  "approved",
+  "declined",
+  "expired",
+  "sent",
+  "failed",
+]);
+
+/** An "Ask me first" agent's proposed action, waiting for its owner (flows/agents.md §3). */
+export const agentAsks = pgTable(
+  "agent_asks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    net: netEnum().notNull(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    decisionId: uuid("decision_id").notNull(),
+    /** What it would send: the call, its round, side, lane and stake. */
+    action: jsonb().$type<Record<string, unknown>>().notNull(),
+    summary: text().notNull(),
+    state: askStateEnum().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** The surface it was answered on: web, push, voice, api. */
+    decidedOn: text("decided_on"),
+    /** The decision that carried it out (approved) or recorded the answer. */
+    resultDecisionId: uuid("result_decision_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("agent_asks_agent_idx").on(t.agentId, t.state, t.createdAt)],
+);
+
+/** Headlines read from the keyless RSS set, one row per link; an agent's decision names the ones it read. */
+export const newsItems = pgTable(
+  "news_items",
+  {
+    /** SHA-256 of the link. */
+    id: text().primaryKey(),
+    source: text().notNull(),
+    title: text().notNull(),
+    link: text().notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+    assets: text().array().default(sql`'{}'::text[]`).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("news_items_published_idx").on(t.publishedAt)],
+);
+
+/** A browser's web-push subscription for an account's asks and alerts (A1). */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    net: netEnum().notNull(),
+    account: text().notNull(),
+    endpoint: text().notNull(),
+    keys: jsonb().$type<{ p256dh: string; auth: string }>().notNull(),
+    kinds: text().array().default(sql`'{asks,blocked}'::text[]`).notNull(),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("push_endpoint_idx").on(t.endpoint), index("push_account_idx").on(t.net, t.account)],
+);
+
+/** Each agent's thinking for a UTC day, paid on-chain from its own account to the House the next day (D28, R55). */
+export const thinkingPayments = pgTable(
+  "thinking_payments",
+  {
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    day: text().notNull(),
+    usd: numeric({ precision: 12, scale: 6 }).notNull(),
+    tinybars: numeric({ precision: 30, scale: 0 }).notNull(),
+    transactionId: text("transaction_id"),
+    state: text().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("thinking_payments_day_idx").on(t.agentId, t.day)],
 );
