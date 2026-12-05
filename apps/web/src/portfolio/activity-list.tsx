@@ -1,6 +1,5 @@
 "use client";
 
-import type { MoneyAction } from "@kakehiki/core";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACTIVITY, PORTFOLIO } from "@/copy/web";
@@ -12,8 +11,22 @@ import { useDeviceSettings } from "@/settings/store";
 import { type ActiveAccount, useAccountSnapshot, useConnections } from "@/wallet/active-account";
 import { ConnectBanner } from "./connect-banner";
 
-type Filter = "all" | MoneyAction;
-const FILTERS: readonly Filter[] = ["all", "send", "allow-usdc", "spending-limit", "keep-my-work"];
+type Filter = keyof typeof ACTIVITY.filters;
+const FILTERS: readonly Filter[] = [
+  "all",
+  "call",
+  "sell-back",
+  "collect",
+  "send",
+  "allow-usdc",
+  "spending-limit",
+  "keep-my-work",
+];
+/** A filter's actions: Calls include filling your own request; Collects include a voided round's stake back. */
+const FILTER_ACTIONS: Partial<Record<Filter, readonly string[]>> = {
+  call: ["call", "fill"],
+  collect: ["collect", "stake-back"],
+};
 const ROW_ESTIMATE = 72;
 
 /**
@@ -41,7 +54,11 @@ function Rows({ account }: { account: ActiveAccount }) {
   const accountId = account.accountId ?? snapshot.data?.accountId ?? null;
   const resolving = accountId === null && snapshot.data === undefined;
   const [filter, setFilter] = useState<Filter>("all");
-  const pages = useActivityPages(network, accountId, filter === "all" ? [] : [filter]);
+  const pages = useActivityPages(
+    network,
+    accountId,
+    filter === "all" ? [] : (FILTER_ACTIONS[filter] ?? [filter]),
+  );
   const rows = pages.data?.pages.flatMap((page) => page.activity) ?? [];
   const pending = pages.data?.pages[0]?.pending ?? 0;
 

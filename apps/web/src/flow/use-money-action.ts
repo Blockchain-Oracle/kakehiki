@@ -2,7 +2,7 @@
 
 import { MONEY_ACTIONS, type MoneyAction, type Network } from "@kakehiki/core";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { FLOW, failureCopy } from "@/copy/web";
 import { notify } from "@/shell/alerts";
 import { hashscanTx } from "@/wallet/sign";
@@ -18,7 +18,14 @@ export interface ActionCopy {
   done: string;
   /** A second line on the done toast, when something about the result needs saying. */
   doneBody?: string;
+  /**
+   * The page says the result itself once it has read it (a call's payout, a live request's fill): no done toast here.
+   * Failures and "checking" still toast.
+   */
+  quietDone?: boolean;
   failed: string;
+  /** The thing's own logo on the toast (an asset's, an agent's face); the bell otherwise. */
+  icon?: ReactNode;
 }
 
 /**
@@ -55,11 +62,14 @@ export function useMoneyAction(lockOn?: { network: Network; accountId: string | 
       void queryClient.invalidateQueries({ queryKey: ["allowance", spec.network] });
       const link = (txId: string | null) =>
         txId ? { label: FLOW.onHashScan, url: hashscanTx(spec.network, txId) } : undefined;
-      if (end.phase === "done") notify({ title: copy.done, body: copy.doneBody, external: link(end.txId) });
+      if (end.phase === "done" && !copy.quietDone) {
+        notify({ title: copy.done, body: copy.doneBody, external: link(end.txId), icon: copy.icon });
+      }
       if (end.phase === "unknown")
-        notify({ title: FLOW.unknown, body: FLOW.unknownBody, external: link(end.txId) });
+        notify({ title: FLOW.unknown, body: FLOW.unknownBody, external: link(end.txId), icon: copy.icon });
       if (end.phase === "failed") {
         notify({
+          icon: copy.icon,
           title: copy.failed,
           body: `${end.message ?? failureCopy(end.code)} · ${end.charged ? FLOW.feeCharged : FLOW.nothingCharged}`,
           external: link(end.txId),

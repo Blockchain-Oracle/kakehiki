@@ -2,8 +2,10 @@
 
 import type { Network } from "@kakehiki/core";
 import {
+  ArrowDownLeft,
   ArrowRightLeft,
   ArrowUpRight,
+  ChartCandlestick,
   Check,
   CircleAlert,
   Gauge,
@@ -27,7 +29,17 @@ const ICONS: Record<string, LucideIcon> = {
   "spending-limit": Gauge,
   revoke: Gauge,
   "keep-my-work": ArrowRightLeft,
+  call: ChartCandlestick,
+  "sell-back": ArrowDownLeft,
+  fill: ChartCandlestick,
+  collect: ArrowDownLeft,
+  "stake-back": ArrowDownLeft,
 };
+
+/** Actions on a round: their line names the round and side ("BTC 12:05–12:10 · Up"), not a recipient. */
+const ON_A_ROUND: ReadonlySet<string> = new Set(["call", "sell-back", "fill", "collect", "stake-back"]);
+/** Actions whose amount left the account. */
+const SPENT: ReadonlySet<string> = new Set(["send", "call"]);
 
 /** What a row says: its title, the line under it, its amount (signed when money left), and how it ended. */
 export function describeActivity(row: ActivityView) {
@@ -50,6 +62,7 @@ export function describeActivity(row: ActivityView) {
   else if (row.state === "expired") detail = ACTIVITY.expired;
   else if (row.state === "failed") detail = failureCopy(row.failure);
   else if (row.action === "spending-limit") detail = ACTIVITY.vault;
+  else if (row.to && ON_A_ROUND.has(row.action)) detail = row.to;
   else if (row.to) detail = ACTIVITY.to(row.to.startsWith("0x") ? shortAddress(row.to) : row.to);
 
   let amount: string | null = null;
@@ -57,7 +70,7 @@ export function describeActivity(row: ActivityView) {
     const units = BigInt(row.amount);
     const text = row.token === "USDC" ? formatUsdc(units) : formatHbar(units);
     // Money that left the account is signed; a limit is a ceiling, not a movement.
-    amount = `${row.action === "send" && tone !== "quiet" ? "−" : ""}${text} ${row.token}`;
+    amount = `${SPENT.has(row.action) && tone !== "quiet" ? "−" : ""}${text} ${row.token}`;
   }
   return { kind, title, detail, amount, tone, icon: ICONS[kind] ?? Check };
 }

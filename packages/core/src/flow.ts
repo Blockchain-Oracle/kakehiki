@@ -1,13 +1,22 @@
 /**
  * The money actions the shared flow carries (flows/00-shared-money-flow.md), each with the object it locks: while an
- * action is open, a second one on the same object waits ("Checking your last send"). Sending and Keep my work both
- * move an account's funds, so they share one lock.
+ * action is open, a second one on the same object waits ("Checking your last send"). Sending, Keep my work and a call
+ * all spend the account's funds, so they share one lock; a sell-back and filling your own request act on a position or
+ * request already open; collecting and taking a voided round's stake back both claim what the vault owes.
  */
 export const MONEY_ACTIONS = {
   "allow-usdc": "usdc-association",
   "spending-limit": "spending-limit",
   send: "funds",
   "keep-my-work": "funds",
+  /** Up or Down on a round: `enter` on the next lane, `requestEnter` on the live one. */
+  call: "funds",
+  "sell-back": "position",
+  /** Fill it myself: a live request still waiting, filled with the oracle price the page captured (D37). */
+  fill: "request",
+  collect: "winnings",
+  /** Get my stake back: a voided round's refund, before the hourly sweep (D40). */
+  "stake-back": "winnings",
 } as const;
 
 export type MoneyAction = keyof typeof MONEY_ACTIONS;
