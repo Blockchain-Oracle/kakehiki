@@ -30,6 +30,12 @@ export const HOUSE_RULES = {
     { lossBps: 2_000, spread: 0.1 },
   ],
   /**
+   * The next lane's tie tilt per series (D38): what a tie is worth to Up at the oracle's price, the feed's half step
+   * and σ (`quote.ts` `tieTilt`), within `RoundBook.MAX_TILT`. It follows σ and the price level, so the House resets
+   * it when the computed value is this far (WAD) from the chain's, from a price no older than `oracleMaxAgeS`.
+   */
+  tilt: { changeWad: 0.0025, oracleMaxAgeS: 10 },
+  /**
    * An asset whose oracle is this far from a fresh Chainlink is in a fast market, where the oracle's lag costs the
    * House most (spike.md #19): its spread goes one step wider.
    */

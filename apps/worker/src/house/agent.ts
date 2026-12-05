@@ -1,6 +1,7 @@
 import { decide, decidePool, type HouseView, type Intent, type PoolIntent } from "@kakehiki/agents";
 import {
   ASSETS,
+  CADENCES,
   type Check,
   type Feed,
   HOUSE_RULES,
@@ -18,12 +19,13 @@ import {
   rangeUsd,
   readChainlink,
   readWhbarUsdcPool,
+  type Sender,
   type SendResult,
   usdPerHbarToSqrtPriceX96,
   weibarsToHbar,
 } from "@kakehiki/hedera";
 import { and, desc, eq } from "drizzle-orm";
-import type { DecisionInput, DecisionLog } from "../agents/decisions";
+import type { Decided, DecisionInput, DecisionLog } from "../agents/decisions";
 import type { Market, Role } from "../market";
 import { assetIndex } from "../market";
 import type { ProofStore } from "../prices/proof-store";
@@ -66,6 +68,8 @@ export class HouseAgent {
   };
   private busy = false;
   private readonly blockedAt = new Map<string, number>();
+  /** The decision acting now (one at a time): if its action throws, it is left open for `reconcile`. */
+  private acting: Decided | null = null;
 
   constructor(
     private readonly db: Db,
@@ -87,6 +91,8 @@ export class HouseAgent {
   /** Pricing, safety and float, once a minute. */
   async tick(): Promise<void> {
     await this.exclusive(async () => {
+      // First, close any decision an earlier run left without a result.
+      await this.log.reconcile();
       const view = await this.read();
       for (const intent of decide(view)) await this.run(intent, view);
       this.health.lastTickAtMs = Date.now();
@@ -122,6 +128,8 @@ export class HouseAgent {
       await work();
       this.health.lastError = null;
     } catch (error) {
+      if (this.acting) this.log.interrupted(this.acting);
+      this.acting = null;
       this.health.lastError = { atMs: Date.now(), message: describe(error) };
       console.error(`[house:${this.market.network}]`, this.health.lastError.message);
     } finally {
@@ -132,23 +140,48 @@ export class HouseAgent {
   private async read(): Promise<HouseView> {
     const client = publicClient(this.market.network);
     const now = Date.now();
-    const [nav, principal, anchorNav, houseHold, sigmaBps, spread, measured, chainlink, balances, changedAt] =
-      await Promise.all([
-        client.readContract({ ...this.vault, functionName: "nav" }),
-        client.readContract({ ...this.vault, functionName: "principal" }),
-        client.readContract({ ...this.vault, functionName: "anchorNav" }),
-        client.readContract({ ...this.vault, functionName: "houseHold" }),
-        Promise.all(
-          ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "sigmaBps", args: [i] })),
+    const cadences = Object.values(CADENCES);
+    const [
+      nav,
+      principal,
+      anchorNav,
+      houseHold,
+      sigmaBps,
+      spread,
+      measured,
+      chainlink,
+      balances,
+      changedAt,
+      tilt,
+      halfStep,
+    ] = await Promise.all([
+      client.readContract({ ...this.vault, functionName: "nav" }),
+      client.readContract({ ...this.vault, functionName: "principal" }),
+      client.readContract({ ...this.vault, functionName: "anchorNav" }),
+      client.readContract({ ...this.vault, functionName: "houseHold" }),
+      Promise.all(
+        ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "sigmaBps", args: [i] })),
+      ),
+      Promise.all(
+        ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "houseSpread", args: [i] })),
+      ),
+      measureSigma(this.db, this.market.network, now),
+      Promise.all(ASSETS.map((asset) => readChainlink(this.market.network, asset))),
+      balancesOf(this.market.network, this.signer.address),
+      this.sigmaChangedAt(),
+      Promise.all(
+        ASSETS.map((_, i) =>
+          Promise.all(
+            cadences.map((cadence) =>
+              client.readContract({ ...this.book, functionName: "tilt", args: [i, cadence] }),
+            ),
+          ),
         ),
-        Promise.all(
-          ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "houseSpread", args: [i] })),
-        ),
-        measureSigma(this.db, this.market.network, now),
-        Promise.all(ASSETS.map((asset) => readChainlink(this.market.network, asset))),
-        balancesOf(this.market.network, this.signer.address),
-        this.sigmaChangedAt(),
-      ]);
+      ),
+      Promise.all(
+        ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "halfStep", args: [i] })),
+      ),
+    ]);
     const nowS = Math.floor(now / 1000);
     // Against a Chainlink answer young enough for the quoting band (D43, D49); older and there is no comparison.
     const deviation = ASSETS.map((asset, i) => {
@@ -171,6 +204,14 @@ export class HouseAgent {
       measured: ASSETS.map((asset) => measured[asset]),
       deviationBps: deviation,
       sigmaChangedAtMs: changedAt,
+      tilt,
+      halfStep,
+      oracleUsd: ASSETS.map((asset) => {
+        const latest = this.store.latest(SUPRA_PAIRS[asset]);
+        if (!latest || now - latest.observation.timestampMs > HOUSE_RULES.tilt.oracleMaxAgeS * 1000)
+          return null;
+        return Number(latest.observation.price) / 10 ** latest.observation.decimals;
+      }),
       hbar: Number(balances.tinybars) / Number(TINYBARS_PER_HBAR),
       usdc: balances.usdc,
       usdPerHbar: fresh ? Number(hbarPrice.observation.price) / 10 ** hbarPrice.observation.decimals : null,
@@ -225,7 +266,7 @@ export class HouseAgent {
           model: null,
           inputs: snapshot,
         });
-        const result = await this.signer.send(
+        const result = await decided.sender.send(
           { ...this.book, functionName: "setSigma", args: [assetIndex(intent.asset), intent.to] },
           PRIORITY.admin,
         );
@@ -253,7 +294,7 @@ export class HouseAgent {
           model: null,
           inputs: snapshot,
         });
-        const result = await this.signer.send(
+        const result = await decided.sender.send(
           { ...this.book, functionName: "setSpread", args: [assetIndex(intent.asset), intent.to] },
           PRIORITY.admin,
         );
@@ -263,6 +304,39 @@ export class HouseAgent {
               ...this.book,
               functionName: "houseSpread",
               args: [assetIndex(intent.asset)],
+            }),
+          ),
+        );
+        return;
+      }
+      case "tilt": {
+        const series = `${intent.asset} ${intent.cadence / 60}m`;
+        const decided = await this.decide({
+          outcome: "act",
+          action: "set_tilt",
+          market: series,
+          size: intent.to.toString(),
+          px: intent.from.toString(),
+          why: intent.why,
+          checks: intent.checks,
+          feeds: this.feedsFor([intent.asset]),
+          model: null,
+          inputs: snapshot,
+        });
+        const result = await decided.sender.send(
+          {
+            ...this.book,
+            functionName: "setTilt",
+            args: [assetIndex(intent.asset), intent.cadence, intent.to],
+          },
+          PRIORITY.admin,
+        );
+        await this.executed(decided, result, async () =>
+          String(
+            await publicClient(this.market.network).readContract({
+              ...this.book,
+              functionName: "tilt",
+              args: [assetIndex(intent.asset), intent.cadence],
             }),
           ),
         );
@@ -282,7 +356,7 @@ export class HouseAgent {
           inputs: snapshot,
         });
         // A hold protects the vault, so it goes ahead of price records and payouts.
-        const result = await this.signer.send(
+        const result = await decided.sender.send(
           { ...this.vault, functionName: "setHouseHold", args: [intent.held] },
           intent.held ? PRIORITY.price : PRIORITY.admin,
         );
@@ -311,7 +385,7 @@ export class HouseAgent {
         });
         const before = await balancesOf(this.market.network, this.signer.address);
         const minTinybars = BigInt(Math.floor(intent.minHbar * 1e8));
-        const result = await swapUsdcForHbar(this.signer, intent.usdcIn, minTinybars);
+        const result = await swapUsdcForHbar(decided.sender, intent.usdcIn, minTinybars);
         await this.executed(decided, result, async () => {
           const after = await balancesOf(this.market.network, this.signer.address);
           return `${weibarsToHbar((after.tinybars - before.tinybars) * 10n ** 10n).toFixed(4)} HBAR net of gas`;
@@ -358,7 +432,13 @@ export class HouseAgent {
         model: null,
         inputs,
       });
-      const moved = await moveRange(this.signer, at.position, at.oracleUsd, HOUSE_RULES.pool.rangeBps, keep);
+      const moved = await moveRange(
+        decided.sender,
+        at.position,
+        at.oracleUsd,
+        HOUSE_RULES.pool.rangeBps,
+        keep,
+      );
       const last = moved.minted ?? moved.removed;
       await this.executed(decided, last, async () => `ticks ${moved.tickLower}…${moved.tickUpper}`, [
         moved.removed,
@@ -381,12 +461,12 @@ export class HouseAgent {
       model: null,
       inputs: { ...inputs, spareTinybars, usdc: balances.usdc },
     });
-    const traded = await tradePoolTo(this.signer, at.pool, target, {
+    const traded = await tradePoolTo(decided.sender, at.pool, target, {
       maxHbarIn: spareTinybars,
       maxUsdcIn: balances.usdc,
     });
     if ("blocked" in traded) {
-      await this.log.executed(decided, { status: "skipped", tx: null, fee: null, fill: traded.blocked });
+      await this.close(decided, { status: "skipped", tx: null, fee: null, fill: traded.blocked });
       return;
     }
     await this.executed(decided, traded.result, async () => {
@@ -401,8 +481,13 @@ export class HouseAgent {
     return positions.filter((p) => p.liquidity > 0n).sort((a, b) => Number(b.serial - a.serial))[0] ?? null;
   }
 
-  private async decide(input: DecisionInput) {
+  /**
+   * Writes the decision record; for one it acts on, also gives the signer to act with, which stores each
+   * transaction's hash on the decision before sending it.
+   */
+  private async decide(input: DecisionInput): Promise<Decided & { sender: Sender }> {
     const decided = await this.log.decide(input);
+    if (input.outcome === "act") this.acting = decided;
     this.health.decisions += 1;
     this.health.lastDecision = {
       n: decided.n,
@@ -410,22 +495,30 @@ export class HouseAgent {
       sequence: decided.sequence,
       atMs: Date.now(),
     };
-    return decided;
+    return {
+      ...decided,
+      sender: this.signer.observed({ onSigned: (hash) => this.log.sent(decided, hash) }),
+    };
+  }
+
+  private async close(decided: Decided, result: Parameters<DecisionLog["executed"]>[1]): Promise<void> {
+    await this.log.executed(decided, result);
+    this.acting = null;
   }
 
   /** Writes the execution record: the last transaction's hash, the fee of every one, and what's on chain after. */
   private async executed(
-    decided: Awaited<ReturnType<DecisionLog["decide"]>>,
+    decided: Decided,
     result: SendResult,
     readFill: () => Promise<string>,
     all: (SendResult | null)[] = [result],
   ): Promise<void> {
     const fee = all.reduce((sum, r) => sum + (r?.kind === "mined" ? r.feeWeibars : 0n), 0n);
     if (result.kind === "refused") {
-      await this.log.executed(decided, { status: "refused", tx: null, fee: null, fill: result.error });
+      await this.close(decided, { status: "refused", tx: null, fee: null, fill: result.error });
       return;
     }
-    await this.log.executed(decided, {
+    await this.close(decided, {
       status: result.success ? "done" : "failed",
       tx: result.hash,
       fee: weibarsToHbar(fee).toFixed(6),

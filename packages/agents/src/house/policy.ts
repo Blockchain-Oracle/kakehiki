@@ -1,4 +1,4 @@
-import { ASSETS, type Asset, type Check, HOUSE_RULES, MARKET } from "@kakehiki/core";
+import { ASSETS, type Asset, CADENCES, type Check, HOUSE_RULES, MARKET, quote } from "@kakehiki/core";
 
 const WAD = 10n ** 18n;
 const BPS = 10_000n;
@@ -21,6 +21,12 @@ export interface HouseView {
   deviationBps: readonly (number | null)[];
   /** When σ last changed on chain per asset (ms), or null if never by the House. */
   sigmaChangedAtMs: readonly (number | null)[];
+  /** The next lane's tie tilt on chain (WAD), per asset then per cadence in `CADENCES` order. */
+  tilt: readonly (readonly bigint[])[];
+  /** Half the feed's price step per asset, dollars as WAD (`RoundBook.halfStep`). */
+  halfStep: readonly bigint[];
+  /** Each asset's oracle price in dollars, or null when it is older than the tilt rule allows. */
+  oracleUsd: readonly (number | null)[];
   /** The House account's HBAR float and its USDC. */
   hbar: number;
   usdc: bigint;
@@ -36,6 +42,7 @@ interface Base {
 export type Intent =
   | (Base & { kind: "sigma"; asset: Asset; from: number; to: number })
   | (Base & { kind: "spread"; asset: Asset; from: bigint; to: bigint })
+  | (Base & { kind: "tilt"; asset: Asset; cadence: number; from: bigint; to: bigint })
   | (Base & { kind: "hold"; held: boolean })
   | (Base & { kind: "float"; usdcIn: bigint; minHbar: number })
   /** It wanted to act and couldn't: written as a blocked decision so the reason is on the record. */
@@ -75,6 +82,12 @@ export function decide(view: HouseView): Intent[] {
   for (const [i, asset] of ASSETS.entries()) {
     const sigma = sigmaIntent(view, i, asset);
     if (sigma) intents.push(sigma);
+    // At the σ about to be set, so the tilt it implies follows it in the same tick.
+    const sigmaBps = sigma?.kind === "sigma" ? sigma.to : view.sigmaBps[i];
+    for (const [c, cadence] of Object.values(CADENCES).entries()) {
+      const tilt = sigmaBps === undefined ? null : tiltIntent(view, i, asset, c, cadence, sigmaBps);
+      if (tilt) intents.push(tilt);
+    }
 
     const deviation = view.deviationBps[i] ?? null;
     const fast = deviation !== null && Math.abs(deviation) >= HOUSE_RULES.fastMarketBps;
@@ -115,6 +128,62 @@ export function decide(view: HouseView): Intent[] {
   const float = floatIntent(view);
   if (float) intents.push(float);
   return intents;
+}
+
+/** What a tie is worth to Up on the next lane (D38), clamped to `[0, MAX_TILT]`, as WAD; and the unclamped value. */
+export function tiltFor(
+  usd: number,
+  halfStep: bigint,
+  sigmaBps: number,
+  cadenceS: number,
+): { tilt: bigint; raw: number } {
+  const raw = quote.tieTilt(usd, Number(halfStep) / 1e18, sigmaBps / 10_000, cadenceS);
+  return { tilt: wad(Math.min(Math.max(raw, 0), MARKET.maxTilt)), raw };
+}
+
+const cents = (value: bigint | number) =>
+  `${((typeof value === "bigint" ? Number(value) / 1e18 : value) * 100).toFixed(2)}¢`;
+
+function tiltIntent(
+  view: HouseView,
+  i: number,
+  asset: Asset,
+  c: number,
+  cadence: number,
+  sigmaBps: number,
+): Intent | null {
+  const usd = view.oracleUsd[i];
+  const halfStep = view.halfStep[i];
+  const current = view.tilt[i]?.[c];
+  if (usd === null || usd === undefined || halfStep === undefined || current === undefined) return null;
+  const { tilt, raw } = tiltFor(usd, halfStep, sigmaBps, cadence);
+  const change = tilt > current ? tilt - current : current - tilt;
+  if (Number(change) / 1e18 < HOUSE_RULES.tilt.changeWad) return null;
+  return {
+    kind: "tilt",
+    asset,
+    cadence,
+    from: current,
+    to: tilt,
+    why:
+      `${asset} ${cadence / 60}-min next lane: Up wins ties, worth ${cents(raw)} at $${usd} with a $${Number(halfStep) / 1e18} ` +
+      `half step and σ ${pct(sigmaBps)}; tilt ${cents(current)} → ${cents(tilt)}`,
+    checks: [
+      {
+        name: "oracle age",
+        limit: `≤ ${HOUSE_RULES.tilt.oracleMaxAgeS} s`,
+        value: "fresh",
+        pass: true,
+      },
+      { name: "change", limit: `≥ ${cents(HOUSE_RULES.tilt.changeWad)}`, value: cents(change), pass: true },
+      {
+        name: "tilt bounds",
+        limit: `0–${cents(MARKET.maxTilt)}`,
+        value: cents(raw),
+        pass: raw >= 0 && raw <= MARKET.maxTilt,
+      },
+    ],
+  };
 }
 
 function sigmaIntent(view: HouseView, i: number, asset: Asset): Intent | null {

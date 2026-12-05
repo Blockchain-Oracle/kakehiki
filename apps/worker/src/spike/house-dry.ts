@@ -7,15 +7,18 @@
  *
  *   cd apps/worker && pnpm exec tsx src/spike/house-dry.ts
  */
-import { decidePool } from "@kakehiki/agents";
+import { decidePool, tiltFor } from "@kakehiki/agents";
 import {
+  ASSETS,
   brokenAt,
+  CADENCES,
   decisionRecord,
   entityIdToEvmAddress,
   executionRecord,
   HOUSE_RULES,
   MAX_RECORD_BYTES,
   NETWORK_CONFIG,
+  roundBookAbi,
   SUPRA_PAIRS,
   sha256,
 } from "@kakehiki/core";
@@ -31,6 +34,7 @@ import {
 } from "@kakehiki/hedera";
 import { houseNftSerials } from "../house/positions";
 import { readPosition } from "../house/saucer";
+import { marketOf } from "../market";
 
 const network = "testnet";
 const HOUSE = "0.0.11736076";
@@ -149,3 +153,29 @@ console.log(
 console.log(
   `chain whole: ${(await brokenAt([decision, execution])) === null}; tampered caught at: ${await brokenAt([decision.replace("5.20%", "5.21%"), execution])}`,
 );
+
+// The next lane's tie tilt per series (D38), from the chain's σ and half step and the oracle's price now.
+const market = marketOf(network);
+if (!market) throw new Error("no testnet deployment");
+const book = { address: market.contracts.RoundBook.address, abi: roundBookAbi } as const;
+const client = publicClient(network);
+const all = await fetchSupraProof(
+  network,
+  ASSETS.map((a) => SUPRA_PAIRS[a]),
+);
+for (const [i, asset] of ASSETS.entries()) {
+  const o = all.observations.find((x) => x.pair === SUPRA_PAIRS[asset]);
+  if (!o) continue;
+  const usd = Number(o.price) / 10 ** o.decimals;
+  const [sigma, halfStep] = await Promise.all([
+    client.readContract({ ...book, functionName: "sigmaBps", args: [i] }),
+    client.readContract({ ...book, functionName: "halfStep", args: [i] }),
+  ]);
+  for (const cadence of Object.values(CADENCES)) {
+    const onChain = await client.readContract({ ...book, functionName: "tilt", args: [i, cadence] });
+    const { tilt, raw } = tiltFor(usd, halfStep, sigma, cadence);
+    console.log(
+      `${asset} ${cadence / 60}m: $${usd} σ ${sigma} half step ${Number(halfStep) / 1e18} → tilt ${(raw * 100).toFixed(3)}¢ (${tilt}); chain ${onChain}`,
+    );
+  }
+}
