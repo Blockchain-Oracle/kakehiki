@@ -165,6 +165,8 @@ export const requests = pgTable(
     sigmaBps: integer("sigma_bps").notNull(),
     /** The House's spread (WAD) locked in when the request landed; its fill prices with it, widened for lag. */
     spread: scaledPrice("spread").notNull(),
+    /** An entry's skew ceiling (WAD) locked in when it landed (contract v3); null for sell-backs and v2 entries. */
+    skew: scaledPrice("skew"),
     /** The request's consensus second on chain (`createdAt`): its fill window is [t + 1 s, t + 3 s). */
     createdS: bigint("created_s", { mode: "number" }).notNull(),
     status: requestStatusEnum().notNull(),
