@@ -23,6 +23,7 @@ import {
   readWhbarUsdcPool,
   type Sender,
   type SendResult,
+  tradeStart,
   usdPerHbarToSqrtPriceX96,
   weibarsToHbar,
 } from "@kakehiki/hedera";
@@ -107,8 +108,12 @@ export class HouseAgent {
     await this.exclusive(async () => {
       const hbar = this.store.latest(SUPRA_PAIRS.HBAR);
       const pool = await readWhbarUsdcPool(this.market.network);
-      if (!hbar || !pool || pool.liquidity === 0n) return;
+      if (!hbar || !pool) return;
       const position = await this.currentPosition();
+      // With no liquidity at the pool's price, a trade back starts at our range's nearest edge (A10).
+      const start = tradeStart(pool, position);
+      if (!start) return;
+      const through = { ...pool, ...start };
       const oracleUsd = Number(hbar.observation.price) / 10 ** hbar.observation.decimals;
       const [lowUsd, highUsd] = position
         ? rangeUsd(position.tickLower, position.tickUpper, pool.whbarIsToken0)
@@ -124,7 +129,7 @@ export class HouseAgent {
         hbar.observation.decimals,
         pool.whbarIsToken0,
       );
-      const size = poolTradeSize(pool, target, { maxHbarIn: spare.tinybars, maxUsdcIn: spare.usdc });
+      const size = poolTradeSize(through, target, { maxHbarIn: spare.tinybars, maxUsdcIn: spare.usdc });
       const tradeUsd = size.whbarIn
         ? (Number(size.amountIn) / Number(TINYBARS_PER_HBAR)) * oracleUsd
         : Number(size.amountIn) / 10 ** USDC_DECIMALS;
@@ -136,7 +141,8 @@ export class HouseAgent {
         spare,
         tradeUsd,
       });
-      if (intent) await this.runPool(intent, { pool, position, oracleUsd, hbar: hbar.observation, spare });
+      if (intent)
+        await this.runPool(intent, { pool, through, position, oracleUsd, hbar: hbar.observation, spare });
       this.health.lastPoolTickAtMs = Date.now();
     });
   }
@@ -482,6 +488,8 @@ export class HouseAgent {
     intent: PoolIntent,
     at: {
       pool: NonNullable<Awaited<ReturnType<typeof readWhbarUsdcPool>>>;
+      /** The pool as the trade meets it: from our range's edge when the pool's price has left it. */
+      through: NonNullable<Awaited<ReturnType<typeof readWhbarUsdcPool>>>;
       position: HousePosition | null;
       oracleUsd: number;
       hbar: { price: bigint; decimals: number; timestampMs: number };
@@ -492,6 +500,8 @@ export class HouseAgent {
       poolUsd: at.pool.usdPerHbar,
       sqrtPriceX96: at.pool.sqrtPriceX96,
       liquidity: at.pool.liquidity,
+      tradeFromSqrtPriceX96: at.through.sqrtPriceX96,
+      tradeLiquidity: at.through.liquidity,
       oracleUsd: at.oracleUsd,
       position: at.position,
       spareTinybars: at.spare.tinybars,
@@ -547,7 +557,7 @@ export class HouseAgent {
       model: null,
       inputs,
     });
-    const traded = await tradePoolTo(decided.sender, at.pool, target, {
+    const traded = await tradePoolTo(decided.sender, at.through, target, {
       maxHbarIn: at.spare.tinybars,
       maxUsdcIn: at.spare.usdc,
     });

@@ -178,6 +178,25 @@ export function tickToSqrtPriceX96(tick: number): bigint {
 }
 
 /**
+ * Where a trade back to the oracle starts meeting liquidity, and how much. A pool with liquidity at its price trades
+ * from there. A pool without any (its price has left every range: with one position, ours) moves free across the
+ * empty stretch to the range's nearest edge, then trades through the range's liquidity: sized from that edge, or the
+ * House would see a zero-sized trade and never bring the pool back. `null` when there is no range to trade through.
+ */
+export function tradeStart(
+  pool: { liquidity: bigint; sqrtPriceX96: bigint },
+  range: { tickLower: number; tickUpper: number; liquidity: bigint } | null,
+): { liquidity: bigint; sqrtPriceX96: bigint } | null {
+  if (pool.liquidity > 0n) return { liquidity: pool.liquidity, sqrtPriceX96: pool.sqrtPriceX96 };
+  if (!range || range.liquidity === 0n) return null;
+  const lower = tickToSqrtPriceX96(range.tickLower);
+  const upper = tickToSqrtPriceX96(range.tickUpper);
+  // The nearer edge; also right at an edge, where the float edge and the pool's exact one can differ by a hair.
+  const edge = pool.sqrtPriceX96 - lower < upper - pool.sqrtPriceX96 ? lower : upper;
+  return { liquidity: range.liquidity, sqrtPriceX96: edge };
+}
+
+/**
  * A position mint's gas limit. The relay can't estimate a mint (its EVM gives the new NFT another serial), and a
  * first mint to an account also pays the NFT's automatic association as gas: 719,300 of 1,477,079 (spike.md #18).
  */
