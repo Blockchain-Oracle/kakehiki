@@ -1,0 +1,259 @@
+"use client";
+
+import { Autocomplete } from "@base-ui/react/autocomplete";
+import { Dialog } from "@base-ui/react/dialog";
+import { NETWORK_NAMES, type Network } from "@kakehiki/core";
+import {
+  Eye,
+  EyeOff,
+  Globe,
+  type LucideIcon,
+  Monitor,
+  Moon,
+  Search,
+  Settings,
+  Sun,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { NETWORK, PALETTE, SETTINGS } from "@/copy/web";
+import { Kbd } from "@/kit/kbd";
+import { Sheet } from "@/kit/sheet";
+import { useIsPhone } from "@/kit/use-media-query";
+import type { ThemeChoice } from "@/settings/device";
+import { deviceSettings, useDeviceSettings } from "@/settings/store";
+import { useNetworkSwitch } from "./network-switch";
+import { MENU_LINKS, TABS } from "./places";
+import { useShell } from "./shell-state";
+
+/**
+ * The palette: one search box to go anywhere and change anything, opened with "/" or ⌘K (Ctrl+K), the nav's search,
+ * or the menu sheet on phones. An extra way in, never the only one: everything here also has a place on screen.
+ * Series, agents and rounds join the list when their pages exist.
+ */
+interface Command {
+  id: string;
+  label: string;
+  hint?: string;
+  icon: LucideIcon;
+  run: () => void;
+}
+
+interface Group {
+  value: string;
+  items: Command[];
+}
+
+const THEME_ICONS: Record<ThemeChoice, LucideIcon> = { light: Sun, dark: Moon, system: Monitor };
+
+export function CommandPalette() {
+  const { paletteOpen, setPaletteOpen } = useShell();
+  const groups = useCommands();
+  const phone = useIsPhone();
+  const input = useRef<HTMLInputElement>(null);
+  useShortcuts(paletteOpen, setPaletteOpen);
+
+  if (phone) {
+    return (
+      <Sheet
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        title={PALETTE.title}
+        hideTitle
+        initialFocus={input}
+      >
+        <PaletteSearch groups={groups} input={input} onDone={() => setPaletteOpen(false)} />
+      </Sheet>
+    );
+  }
+  return (
+    <Dialog.Root open={paletteOpen} onOpenChange={(open) => setPaletteOpen(open)}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="modal-backdrop" />
+        <Dialog.Popup
+          aria-label={PALETTE.title}
+          className="dropdown fixed top-22 left-1/2 z-(--z-modal) flex max-h-[min(36rem,calc(100dvh-7rem))] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 flex-col overflow-hidden rounded-20 outline-none"
+        >
+          <PaletteSearch groups={groups} input={input} onDone={() => setPaletteOpen(false)} />
+          <Dialog.Close className="sr-only">{PALETTE.close}</Dialog.Close>
+          <div className="flex items-center gap-4 border-surface3 border-t px-4 py-2.5 text-body-4 text-neutral2">
+            <span className="flex items-center gap-1.5">
+              <Kbd>↵</Kbd>
+              {PALETTE.open}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-flex h-5 items-center rounded-4 bg-surface3 px-1 text-button-4 text-neutral1 opacity-60">
+                Esc
+              </span>
+              {PALETTE.close}
+            </span>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function PaletteSearch({
+  groups,
+  input,
+  onDone,
+}: {
+  groups: Group[];
+  input: RefObject<HTMLInputElement | null>;
+  onDone: () => void;
+}) {
+  return (
+    <Autocomplete.Root
+      open
+      inline
+      items={groups}
+      autoHighlight="always"
+      keepHighlight
+      itemToStringValue={(item: Command) => item.label}
+      filter={(item: Command, query) => matches(item, query)}
+    >
+      <Autocomplete.InputGroup className="mx-3 mt-3 flex h-12 shrink-0 items-center gap-2 rounded-16 border border-surface5 bg-surface2 px-4 text-neutral2 focus-within:border-surface3 max-md:mx-0 max-md:mt-0 [&_svg]:size-5">
+        <Search />
+        <Autocomplete.Input
+          ref={input}
+          aria-label={PALETTE.inputLabel}
+          placeholder={PALETTE.placeholder}
+          className="h-full min-w-0 flex-1 bg-transparent text-body-2 text-neutral1 outline-none placeholder:text-neutral2 focus:placeholder:text-neutral3"
+        />
+      </Autocomplete.InputGroup>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 max-md:max-h-[60dvh] max-md:px-0">
+        <Autocomplete.Empty className="px-3 py-8 text-center text-body-3 text-neutral2 empty:hidden">
+          {PALETTE.empty}
+        </Autocomplete.Empty>
+        <Autocomplete.List>
+          {(group: Group) => (
+            <Autocomplete.Group key={group.value} items={group.items} className="not-last:mb-1">
+              <Autocomplete.GroupLabel className="flex h-10 items-center px-3 text-body-3 text-neutral2">
+                {group.value}
+              </Autocomplete.GroupLabel>
+              <Autocomplete.Collection>
+                {(item: Command) => (
+                  <Autocomplete.Item
+                    key={item.id}
+                    value={item}
+                    onClick={() => {
+                      onDone();
+                      item.run();
+                    }}
+                    className="flex min-h-14 cursor-pointer items-center gap-3 rounded-16 px-3 py-2 outline-none select-none data-highlighted:bg-surface2-hovered dark:data-highlighted:bg-surface2"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-12 bg-surface2 text-neutral1 [&_svg]:size-5">
+                      <item.icon />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-body-2 text-neutral1">{item.label}</span>
+                      {item.hint ? (
+                        <span className="block truncate text-body-3 text-neutral2">{item.hint}</span>
+                      ) : null}
+                    </span>
+                  </Autocomplete.Item>
+                )}
+              </Autocomplete.Collection>
+            </Autocomplete.Group>
+          )}
+        </Autocomplete.List>
+      </div>
+    </Autocomplete.Root>
+  );
+}
+
+/** Every word of the query appears in the command's label or hint, in any order. */
+function matches(item: Command, query: string): boolean {
+  const text = `${item.label} ${item.hint ?? ""}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => text.includes(word));
+}
+
+function useCommands(): Group[] {
+  const router = useRouter();
+  const settings = useDeviceSettings();
+  const { openPanel } = useShell();
+  const { requestSwitch } = useNetworkSwitch();
+
+  return useMemo(() => {
+    const other: Network = settings.network === "testnet" ? "mainnet" : "testnet";
+    const places: Command[] = [...TABS, ...MENU_LINKS].map((place) => ({
+      id: `go:${place.href}`,
+      label: place.label,
+      hint: place.blurb,
+      icon: place.icon,
+      run: () => router.push(place.href),
+    }));
+    const themes: Command[] = (["light", "dark", "system"] as const)
+      .filter((theme) => theme !== settings.theme)
+      .map((theme) => ({
+        id: `theme:${theme}`,
+        label: PALETTE.themeTo(SETTINGS.themes[theme]),
+        icon: THEME_ICONS[theme],
+        run: () => deviceSettings.set({ theme }),
+      }));
+    return [
+      { value: PALETTE.groups.places, items: places },
+      {
+        value: PALETTE.groups.settings,
+        items: [
+          ...themes,
+          {
+            id: "amounts",
+            label: settings.hideAmounts ? PALETTE.showAmounts : PALETTE.hideAmounts,
+            hint: SETTINGS.hideAmountsHint,
+            icon: settings.hideAmounts ? Eye : EyeOff,
+            run: () => deviceSettings.set({ hideAmounts: !settings.hideAmounts }),
+          },
+          {
+            id: "sounds",
+            label: settings.sounds ? PALETTE.soundsOff : PALETTE.soundsOn,
+            hint: SETTINGS.soundsHint,
+            icon: settings.sounds ? VolumeX : Volume2,
+            run: () => deviceSettings.set({ sounds: !settings.sounds }),
+          },
+          { id: "settings", label: PALETTE.openSettings, icon: Settings, run: () => openPanel("settings") },
+        ],
+      },
+      {
+        value: PALETTE.groups.network,
+        items: [
+          {
+            id: "switch-network",
+            label: NETWORK.switchTo(NETWORK_NAMES[other]),
+            hint: other === "mainnet" ? NETWORK.mainnetBlurb : NETWORK.testnetBlurb,
+            icon: Globe,
+            run: () => requestSwitch(other),
+          },
+          { id: "network", label: NETWORK.settings, icon: Settings, run: () => openPanel("network") },
+        ],
+      },
+    ];
+  }, [router, settings, openPanel, requestSwitch]);
+}
+
+/** "/" opens the palette unless you're typing; ⌘K or Ctrl+K toggles it from anywhere. */
+function useShortcuts(open: boolean, setOpen: (open: boolean) => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen(!open);
+        return;
+      }
+      if (event.key !== "/" || open || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+      event.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, setOpen]);
+}

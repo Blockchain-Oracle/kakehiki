@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import { HEAD_SCRIPT } from "@/settings/device";
+import { Shell } from "@/shell/shell";
 import { WalletProvider } from "@/wallet/WalletProvider";
 import "./globals.css";
 
@@ -31,7 +32,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
       </head>
       <body>
-        <WalletProvider>{children}</WalletProvider>
+        <WalletProvider>
+          <Shell>{children}</Shell>
+        </WalletProvider>
       </body>
     </html>
   );

@@ -1,0 +1,85 @@
+"use client";
+
+import { condition, type Network } from "@kakehiki/core";
+import { Globe, WifiOff } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { type ReactNode, useSyncExternalStore } from "react";
+import { Button } from "@/kit/button";
+import { useDeviceSettings } from "@/settings/store";
+import { useNetworkSwitch } from "./network-switch";
+
+/**
+ * Lines under the nav about the page as a whole, worded by the availability graph: you're offline (prices paused,
+ * actions read "Offline"), or the link you opened is for the other network. Maintenance and rate limits arrive with
+ * the data layer, which is what knows about them.
+ */
+export function OfflineNotice() {
+  const online = useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("online", onChange);
+      window.addEventListener("offline", onChange);
+      return () => {
+        window.removeEventListener("online", onChange);
+        window.removeEventListener("offline", onChange);
+      };
+    },
+    () => navigator.onLine,
+    () => true,
+  );
+  const { network } = useDeviceSettings();
+  if (online) return null;
+  return <Notice icon={<WifiOff />} tone="warning" text={condition("offline", network).copy} />;
+}
+
+/** A shared link carries `?network=`; when it isn't the network you're on, say so and offer the switch. */
+export function NetworkLinkNotice() {
+  const params = useSearchParams();
+  const { network } = useDeviceSettings();
+  const { requestSwitch } = useNetworkSwitch();
+  const linked = params.get("network");
+  if ((linked !== "testnet" && linked !== "mainnet") || linked === network) return null;
+  const notice = condition("link-other-network", network);
+  return (
+    <Notice
+      icon={<Globe />}
+      tone="neutral"
+      text={notice.copy}
+      action={
+        notice.fixCopy ? (
+          <Button size="xsmall" emphasis="secondary" onClick={() => requestSwitch(linked as Network)}>
+            {notice.fixCopy}
+          </Button>
+        ) : null
+      }
+    />
+  );
+}
+
+function Notice({
+  icon,
+  text,
+  tone,
+  action,
+}: {
+  icon: ReactNode;
+  text: string;
+  tone: "warning" | "neutral";
+  action?: ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      className={
+        tone === "warning"
+          ? "border-surface3 border-b bg-warning-secondary text-warning"
+          : "border-surface3 border-b bg-surface2 text-neutral1"
+      }
+    >
+      <div className="mx-auto flex min-h-11 max-w-[1200px] items-center gap-2 px-4 py-2 text-body-3 [&_svg]:size-4 [&_svg]:shrink-0">
+        {icon}
+        <span className="flex-1">{text}</span>
+        {action}
+      </div>
+    </div>
+  );
+}
