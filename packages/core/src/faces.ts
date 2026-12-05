@@ -15,8 +15,8 @@ export const AGENT_FACE = {
   bodyColor: ["7dd3fc", "a5b4fc", "c4b5fd", "e2e8f0", "f0abfc", "fcd34d", "fdba74"],
 } as const;
 
-/** The House agent's name: the seed of its face wherever it appears (its fills, its page, the ledger). */
-export const HOUSE_AGENT_NAME = "House";
+/** The House agent's name (in `./house`, so pages can use it without the face library). */
+export { HOUSE_AGENT_NAME } from "./house";
 
 const style = new Style(critters);
 

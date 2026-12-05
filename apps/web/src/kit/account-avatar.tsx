@@ -1,7 +1,7 @@
 import { cn } from "./cn";
 
 /** Two hues from the account id, so the same account always looks the same and two accounts rarely match. */
-function hues(seed: string): [number, number] {
+export function hues(seed: string): [number, number] {
   let hash = 2166136261;
   for (const char of seed) {
     hash ^= char.charCodeAt(0);

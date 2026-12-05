@@ -5,6 +5,9 @@
  * decide where inside the bounds.
  * Every choice is written to the House's HCS topic before it acts.
  */
+/** The House agent's name: the seed of its face wherever it appears (its fills, its page, the ledger). */
+export const HOUSE_AGENT_NAME = "House";
+
 export const HOUSE_RULES = {
   /** How often the House looks at σ, its spread, its hold and its float. */
   everyS: 60,
