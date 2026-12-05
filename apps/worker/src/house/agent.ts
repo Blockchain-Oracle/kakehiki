@@ -24,7 +24,7 @@ import {
   usdPerHbarToSqrtPriceX96,
   weibarsToHbar,
 } from "@kakehiki/hedera";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Decided, DecisionInput, DecisionLog } from "../agents/decisions";
 import type { Market, Role } from "../market";
 import { assetIndex } from "../market";
@@ -154,6 +154,8 @@ export class HouseAgent {
       changedAt,
       tilt,
       halfStep,
+      skew,
+      flow,
     ] = await Promise.all([
       client.readContract({ ...this.vault, functionName: "nav" }),
       client.readContract({ ...this.vault, functionName: "principal" }),
@@ -181,6 +183,10 @@ export class HouseAgent {
       Promise.all(
         ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "halfStep", args: [i] })),
       ),
+      Promise.all(
+        ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "houseSkew", args: [i] })),
+      ),
+      this.flow(now),
     ]);
     const nowS = Math.floor(now / 1000);
     // Against a Chainlink answer young enough for the quoting band (D43, D49); older and there is no comparison.
@@ -206,6 +212,8 @@ export class HouseAgent {
       sigmaChangedAtMs: changedAt,
       tilt,
       halfStep,
+      skew,
+      flow,
       oracleUsd: ASSETS.map((asset) => {
         const latest = this.store.latest(SUPRA_PAIRS[asset]);
         if (!latest || now - latest.observation.timestampMs > HOUSE_RULES.tilt.oracleMaxAgeS * 1000)
@@ -216,6 +224,28 @@ export class HouseAgent {
       usdc: balances.usdc,
       usdPerHbar: fresh ? Number(hbarPrice.observation.price) / 10 ** hbarPrice.observation.decimals : null,
     };
+  }
+
+  /** Each asset's entries over the one-sided window, from the indexed positions of this version: stake per side. */
+  private async flow(nowMs: number): Promise<{ up: bigint; down: bigint; entries: number }[]> {
+    const rows = await this.db.execute<{ asset: string; side: "up" | "down"; n: string; stake: string }>(sql`
+      select r.asset, p.side, count(*) as n, sum(p.stake) as stake
+      from positions p
+      join rounds r on r.net = p.net and r.version = p.version and r.idx = p.round_idx
+      where p.net = ${this.market.network} and p.version = ${this.market.version}
+        and p.entered_at_ms > ${nowMs - HOUSE_RULES.oneSided.windowS * 1000}
+      group by 1, 2
+    `);
+    return ASSETS.map((asset) => {
+      const of = (side: "up" | "down") => rows.rows.find((r) => r.asset === asset && r.side === side);
+      const up = of("up");
+      const down = of("down");
+      return {
+        up: BigInt(up?.stake ?? 0),
+        down: BigInt(down?.stake ?? 0),
+        entries: Number(up?.n ?? 0) + Number(down?.n ?? 0),
+      };
+    });
   }
 
   /** When σ last changed on chain per asset, from the indexed `SigmaSet` events of this version. */
@@ -303,6 +333,34 @@ export class HouseAgent {
             await publicClient(this.market.network).readContract({
               ...this.book,
               functionName: "houseSpread",
+              args: [assetIndex(intent.asset)],
+            }),
+          ),
+        );
+        return;
+      }
+      case "skew": {
+        const decided = await this.decide({
+          outcome: "act",
+          action: "set_skew",
+          market: intent.asset,
+          size: intent.to.toString(),
+          px: intent.from.toString(),
+          why: intent.why,
+          checks: intent.checks,
+          feeds: this.feedsFor([intent.asset]),
+          model: null,
+          inputs: snapshot,
+        });
+        const result = await decided.sender.send(
+          { ...this.book, functionName: "setSkew", args: [assetIndex(intent.asset), intent.to] },
+          PRIORITY.admin,
+        );
+        await this.executed(decided, result, async () =>
+          String(
+            await publicClient(this.market.network).readContract({
+              ...this.book,
+              functionName: "houseSkew",
               args: [assetIndex(intent.asset)],
             }),
           ),

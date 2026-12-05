@@ -21,6 +21,10 @@ export interface HouseView {
   deviationBps: readonly (number | null)[];
   /** When σ last changed on chain per asset (ms), or null if never by the House. */
   sigmaChangedAtMs: readonly (number | null)[];
+  /** The skew ceiling on chain per asset (WAD). */
+  skew: readonly bigint[];
+  /** Each asset's entries over the last `HOUSE_RULES.oneSided.windowS`: stake on each side (USDC units) and count. */
+  flow: readonly { up: bigint; down: bigint; entries: number }[];
   /** The next lane's tie tilt on chain (WAD), per asset then per cadence in `CADENCES` order. */
   tilt: readonly (readonly bigint[])[];
   /** Half the feed's price step per asset, dollars as WAD (`RoundBook.halfStep`). */
@@ -42,6 +46,7 @@ interface Base {
 export type Intent =
   | (Base & { kind: "sigma"; asset: Asset; from: number; to: number })
   | (Base & { kind: "spread"; asset: Asset; from: bigint; to: bigint })
+  | (Base & { kind: "skew"; asset: Asset; from: bigint; to: bigint })
   | (Base & { kind: "tilt"; asset: Asset; cadence: number; from: bigint; to: bigint })
   | (Base & { kind: "hold"; held: boolean })
   | (Base & { kind: "float"; usdcIn: bigint; minHbar: number })
@@ -71,6 +76,29 @@ export function spreadFor(loss: number, fastMarket: boolean): { spread: bigint; 
   const chosen = steps[step];
   if (!chosen) throw new Error("No spread steps");
   return { spread: wad(chosen.spread), step };
+}
+
+/** The skew ceiling for a loss of principal, one step steeper when the asset's flow is one-sided. */
+export function skewFor(loss: number, oneSided: boolean): { skew: bigint; step: number } {
+  const steps = HOUSE_RULES.skewSteps;
+  let step = 0;
+  for (const [i, s] of steps.entries()) if (loss >= s.lossBps) step = i;
+  if (oneSided) step = Math.min(step + 1, steps.length - 1);
+  const chosen = steps[step];
+  if (!chosen) throw new Error("No skew steps");
+  return { skew: wad(chosen.skew), step };
+}
+
+/** The side an asset's flow leans to and its share of the stake, or null under the rule's minimum of entries. */
+export function lean(flow: {
+  up: bigint;
+  down: bigint;
+  entries: number;
+}): { side: "Up" | "Down"; share: number } | null {
+  const total = flow.up + flow.down;
+  if (flow.entries < HOUSE_RULES.oneSided.minEntries || total === 0n) return null;
+  const up = Number((flow.up * 10_000n) / total) / 10_000;
+  return up >= 0.5 ? { side: "Up", share: up } : { side: "Down", share: 1 - up };
 }
 
 /** The House's pricing and safety choices for this tick; empty when everything is already where it should be. */
@@ -121,6 +149,11 @@ export function decide(view: HouseView): Intent[] {
         ],
       });
     }
+  }
+
+  for (const [i, asset] of ASSETS.entries()) {
+    const skew = skewIntent(view, i, asset, loss);
+    if (skew) intents.push(skew);
   }
 
   const hold = holdIntent(view, loss, drawdown);
@@ -181,6 +214,44 @@ function tiltIntent(
         limit: `0–${cents(MARKET.maxTilt)}`,
         value: cents(raw),
         pass: raw >= 0 && raw <= MARKET.maxTilt,
+      },
+    ],
+  };
+}
+
+function skewIntent(view: HouseView, i: number, asset: Asset, loss: number): Intent | null {
+  const flow = view.flow[i] ?? { up: 0n, down: 0n, entries: 0 };
+  const leaning = lean(flow);
+  const oneSided = leaning !== null && leaning.share >= HOUSE_RULES.oneSided.share;
+  const { skew, step } = skewFor(loss, oneSided);
+  const current = view.skew[i] ?? wad(MARKET.baseSkew);
+  if (skew === current) return null;
+  const { minEntries, share, windowS } = HOUSE_RULES.oneSided;
+  return {
+    kind: "skew",
+    asset,
+    from: current,
+    to: skew,
+    why:
+      `${asset} skew ceiling ${wadPct(current)} → ${wadPct(skew)}: the vault is ${loss > 0 ? `down ${pct(loss)}` : "not down"} on its principal` +
+      (oneSided && leaning
+        ? `, and ${Math.round(leaning.share * 100)}% of the last hour's ${flow.entries} entries staked ${leaning.side}`
+        : ""),
+    checks: [
+      { name: "loss of principal", limit: `step ${step}`, value: pct(loss), pass: true },
+      {
+        name: "one-sided flow",
+        limit: `< ${share * 100}% one side over ≥ ${minEntries} entries in ${windowS / 60} min`,
+        value: leaning
+          ? `${Math.round(leaning.share * 100)}% ${leaning.side} of ${flow.entries}`
+          : `${flow.entries} entries`,
+        pass: !oneSided,
+      },
+      {
+        name: "skew bounds",
+        limit: `${pct(MARKET.baseSkew * 10_000)}–${pct(MARKET.maxSkew * 10_000)}`,
+        value: wadPct(skew),
+        pass: true,
       },
     ],
   };

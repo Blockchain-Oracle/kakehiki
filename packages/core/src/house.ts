@@ -1,7 +1,8 @@
 /**
  * The House agent's rules (A9, A10, D49): how it measures σ, widens its spread and holds new risk as its balance
  * falls, keeps its own HBAR float, and, on testnet, keeps our pool at the oracle. The contracts bound every lever
- * (`RoundBook.MIN_SIGMA_BPS`…`MAX_SIGMA_BPS`, `BASE_SPREAD`…`MAX_SPREAD`); these decide where inside the bounds.
+ * (`RoundBook.MIN_SIGMA_BPS`…`MAX_SIGMA_BPS`, `BASE_SPREAD`…`MAX_SPREAD`, `BASE_SKEW`…`MAX_SKEW`, `MAX_TILT`); these
+ * decide where inside the bounds.
  * Every choice is written to the House's HCS topic before it acts.
  */
 export const HOUSE_RULES = {
@@ -29,6 +30,22 @@ export const HOUSE_RULES = {
     { lossBps: 1_500, spread: 0.08 },
     { lossBps: 2_000, spread: 0.1 },
   ],
+  /**
+   * The skew ceiling (what a side pays on top at its full exposure cap) follows the same loss of principal, from
+   * `BASE_SKEW` to `MAX_SKEW`; each step's value is a WAD fraction in whole millionths, as the contract keeps it.
+   */
+  skewSteps: [
+    { lossBps: 0, skew: 0.05 },
+    { lossBps: 500, skew: 0.06 },
+    { lossBps: 1_000, skew: 0.075 },
+    { lossBps: 1_500, skew: 0.09 },
+    { lossBps: 2_000, skew: 0.1 },
+  ],
+  /**
+   * One step steeper on an asset whose entries in the last hour leaned this far to one side (by stake), over at
+   * least this many entries: a crowd on one side is the risk the skew prices.
+   */
+  oneSided: { windowS: 3_600, minEntries: 6, share: 0.75 },
   /**
    * The next lane's tie tilt per series (D38): what a tie is worth to Up at the oracle's price, the feed's half step
    * and σ (`quote.ts` `tieTilt`), within `RoundBook.MAX_TILT`. It follows σ and the price level, so the House resets
