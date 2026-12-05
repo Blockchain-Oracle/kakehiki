@@ -8,6 +8,7 @@ import { cn } from "@/kit/cn";
 import { useNetworkSwitch } from "@/shell/network-switch";
 import { useShell } from "@/shell/shell-state";
 import { AssetLogo } from "./asset-logo";
+import type { ChartFace } from "./chart-faces";
 import { EndsIn } from "./ends-in";
 import { formatPrice, formatSigned, formatWindow } from "./format";
 import { seriesHref } from "./model";
@@ -27,6 +28,7 @@ export function HeroCard({
   blocked,
   line,
   visitor,
+  faces,
 }: {
   series: SeriesNow;
   net: Network;
@@ -34,6 +36,8 @@ export function HeroCard({
   blocked: Condition | null;
   line: string;
   visitor: boolean;
+  /** The live round's calls, as faces on its line. */
+  faces?: readonly ChartFace[];
 }) {
   const { asset, cadence, live, spot } = series;
   const strike = live.strike?.price ?? null;
@@ -107,6 +111,7 @@ export function HeroCard({
         startMs={live.startMs}
         endMs={live.endMs}
         strike={strike}
+        faces={faces}
         className="h-40"
         label={MARKETS.seeSeries(asset, cadenceLabel)}
       />

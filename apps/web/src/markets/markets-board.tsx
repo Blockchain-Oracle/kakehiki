@@ -12,6 +12,7 @@ import { liveStream, useLive } from "@/live/stream";
 import type { Board } from "@/server/market";
 import { useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
+import { faces } from "./chart-faces";
 import { formatAgo } from "./format";
 import { HeroCard, HeroSkeleton } from "./hero-card";
 import { LatestCalls } from "./latest-calls";
@@ -99,6 +100,12 @@ export function MarketsBoard({ initial, houseFace }: { initial: Board | null; ho
               blocked={blocked(hero, net, status, nowMs)}
               line={laneLine(hero, nowMs)}
               visitor={hydrated && !restoring && active === null}
+              faces={faces(
+                board.calls,
+                { asset: hero.asset, cadence: hero.cadence, startMs: hero.live.startMs },
+                board.house,
+                mine,
+              )}
             />
           ) : null}
 
