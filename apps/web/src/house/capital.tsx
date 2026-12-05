@@ -19,7 +19,7 @@ import { ValueChart } from "@/portfolio/value-chart";
 import type { HouseAnswer } from "@/server/house";
 import { hashscanAt } from "@/wallet/sign";
 import { type ValuePoint, valueChange } from "@/wallet/value";
-import { dollars, NAV_RANGES, type NavRange } from "./model";
+import { dollars, NAV_RANGES, type NavRange, overLabel } from "./model";
 
 const MONEY_ROWS = ["cash", "reserved", "atStake", "owed", "escrowed", "free", "principal"] as const;
 /** The vault is read every few seconds through the live stream; past this its reading is called out as stale. */
@@ -60,6 +60,7 @@ export function Capital({
   const change = line.length > 1 ? valueChange(line, navNow) : null;
   const first = line[0];
   const last = line.at(-1);
+  const over = overLabel(range, first?.ms ?? null, vault.readAtMs, clock);
   // Offline, the last reading is all there is: it reads as stale at once, its age counting from then.
   const stale = !online || nowMs - vault.readAtMs > STALE_MS;
   const deposits = house.data?.deposits ?? null;
@@ -85,9 +86,11 @@ export function Capital({
           <p className="text-body-3 text-neutral2 tabular-nums">{clock.dateTime(hovered.ms)}</p>
         ) : (
           <div className="flex flex-wrap items-center gap-x-3">
-            <ValueChange change={change} over={HOUSE.over[range]} />
+            <ValueChange change={change} over={over} />
             <span className={cn("text-body-3 tabular-nums", stale ? "text-warning-ink" : "text-neutral2")}>
-              {(stale ? HOUSE.stale : HOUSE.readAt)(clock.ago(vault.readAtMs, nowMs))}
+              {stale
+                ? HOUSE.stale(clock.clock(vault.readAtMs))
+                : HOUSE.readAt(clock.ago(vault.readAtMs, nowMs))}
             </span>
             {stale && online ? (
               <Button size="xsmall" emphasis="secondary" onClick={onRetry}>
@@ -120,7 +123,7 @@ export function Capital({
             dim={house.isPlaceholderData}
             onHover={setHovered}
             className="h-full"
-            label={HOUSE.chartLabel(HOUSE.over[range], formatUsd(first.usd), formatUsd(last.usd))}
+            label={HOUSE.chartLabel(over, formatUsd(first.usd), formatUsd(last.usd))}
           />
         ) : (
           <p className="flex size-full items-center justify-center rounded-16 border border-dashed border-surface3 px-6 text-center text-body-3 text-neutral2">

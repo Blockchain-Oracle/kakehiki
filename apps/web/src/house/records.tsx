@@ -277,6 +277,7 @@ function Decisions({
   // read again every minute, joins on top without a gap.
   const [frozen, setFrozen] = useState<{ head: TopicDecision[]; start: number } | null>(null);
   const older = useOlderDecisions(net, frozen?.start ?? null, frozen !== null);
+  const clock = useClock();
   if (!agent) {
     if (state.isError)
       return <RetryNote text={HOUSE.decisions.failed} onRetry={() => void state.refetch()} />;
@@ -303,7 +304,9 @@ function Decisions({
   return (
     <div className="flex flex-col gap-3">
       <p className="flex flex-wrap items-center justify-between gap-2 text-body-3 text-neutral2">
-        {HOUSE.decisions.blurb}
+        <span>
+          {HOUSE.decisions.blurb} · {HOUSE.decisions.zone(clock.zoneName)}
+        </span>
         {agent.topic ? (
           <HashscanLink href={hashscanTopic(net, agent.topic)}>{HOUSE.decisions.all}</HashscanLink>
         ) : null}

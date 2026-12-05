@@ -10,6 +10,7 @@ import { formatUsd } from "@/format";
 import { cn } from "@/kit/cn";
 import { CopyButton } from "@/kit/copy-button";
 import { HashscanLink } from "@/kit/hashscan-link";
+import { RetryNote } from "@/kit/states";
 import { AssetLogo } from "@/markets/asset-logo";
 import { ValueChart } from "@/portfolio/value-chart";
 import type { HouseAgent, HouseAnswer, VaultDeposit } from "@/server/house";
@@ -17,7 +18,7 @@ import type { LiveStatus } from "@/server/live-hub";
 import type { Board } from "@/server/market";
 import { hashscanAccount, hashscanAt, hashscanContract, hashscanTopic } from "@/wallet/sign";
 import type { ValuePoint } from "@/wallet/value";
-import { dollars, exposureByAsset, limitRows } from "./model";
+import { dollars, exposureByAsset, limitRows, overLabel } from "./model";
 
 const DAY_MS = 86_400_000;
 const CONTRACTS = ["RoundBook", "HouseVault", "PriceGate", "AgentPolicy", "LivePricing"] as const;
@@ -48,7 +49,9 @@ export function HouseRail({
   className?: string;
 }) {
   const vault = status?.vault ?? null;
-  const waiting = vaultFailed ? null : <CardSkeleton />;
+  // While the vault is on its way each card shows its title and rows to come; once it can't be read they step aside.
+  const waiting = (title: string, rows: number) =>
+    vaultFailed ? null : <CardSkeleton title={title} rows={rows} />;
   return (
     <aside
       aria-label={HOUSE.title}
@@ -59,12 +62,12 @@ export function HouseRail({
         className,
       )}
     >
-      {vault ? <Limits vault={vault} /> : waiting}
-      {board && status ? <Exposure board={board} /> : waiting}
+      {vault ? <Limits vault={vault} /> : waiting(HOUSE.limits.title, 4)}
+      {board && status ? <Exposure board={board} /> : waiting(HOUSE.exposure.title, 3)}
       {status ? (
         <SafetyChecks net={net} status={status} nowMs={nowMs} deposits={agentState.data?.deposits ?? null} />
       ) : (
-        waiting
+        waiting(HOUSE.checks.title, 5)
       )}
       <AgentCard
         net={net}
@@ -72,6 +75,7 @@ export function HouseRail({
         history={agentState.data ?? null}
         dim={agentState.isPlaceholderData}
         failed={agentState.isError && !agent}
+        onRetry={() => void agentState.refetch()}
       />
       <Contracts net={net} />
     </aside>
@@ -106,8 +110,24 @@ function Card({
   );
 }
 
-function CardSkeleton() {
-  return <span aria-hidden className="block h-48 animate-pulse rounded-20 bg-skeleton" />;
+function CardSkeleton({ title, rows }: { title: string; rows: number }) {
+  return (
+    <Card title={title}>
+      <div role="status" aria-busy className="flex flex-col">
+        <span className="sr-only">{HOUSE.cardLoading(title)}</span>
+        {Array.from({ length: rows }, (_, i) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows have nothing else to key on
+            key={i}
+            className="flex items-center justify-between gap-3 border-t border-surface3 py-3 first:border-t-0"
+          >
+            <span className="h-3.5 w-28 animate-pulse rounded-8 bg-skeleton" />
+            <span className="h-3.5 w-14 animate-pulse rounded-8 bg-skeleton" />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
 }
 
 function Limits({ vault }: { vault: VaultStatus }) {
@@ -225,6 +245,13 @@ function SafetyChecks({
 }) {
   const clock = useClock();
   const v = status.vault;
+  const vaultId = currentDeployment(net)?.contracts.HouseVault.id;
+  const seedHref =
+    deposits?.length === 1 && deposits[0]
+      ? hashscanAt(net, deposits[0].consensus)
+      : vaultId
+        ? hashscanContract(net, vaultId)
+        : undefined;
   return (
     <Card title={HOUSE.checks.title} blurb={HOUSE.checks.blurb}>
       <h3 className="text-body-4 text-neutral2">{HOUSE.checks.prices}</h3>
@@ -272,8 +299,9 @@ function SafetyChecks({
             <Check ok={!v.breakers.unseeded}>
               {v.breakers.unseeded ? (
                 HOUSE.checks.unseeded
-              ) : deposits?.length === 1 && deposits[0] ? (
-                <HashscanLink href={hashscanAt(net, deposits[0].consensus)} quiet className="inline-flex">
+              ) : seedHref ? (
+                // The seed links to its own deposit; with several deposits, or none read, to the vault's page.
+                <HashscanLink href={seedHref} quiet className="inline-flex">
                   {HOUSE.checks.seeded(formatUsd(dollars(v.principal)))}
                 </HashscanLink>
               ) : (
@@ -297,6 +325,7 @@ function AgentCard({
   history,
   dim,
   failed,
+  onRetry,
 }: {
   net: Network;
   agent: HouseAgent | null;
@@ -304,6 +333,8 @@ function AgentCard({
   history: HouseAnswer | null;
   dim: boolean;
   failed: boolean;
+  /** Reads the agent again: one Retry covers the whole card, its HBAR and USDC included. */
+  onRetry: () => void;
 }) {
   const clock = useClock();
   const { lowHbar, criticalHbar, targetHbar } = HOUSE_RULES.float;
@@ -313,68 +344,73 @@ function AgentCard({
   const line: ValuePoint[] = (history?.hbar ?? []).map((p) => ({ ms: p.ms, usd: p.hbar }));
   const first = line[0];
   const last = line.at(-1);
-  const over = history ? HOUSE.over[history.range] : "";
+  const over = history ? overLabel(history.range, first?.ms ?? null, history.readAtMs, clock) : "";
   // Under the refill line the bar is amber, and stays amber under the hold line: holding new risk is the amber state
   // in the banner, the pill and Safety checks; red is kept for a pause or a breaker.
   const tone = hbar === null ? "" : hbar < lowHbar ? "bg-warning" : "bg-success";
   return (
     <Card title={HOUSE.agent.title} blurb={HOUSE.agent.blurb}>
       {agent ? (
-        <dl className="flex flex-col">
-          <Row label={HOUSE.agent.account}>
-            <HashscanLink href={hashscanAccount(net, agent.account)} className="font-mono">
-              {agent.account}
-            </HashscanLink>
-          </Row>
-          {agent.topic ? (
-            <Row label={HOUSE.agent.topic}>
-              <HashscanLink href={hashscanTopic(net, agent.topic)} className="font-mono">
-                {agent.topic}
+        <>
+          <dl className="flex flex-col">
+            <Row label={HOUSE.agent.account}>
+              <HashscanLink href={hashscanAccount(net, agent.account)} className="font-mono">
+                {agent.account}
               </HashscanLink>
             </Row>
-          ) : null}
-          <Row label={HOUSE.agent.float}>
-            <span className="text-neutral1 tabular-nums">
-              {hovered
-                ? `${hovered.usd.toFixed(2)} HBAR`
-                : hbar === null
-                  ? HOUSE.agent.unread
-                  : `${hbar.toFixed(2)} HBAR`}
-            </span>
-          </Row>
-          {first && last && line.length > 1 ? (
-            <div className="flex flex-col gap-1 pb-2">
-              <ValueChart
-                points={line}
-                dim={dim}
-                onHover={setHovered}
-                className="h-20"
-                label={HOUSE.agent.hbarChart(over, first.usd.toFixed(2), last.usd.toFixed(2))}
-              />
-              <p className="text-body-4 text-neutral2 tabular-nums">
-                {hovered ? clock.dateTime(hovered.ms) : HOUSE.agent.hbarFrom(first.usd.toFixed(2), over)}
-              </p>
-            </div>
-          ) : null}
-          {hbar !== null ? (
-            <div className="flex flex-col gap-1.5 pb-1">
-              <div className="h-1.5 overflow-hidden rounded-full bg-surface3" aria-hidden>
-                <span
-                  className={cn("block h-full rounded-full", tone)}
-                  style={{ width: `${Math.min(hbar / targetHbar, 1) * 100}%` }}
+            {agent.topic ? (
+              <Row label={HOUSE.agent.topic}>
+                <HashscanLink href={hashscanTopic(net, agent.topic)} className="font-mono">
+                  {agent.topic}
+                </HashscanLink>
+              </Row>
+            ) : null}
+            <Row label={HOUSE.agent.float}>
+              <span className="text-neutral1 tabular-nums">
+                {hovered
+                  ? `${hovered.usd.toFixed(2)}\u00a0HBAR`
+                  : hbar === null
+                    ? HOUSE.agent.unread
+                    : `${hbar.toFixed(2)}\u00a0HBAR`}
+              </span>
+            </Row>
+            {first && last && line.length > 1 ? (
+              <div className="flex flex-col gap-1 pb-2">
+                <ValueChart
+                  points={line}
+                  dim={dim}
+                  onHover={setHovered}
+                  className="h-20"
+                  label={HOUSE.agent.hbarChart(over, first.usd.toFixed(2), last.usd.toFixed(2))}
                 />
+                <p className="text-body-4 text-neutral2 tabular-nums">
+                  {hovered ? clock.dateTime(hovered.ms) : HOUSE.agent.hbarFrom(first.usd.toFixed(2), over)}
+                </p>
               </div>
-              <p className="text-body-4 text-neutral2">{HOUSE.agent.floatRule(lowHbar, criticalHbar)}</p>
-            </div>
+            ) : null}
+            {hbar !== null ? (
+              <div className="flex flex-col gap-1.5 pb-1">
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface3" aria-hidden>
+                  <span
+                    className={cn("block h-full rounded-full", tone)}
+                    style={{ width: `${Math.min(hbar / targetHbar, 1) * 100}%` }}
+                  />
+                </div>
+                <p className="text-body-4 text-neutral2">{HOUSE.agent.floatRule(lowHbar, criticalHbar)}</p>
+              </div>
+            ) : null}
+            <Row label={HOUSE.agent.usdc}>
+              <span className="text-neutral1 tabular-nums">
+                {agent.usdc === null ? HOUSE.agent.unread : formatUsd(agent.usdc)}
+              </span>
+            </Row>
+          </dl>
+          {agent.usdc === null || agent.hbar === null ? (
+            <RetryNote text={HOUSE.agent.partFailed} onRetry={onRetry} className="p-3" />
           ) : null}
-          <Row label={HOUSE.agent.usdc}>
-            <span className="text-neutral1 tabular-nums">
-              {agent.usdc === null ? HOUSE.agent.unread : formatUsd(agent.usdc)}
-            </span>
-          </Row>
-        </dl>
+        </>
       ) : failed ? (
-        <p className="text-body-3 text-critical">{HOUSE.agent.failed}</p>
+        <RetryNote text={HOUSE.agent.failed} onRetry={onRetry} />
       ) : (
         <span aria-hidden className="h-32 animate-pulse rounded-16 bg-skeleton" />
       )}

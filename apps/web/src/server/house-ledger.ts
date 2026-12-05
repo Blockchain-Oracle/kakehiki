@@ -3,12 +3,23 @@ import {
   DAY_MS,
   dayStartMs,
   type EntityId,
+  evmAddressToEntityId,
+  type Funding,
+  LEDGER_FIRST_DAY,
   type LedgerDay,
+  NETWORK_CONFIG,
   type Network,
   OUR_ACCOUNTS,
+  utcDay,
 } from "@kakehiki/core";
 import { ledgerInputs, ledgerPost, type NavPoint, navAt } from "@kakehiki/db";
-import { hbarExactlyAt, houseLedgerDay, vaultDeposits } from "@kakehiki/hedera";
+import {
+  accountByEvmAddress,
+  accountCreatedMs,
+  exactlyAt,
+  houseLedgerDay,
+  vaultDeposits,
+} from "@kakehiki/hedera";
 import { db } from "./db";
 
 /** Today's ledger is read again at most this often. */
@@ -23,10 +34,24 @@ export interface LedgerBalances {
   closeMs: number;
   /** The House agent's HBAR (tinybars) at each end, to the tinybar; null where the mirror node didn't answer. */
   hbar: { open: string | null; close: string | null };
+  /** The House agent's USDC (base units) at each end, to the unit: settlement fees come in, swaps spend it. */
+  usdc: { open: string | null; close: string | null };
   /** The vault's capital at each end; null where our index didn't answer. */
   capital: { open: CapitalReading | null; close: CapitalReading | null };
   /** USDC (base units) deposited into the vault during the day; null where the mirror node didn't answer. */
   deposited: string | null;
+  /** Each of those deposits, oldest first, with who sent it. */
+  deposits: VaultDepositRow[] | null;
+}
+
+/** A deposit into the vault during the day: the seed, or capital added later. */
+export interface VaultDepositRow {
+  amount: string;
+  atMs: number;
+  tx: string;
+  /** The sender's account, when the mirror knows its EVM address. */
+  from: EntityId | null;
+  funding: Funding;
 }
 
 /** The vault's capital (USDC base units) by its last reading at or before a moment; `ms` null before its first. */
@@ -38,6 +63,8 @@ export interface CapitalReading {
 const reading = (point: NavPoint | null): CapitalReading => point ?? { ms: null, nav: "0" };
 
 export interface HouseLedger {
+  /** The first day with books: the later of the day books began and the day the House agent's account was made. */
+  firstDay: string;
   ledger: LedgerDay;
   house: EntityId;
   topic: EntityId | null;
@@ -49,6 +76,8 @@ export interface HouseLedger {
 const complete = (b: LedgerBalances) =>
   b.hbar.open !== null &&
   b.hbar.close !== null &&
+  b.usdc.open !== null &&
+  b.usdc.close !== null &&
   b.capital.open !== null &&
   b.capital.close !== null &&
   b.deposited !== null;
@@ -59,6 +88,17 @@ export type HouseBooks = Omit<HouseLedger, "ledger"> & { ledger: Omit<LedgerDay,
 export function booksAnswer({ ledger, ...rest }: HouseLedger): HouseBooks {
   const { costTxs: _costTxs, ...day } = ledger;
   return { ...rest, ledger: day };
+}
+
+/**
+ * The first day the House has books on a network: none before its agent's account existed (a day before that would be
+ * an empty page of nothing). When the mirror node can't say, the day books began.
+ */
+export async function booksFirstDay(net: Network): Promise<string> {
+  const house = OUR_ACCOUNTS[net].house;
+  const createdMs = house ? await accountCreatedMs(net, house).catch(() => null) : null;
+  const booksBegan = dayStartMs(LEDGER_FIRST_DAY);
+  return utcDay(Math.max(createdMs ?? booksBegan, booksBegan));
 }
 
 const finished = new Map<string, HouseLedger>();
@@ -114,40 +154,59 @@ async function read(
 ): Promise<HouseLedger> {
   const fromMs = dayStartMs(day);
   const toMs = Math.min(fromMs + DAY_MS, nowMs);
-  const [{ post, ...inputs }, balances] = await Promise.all([
+  const [{ post, ...inputs }, balances, firstDay] = await Promise.all([
     ledgerInputs(db(), net, deployment.version, house, topic, ourIds, fromMs, toMs, day),
-    readBalances(net, house, deployment, fromMs, toMs),
+    readBalances(net, house, ourIds, deployment, fromMs, toMs),
+    booksFirstDay(net),
   ]);
   const ledger = await houseLedgerDay({ net, day, nowMs, house, topic, ourIds, ...inputs });
-  return { ledger, house, topic, post, balances };
+  return { firstDay, ledger, house, topic, post, balances };
 }
 
 /** The day's opening and closing balances; a read that fails leaves its side empty rather than failing the books. */
 async function readBalances(
   net: Network,
   house: EntityId,
+  ourIds: readonly EntityId[],
   deployment: NonNullable<ReturnType<typeof currentDeployment>>,
   openMs: number,
   closeMs: number,
 ): Promise<LedgerBalances> {
   const vault = deployment.contracts.HouseVault.id as EntityId;
-  const [hbarOpen, hbarClose, capitalOpen, capitalClose, deposits] = await Promise.all([
-    hbarExactlyAt(net, house, openMs).catch(() => null),
-    hbarExactlyAt(net, house, closeMs).catch(() => null),
+  const usdc = NETWORK_CONFIG[net].usdc;
+  const [open, close, capitalOpen, capitalClose, deposits] = await Promise.all([
+    exactlyAt(net, house, openMs, usdc).catch(() => null),
+    exactlyAt(net, house, closeMs, usdc).catch(() => null),
     navAt(db(), net, deployment.version, openMs).then(reading, () => null),
     navAt(db(), net, deployment.version, closeMs).then(reading, () => null),
     vaultDeposits(net, vault, openMs, closeMs).catch(() => null),
   ]);
   const closeSeconds = closeMs / 1000;
+  const inDay = deposits?.filter((d) => Number(d.consensus) < closeSeconds) ?? null;
+  const rows = inDay
+    ? await Promise.all(
+        inDay.map(async (d): Promise<VaultDepositRow> => {
+          // A long-zero address is the account itself; any other is an alias the mirror resolves.
+          const from = d.from
+            ? (evmAddressToEntityId(d.from) ?? (await accountByEvmAddress(net, d.from).catch(() => null)))
+            : null;
+          return {
+            amount: d.amount.toString(),
+            atMs: Math.floor(Number(d.consensus) * 1000),
+            tx: d.txHash,
+            from,
+            funding: from !== null && ourIds.includes(from) ? "ours" : "outside",
+          };
+        }),
+      )
+    : null;
   return {
     openMs,
     closeMs,
-    hbar: { open: hbarOpen?.toString() ?? null, close: hbarClose?.toString() ?? null },
+    hbar: { open: open?.hbar.toString() ?? null, close: close?.hbar.toString() ?? null },
+    usdc: { open: open?.token.toString() ?? null, close: close?.token.toString() ?? null },
     capital: { open: capitalOpen, close: capitalClose },
-    deposited:
-      deposits
-        ?.filter((d) => Number(d.consensus) < closeSeconds)
-        .reduce((sum, d) => sum + d.amount, 0n)
-        .toString() ?? null,
+    deposited: inDay?.reduce((sum, d) => sum + d.amount, 0n).toString() ?? null,
+    deposits: rows,
   };
 }

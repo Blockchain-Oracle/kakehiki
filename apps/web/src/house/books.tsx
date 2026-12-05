@@ -1,6 +1,16 @@
 "use client";
 
-import type { CostKind, Funding, LedgerCallRow, LedgerCost, Network } from "@kakehiki/core";
+import {
+  type CostKind,
+  DAY_MS,
+  dayStartMs,
+  type Funding,
+  LEDGER_POST_EVERY_MS,
+  LEDGER_SETTLE_MS,
+  type LedgerCallRow,
+  type LedgerCost,
+  type Network,
+} from "@kakehiki/core";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
@@ -22,7 +32,7 @@ import { useBooks, useCostTxs } from "./use-house";
 const TINYBARS = 1e8;
 const ROWS_PAGE = 20;
 const hbar = (tinybar: string | number) => (Number(tinybar) / TINYBARS).toFixed(2);
-const hbarText = (tinybar: string | number) => `${hbar(tinybar)} HBAR`;
+const hbarText = (tinybar: string | number) => `${hbar(tinybar)}\u00a0HBAR`;
 const signedHbar = (tinybar: number) => `${tinybar < 0 ? "−" : "+"}${hbarText(Math.abs(tinybar))}`;
 /** Under half a hundredth of an HBAR shows as 0.00: a difference that small isn't one. */
 const HBAR_SLACK = 500_000;
@@ -31,6 +41,9 @@ const READ_SLACK_MS = 2 * 60_000;
 const sumTinybar = (rows: readonly { tinybar: string }[]) => rows.reduce((n, r) => n + Number(r.tinybar), 0);
 /** A settlement fee to a hundredth of a cent ($0.0042, $0.0300): fees run under a cent, and a list keeps one precision. */
 const usdFine = (base: string) => `$${dollars(base).toFixed(4)}`;
+const cents = (usd: number) => Math.round(usd * 100);
+/** A time on the UTC clock ("00:10"), for the day's own boundaries. */
+const utcClock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 
 /**
  * The House's books for one UTC day (A8), as one statement under named groups: the trading result split by who funded
@@ -53,7 +66,7 @@ export function Books({ net }: { net: Network }) {
           <IconButton
             size="small"
             label={HOUSE.books.previous}
-            disabled={day <= FIRST_BOOKS_DAY}
+            disabled={day <= (books?.firstDay ?? FIRST_BOOKS_DAY)}
             onClick={() => setDay(shiftDay(day, -1))}
             className="disabled:opacity-40"
           >
@@ -80,7 +93,7 @@ export function Books({ net }: { net: Network }) {
             {shown
               ? `${shown.ledger.final ? HOUSE.books.final : `${HOUSE.books.soFar} · ${HOUSE.books.asOf(clock.clock(shown.balances.closeMs))}`} · `
               : null}
-            {HOUSE.books.utc}
+            {clock.zone.timeZone === "UTC" ? HOUSE.books.utc : HOUSE.books.utcTimes(clock.zoneName)}
           </span>
           {/* Books already on screen stay, with their time, when a newer read fails: say so, and offer it again. */}
           {shown && query.isError ? (
@@ -298,11 +311,11 @@ function readNote(clock: ReturnType<typeof useClock>, readMs: number | null, atM
   return atMs - readMs <= READ_SLACK_MS ? at : HOUSE.books.vaultRead(clock.clock(readMs));
 }
 
-function AddsUp() {
+function AddsUp({ rounded }: { rounded?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1">
       <Check aria-hidden className="size-3.5 shrink-0 text-success" />
-      {HOUSE.books.addsUp}
+      {rounded ? HOUSE.books.addsUpRounded : HOUSE.books.addsUp}
     </span>
   );
 }
@@ -310,7 +323,7 @@ function AddsUp() {
 /** What the day opened with: the vault's capital and the House agent's HBAR at midnight UTC. */
 function Opening({ books }: { books: HouseBooks }) {
   const clock = useClock();
-  const { capital, hbar, openMs } = books.balances;
+  const { capital, hbar, usdc, openMs } = books.balances;
   return (
     <Group title={HOUSE.books.groups.opening}>
       <Line
@@ -327,6 +340,11 @@ function Opening({ books }: { books: HouseBooks }) {
         note={hbar.open ? HOUSE.books.dayStart : HOUSE.books.unreadBalance}
         value={hbar.open ? hbarText(hbar.open) : "–"}
       />
+      <Line
+        label={HOUSE.books.agentUsdc}
+        note={usdc.open ? HOUSE.books.dayStart : HOUSE.books.unreadBalance}
+        value={usdc.open ? formatUsd(dollars(usdc.open)) : "–"}
+      />
     </Group>
   );
 }
@@ -339,7 +357,7 @@ function Opening({ books }: { books: HouseBooks }) {
 function Closing({ books }: { books: HouseBooks }) {
   const clock = useClock();
   const { ledger, balances } = books;
-  const { capital, hbar, closeMs } = balances;
+  const { capital, hbar, usdc, closeMs } = balances;
 
   let capitalNote: ReactNode = HOUSE.books.unreadBalance;
   let capitalSub: string | undefined;
@@ -348,7 +366,18 @@ function Closing({ books }: { books: HouseBooks }) {
     const change = dollars(capital.close.nav) - dollars(capital.open.nav);
     const deposited = dollars(balances.deposited);
     const rest = change - (dollars(ledger.revenue.total) - dollars(ledger.fees.total) + deposited);
-    capitalNote = Math.abs(rest) < 0.005 ? <AddsUp /> : HOUSE.books.openCalls(formatSignedUsd(rest));
+    // The rows show cents: say so when the cents on screen are a cent off the change though the amounts close.
+    const shown =
+      cents(dollars(ledger.revenue.outside)) +
+      cents(dollars(ledger.revenue.ours)) -
+      cents(dollars(ledger.fees.total)) +
+      cents(deposited);
+    capitalNote =
+      Math.abs(rest) < 0.005 ? (
+        <AddsUp rounded={shown !== cents(change)} />
+      ) : (
+        HOUSE.books.openCalls(formatSignedUsd(rest))
+      );
     capitalSub =
       deposited > 0
         ? `${formatSignedUsd(change)} ${HOUSE.books.deposited(formatUsd(deposited))}`
@@ -366,8 +395,26 @@ function Closing({ books }: { books: HouseBooks }) {
       Number(ledger.costs.tinybar);
     const gap = change - rows;
     hbarNote =
-      Math.abs(gap) < HBAR_SLACK ? <AddsUp /> : HOUSE.books.notInRows(signedHbar(gap).replace(" HBAR", ""));
+      Math.abs(gap) < HBAR_SLACK ? (
+        <AddsUp />
+      ) : (
+        HOUSE.books.notInRows(signedHbar(gap).replace("\u00a0HBAR", ""))
+      );
     hbarSub = signedHbar(change);
+  }
+
+  // The agent's USDC: settlement fees in (to the unit, from the vault's events), and what each swap moved.
+  let usdcNote: ReactNode = HOUSE.books.unreadBalance;
+  let usdcSub: string | undefined;
+  if (usdc.open && usdc.close) {
+    const change = BigInt(usdc.close) - BigInt(usdc.open);
+    const rows =
+      BigInt(ledger.fees.total) +
+      ledger.bought.rows.reduce((n, b) => n + BigInt(b.usdc), BigInt(0)) +
+      ledger.sent.reduce((n, s) => n + BigInt(s.usdc), BigInt(0));
+    const gap = change - rows;
+    usdcNote = gap === BigInt(0) ? <AddsUp /> : HOUSE.books.usdcNotInRows(formatSignedUsd(dollars(gap)));
+    usdcSub = formatSignedUsd(dollars(change));
   }
 
   return (
@@ -384,8 +431,22 @@ function Closing({ books }: { books: HouseBooks }) {
         value={hbar.close ? hbarText(hbar.close) : "–"}
         sub={hbarSub}
       />
+      <Line
+        label={HOUSE.books.agentUsdc}
+        note={usdcNote}
+        value={usdc.close ? formatUsd(dollars(usdc.close)) : "–"}
+        sub={usdcSub}
+      />
     </Group>
   );
+}
+
+/** When a day not yet on the topic gets there: its time once the day has settled, or the agent's pace after that. */
+function postNote(day: string, nowMs = Date.now()): string {
+  const postsAt = dayStartMs(day) + DAY_MS + LEDGER_SETTLE_MS;
+  return nowMs < postsAt
+    ? HOUSE.books.postsAt(utcClock(postsAt))
+    : HOUSE.books.waiting(LEDGER_POST_EVERY_MS / 60_000);
 }
 
 /** The day as one statement, group by group, down to the net and its record on HCS. */
@@ -399,6 +460,7 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
   const feeCount = ledger.costs.kinds.reduce((n, k) => n + k.count, 0);
   const topUps = sumTinybar(ledger.topUps);
   const sold = sumTinybar(ledger.sent);
+  const deposits = books.balances.deposits ?? [];
   return (
     <div className="flex flex-col rounded-20 border border-surface3 px-4 pt-1 md:px-5">
       <Opening books={books} />
@@ -444,6 +506,33 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
       </Group>
 
       <Group title={HOUSE.books.groups.funding}>
+        {deposits.length > 0 ? (
+          <Expand
+            label={books.balances.capital.open?.ms === null ? HOUSE.books.seeded : HOUSE.books.deposits}
+            note={HOUSE.books.depositsNote(
+              deposits.length,
+              deposits.filter((d) => d.funding === "outside").length,
+            )}
+            value={`+${formatUsd(deposits.reduce((n, d) => n + dollars(d.amount), 0))}`}
+          >
+            {() => (
+              <TxList
+                rows={[...deposits].sort((a, b) => b.atMs - a.atMs)}
+                render={(d) => (
+                  <TxLine
+                    key={d.tx}
+                    net={net}
+                    tx={d.tx}
+                    atMs={d.atMs}
+                    what={HOUSE.books.from(d.from ?? "–")}
+                    beside={<FundingChip funding={d.funding} />}
+                    amount={`+${formatUsd(dollars(d.amount))}`}
+                  />
+                )}
+              />
+            )}
+          </Expand>
+        ) : null}
         {ledger.topUps.length === 0 ? (
           <Line label={HOUSE.books.topUps} note={HOUSE.books.noTopUps} value={hbarText(0)} />
         ) : (
@@ -587,7 +676,7 @@ function Statement({ net, books }: { net: Network; books: HouseBooks }) {
           </HashscanLink>
         ) : (
           <span className="flex flex-wrap items-center gap-x-2 text-neutral2">
-            {ledger.final ? HOUSE.books.waiting : HOUSE.books.postsLater}
+            {postNote(ledger.day)}
             {topic ? (
               <HashscanLink href={hashscanTopic(net, topic)} className="font-mono">
                 {topic}

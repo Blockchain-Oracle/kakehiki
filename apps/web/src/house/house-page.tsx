@@ -149,15 +149,7 @@ function Header({
 }) {
   return (
     <header className="flex flex-col gap-4">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-body-3 text-neutral2">
-        <Link href="/" className="hover:text-neutral1">
-          {HOUSE.crumb}
-        </Link>
-        <ChevronRight aria-hidden className="size-4 text-neutral3" />
-        <span aria-current="page" className="text-neutral1">
-          {HOUSE.title}
-        </span>
-      </nav>
+      <Breadcrumb />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         {/* biome-ignore lint/performance/noImgElement: a generated SVG data URI */}
         <img src={face} alt="" aria-hidden className="size-12 shrink-0 rounded-full bg-surface2 md:size-16" />
@@ -187,6 +179,21 @@ function Header({
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** Markets › House: static, so the loading page shows it too and the header doesn't move when the page arrives. */
+function Breadcrumb() {
+  return (
+    <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-body-3 text-neutral2">
+      <Link href="/" className="hover:text-neutral1">
+        {HOUSE.crumb}
+      </Link>
+      <ChevronRight aria-hidden className="size-4 text-neutral3" />
+      <span aria-current="page" className="text-neutral1">
+        {HOUSE.title}
+      </span>
+    </nav>
   );
 }
 
@@ -279,7 +286,9 @@ function StopCard({
       </p>
       {reason ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-3">
-          <span className="text-neutral2 tabular-nums">{HOUSE.hold.since(clock.clock(reason.atMs))}</span>
+          <span className="text-neutral2 tabular-nums">
+            {HOUSE.hold.since(`${clock.clock(reason.atMs)} ${clock.zoneName}`)}
+          </span>
           <HashscanLink href={hashscanAt(net, reason.consensus)}>
             {HOUSE.hold.record(reason.sequence)}
           </HashscanLink>
@@ -332,12 +341,15 @@ export function HouseSkeleton() {
   return (
     <div role="status" aria-busy className="flex flex-col gap-8">
       <span className="sr-only">{HOUSE.loading}</span>
-      <div className="flex items-center gap-4">
-        <span className="size-12 animate-pulse rounded-full bg-skeleton md:size-16" />
-        <span className="flex flex-col gap-2">
-          <span className="h-8 w-48 animate-pulse rounded-12 bg-skeleton" />
-          <span className="h-4 w-64 animate-pulse rounded-8 bg-skeleton max-sm:w-48" />
-        </span>
+      <div className="flex flex-col gap-4">
+        <Breadcrumb />
+        <div className="flex items-center gap-4">
+          <span className="size-12 animate-pulse rounded-full bg-skeleton md:size-16" />
+          <span className="flex flex-col gap-2">
+            <span className="h-8 w-48 animate-pulse rounded-12 bg-skeleton" />
+            <span className="h-4 w-64 animate-pulse rounded-8 bg-skeleton max-sm:w-48" />
+          </span>
+        </div>
       </div>
       <div className="grid gap-8 xxl:grid-cols-[minmax(0,1fr)_340px] xxl:items-start xxl:gap-x-16">
         <div className="flex min-w-0 flex-col gap-8">

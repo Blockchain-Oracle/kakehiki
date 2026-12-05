@@ -1,10 +1,32 @@
-import { ASSETS, type Asset, bookKey, LEDGER_FIRST_DAY, type VaultStatus } from "@kakehiki/core";
+import { ASSETS, type Asset, bookKey, DAY_MS, LEDGER_FIRST_DAY, type VaultStatus } from "@kakehiki/core";
+import type { Clock } from "@/clock/clock";
+import { HOUSE } from "@/copy/web";
 import { formatUsd } from "@/format";
 import type { Board } from "@/server/market";
 
 /** The spans the capital line is read over. The browser and the server share this list, so it lives outside `server/`. */
 export const NAV_RANGES = ["1D", "1W", "All"] as const;
 export type NavRange = (typeof NAV_RANGES)[number];
+
+/** Each range's length; All has none. */
+const RANGE_MS: Record<NavRange, number | null> = { "1D": DAY_MS, "1W": 7 * DAY_MS, All: null };
+/** A line sampled this far inside its range still covers it (the hourly and six-hourly samples land on the hour). */
+const RANGE_SLACK = 1 / 24;
+
+/**
+ * What a line over a range covers, in words: the range's own ("past 24 h") unless the line starts well inside it,
+ * because the vault or the account is younger than the range; then where it really starts ("since 17:02", "since
+ * Dec 4 23:54"), so a change is never said to be over more time than there was.
+ */
+export function overLabel(range: NavRange, firstMs: number | null, nowMs: number, clock: Clock): string {
+  const span = RANGE_MS[range];
+  if (span === null || firstMs === null || firstMs - (nowMs - span) <= span * RANGE_SLACK)
+    return HOUSE.over[range];
+  const sameDay = clock.monthDay(firstMs) === clock.monthDay(nowMs);
+  return HOUSE.overSince(
+    sameDay ? clock.clock(firstMs) : `${clock.monthDay(firstMs)} ${clock.clock(firstMs)}`,
+  );
+}
 
 /** The House at a glance, in the words its status pill uses. */
 export type HouseState = "taking" | "holding" | "paused" | "atLimit" | "notLive" | "unknown";

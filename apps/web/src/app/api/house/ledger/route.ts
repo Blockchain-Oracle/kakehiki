@@ -1,6 +1,5 @@
 import { COST_KINDS, type CostKind, utcDay } from "@kakehiki/core";
-import { FIRST_BOOKS_DAY } from "@/house/model";
-import { booksAnswer, houseLedger } from "@/server/house-ledger";
+import { booksAnswer, booksFirstDay, houseLedger } from "@/server/house-ledger";
 import { parseNetwork } from "@/settings/device";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,7 +18,7 @@ export async function GET(request: Request): Promise<Response> {
   const kind = params.get("kind");
   if (
     !DAY.test(day) ||
-    day < FIRST_BOOKS_DAY ||
+    day < (await booksFirstDay(net)) ||
     day > utcDay(now) ||
     (kind !== null && !COST_KINDS.includes(kind as CostKind))
   ) {

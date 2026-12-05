@@ -8,8 +8,10 @@ import {
 } from "@kakehiki/core";
 import { type FinishedRound, finishedRounds, firstSnapshotMs, navHistory } from "@kakehiki/db";
 import {
+  accountCreatedMs,
   accountInfo,
   hbarAt,
+  hbarExactlyAt,
   type TopicDecision,
   tokenRelationship,
   topicDecisions,
@@ -136,8 +138,9 @@ export async function readHouseHbar(
   const { stepMs, count } = HBAR_STEPS[range];
   const last = Math.floor(nowMs / stepMs) * stepMs;
   const instants = Array.from({ length: count }, (_, i) => last - (count - 1 - i) * stepMs);
-  const points = await Promise.all(
-    instants.map(async (atMs) => {
+  const [created, ...points] = await Promise.all([
+    creationPoint(net, account, instants[0] ?? nowMs),
+    ...instants.map(async (atMs) => {
       const key = `${net}:${account}:${atMs}`;
       const seen = hbarSeen.get(key);
       if (seen !== undefined) return seen;
@@ -149,8 +152,27 @@ export async function readHouseHbar(
       }
       return point;
     }),
-  );
-  return points.filter((p): p is HbarPoint => p !== null);
+  ]);
+  return [created, ...points].filter((p): p is HbarPoint => p !== null);
+}
+
+const createdPoints = new Map<string, HbarPoint | null>();
+
+/**
+ * When the account was made inside the range, its line starts there, with the balance it was made with (exact, from
+ * its creation's own transfers), not at the first balance snapshot after it: the range's words then say where it
+ * starts. Null when it is older than the range.
+ */
+async function creationPoint(net: Network, account: EntityId, fromMs: number): Promise<HbarPoint | null> {
+  const createdMs = await accountCreatedMs(net, account);
+  if (createdMs === null || createdMs <= fromMs) return null;
+  const key = `${net}:${account}`;
+  const seen = createdPoints.get(key);
+  if (seen !== undefined) return seen;
+  // Everything at its creation's own instant, the first transfer in included.
+  const point = { ms: createdMs, hbar: Number(await hbarExactlyAt(net, account, createdMs + 1)) / 1e8 };
+  createdPoints.set(key, point);
+  return point;
 }
 
 /** A deposit of capital into the vault: the seed, and any later one. */
