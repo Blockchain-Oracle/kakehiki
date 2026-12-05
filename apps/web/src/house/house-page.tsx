@@ -102,6 +102,7 @@ export function HousePage({
             agent={agent}
             agentState={house}
             nowMs={nowMs}
+            vaultFailed={boardFailed && !vault}
             className="xxl:col-start-2 xxl:row-span-2 xxl:row-start-1"
           />
         </div>

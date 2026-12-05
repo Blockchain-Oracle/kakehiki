@@ -34,6 +34,7 @@ export function HouseRail({
   agent,
   agentState,
   nowMs,
+  vaultFailed,
   className,
 }: {
   net: Network;
@@ -42,9 +43,12 @@ export function HouseRail({
   agent: HouseAgent | null;
   agentState: UseQueryResult<HouseAnswer>;
   nowMs: number;
+  /** The vault couldn't be read: the cards that read it step aside (the page says why) rather than load forever. */
+  vaultFailed: boolean;
   className?: string;
 }) {
   const vault = status?.vault ?? null;
+  const waiting = vaultFailed ? null : <CardSkeleton />;
   return (
     <aside
       aria-label={HOUSE.title}
@@ -53,12 +57,12 @@ export function HouseRail({
         className,
       )}
     >
-      {vault ? <Limits vault={vault} /> : <CardSkeleton />}
-      {board && status ? <Exposure board={board} /> : <CardSkeleton />}
+      {vault ? <Limits vault={vault} /> : waiting}
+      {board && status ? <Exposure board={board} /> : waiting}
       {status ? (
         <SafetyChecks net={net} status={status} nowMs={nowMs} deposits={agentState.data?.deposits ?? null} />
       ) : (
-        <CardSkeleton />
+        waiting
       )}
       <AgentCard
         net={net}
@@ -186,15 +190,20 @@ function Exposure({ board }: { board: Board }) {
   );
 }
 
-function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
+/**
+ * One check. A failed check is red when it stops the vault (the guardian's pause, a breaker) and amber when it only
+ * holds new risk (the House agent's own hold), the same amber as the banner and the status pill.
+ */
+function Check({ ok, hold = false, children }: { ok: boolean; hold?: boolean; children: ReactNode }) {
+  const tone = hold ? "text-warning" : "text-critical";
   return (
     <li className="flex items-start gap-2 text-body-3">
       {ok ? (
         <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
       ) : (
-        <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-critical" />
+        <CircleAlert aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone)} />
       )}
-      <span className={ok ? "text-neutral1" : "text-critical"}>{children}</span>
+      <span className={ok ? "text-neutral1" : tone}>{children}</span>
     </li>
   );
 }
@@ -268,7 +277,9 @@ function SafetyChecks({
                 HOUSE.checks.seeded(formatUsd(dollars(v.principal)))
               )}
             </Check>
-            <Check ok={!v.houseHold}>{v.houseHold ? HOUSE.checks.holding : HOUSE.checks.takingRisk}</Check>
+            <Check ok={!v.houseHold} hold>
+              {v.houseHold ? HOUSE.checks.holding : HOUSE.checks.takingRisk}
+            </Check>
           </ul>
         </>
       ) : null}
