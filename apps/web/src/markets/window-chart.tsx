@@ -2,9 +2,11 @@
 
 import type { Asset } from "@kakehiki/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MARKETS } from "@/copy/web";
 import { cn } from "@/kit/cn";
 import { liveStream } from "@/live/stream";
 import { formatClock, formatPrice, formatSigned } from "@/markets/format";
+import { pill, readPalette, withAlpha } from "./canvas";
 
 /**
  * The Window chart (the product's signature): one round's price against its price to beat. A dashed line at the
@@ -29,55 +31,12 @@ export interface WindowChartProps {
   label: string;
 }
 
-interface Palette {
-  up: string;
-  down: string;
-  ink: string;
-  ink2: string;
-  ink3: string;
-  line: string;
-  wash: string;
-  surface: string;
-  accent: string;
-  mono: string;
-}
-
 const PAD = {
   full: { top: 16, right: 92, bottom: 22, left: 8 },
   spark: { top: 4, right: 4, bottom: 4, left: 4 },
 };
 const EASE = 0.18;
 const PULSE_MS = 1_600;
-
-function readPalette(el: HTMLElement): Palette {
-  const css = getComputedStyle(el);
-  const v = (name: string) => css.getPropertyValue(name).trim();
-  return {
-    up: v("--success"),
-    down: v("--critical"),
-    ink: v("--neutral1"),
-    ink2: v("--neutral2"),
-    ink3: v("--neutral3"),
-    line: v("--surface3"),
-    wash: v("--surface2"),
-    surface: v("--surface1"),
-    accent: v("--accent1"),
-    mono: v("--font-geist-mono") || "ui-monospace, monospace",
-  };
-}
-
-/** `rgb()`/hex colour with an alpha, for fills drawn from the theme's solid colours. */
-function withAlpha(color: string, alpha: number): string {
-  if (color.startsWith("#")) {
-    const hex = color.length === 4 ? color.replace(/#(.)(.)(.)/, "#$1$1$2$2$3$3") : color;
-    const n = Number.parseInt(hex.slice(1, 7), 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-  }
-  const m = color.match(/rgba?\(([^)]+)\)/);
-  if (!m?.[1]) return color;
-  const [r, g, b] = m[1].split(/[\s,/]+/);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 export function WindowChart({
   asset,
@@ -188,10 +147,16 @@ export function WindowChart({
         ctx.fillStyle = withAlpha(palette.wash, 0.45);
         ctx.fillRect(nowX, pad.top - 4, xOf(p.endMs) - nowX, plotH + 8);
       }
-      // The ghost round (next lane): a band after the close.
+      // The ghost round (next lane): a quiet band after the close, named, so it never reads as a price move.
       if (p.ghost) {
-        ctx.fillStyle = withAlpha(palette.accent, 0.06);
-        ctx.fillRect(xOf(p.ghost.startMs), pad.top - 4, xOf(p.ghost.endMs) - xOf(p.ghost.startMs), plotH + 8);
+        const gx = xOf(p.ghost.startMs);
+        ctx.fillStyle = withAlpha(palette.wash, 0.6);
+        ctx.fillRect(gx, pad.top - 4, xOf(p.ghost.endMs) - gx, plotH + 8);
+        ctx.fillStyle = palette.ink3;
+        ctx.font = `11px ${palette.mono}`;
+        ctx.textBaseline = "top";
+        ctx.textAlign = "left";
+        ctx.fillText(MARKETS.nextRound(formatClock(p.ghost.startMs)), gx + 8, pad.top + 4);
       }
       // Open and close marks.
       if (p.variant === "full") {
@@ -442,44 +407,11 @@ export function WindowChart({
           {strike !== null ? (
             <span className={hover.price >= strike ? "text-up" : "text-down"}>
               {" "}
-              · {formatSigned(hover.price - strike)} vs line
+              · {formatSigned(hover.price - strike)} {MARKETS.vsLine}
             </span>
           ) : null}
         </div>
       ) : null}
     </div>
   );
-}
-
-/** A price label at the right edge: quiet for the price to beat, filled in the side's colour for the head. */
-function pill(
-  ctx: CanvasRenderingContext2D,
-  palette: Palette,
-  x: number,
-  y: number,
-  text: string,
-  kind: "quiet" | "head",
-  color?: string,
-) {
-  ctx.font = `500 11px ${palette.mono}`;
-  const w = ctx.measureText(text).width + 12;
-  const h = 18;
-  const top = Math.round(y - h / 2);
-  ctx.beginPath();
-  ctx.roundRect(x, top, w, h, 6);
-  if (kind === "head" && color) {
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-  } else {
-    ctx.fillStyle = palette.surface;
-    ctx.fill();
-    ctx.strokeStyle = palette.line;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = palette.ink2;
-  }
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, x + 6, top + h / 2 + 0.5);
 }
