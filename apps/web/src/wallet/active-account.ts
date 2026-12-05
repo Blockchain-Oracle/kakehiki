@@ -12,6 +12,7 @@ import { useSyncExternalStore } from "react";
 import type { Hex } from "viem";
 import { type Connector, useConnection, useConnections as useWagmiConnections } from "wagmi";
 import { USDC_DECIMALS } from "@/format";
+import { useHydrated } from "@/kit/use-hydrated";
 import { useDeviceSettings } from "@/settings/store";
 import { readSpendingLimit } from "./account-actions";
 import { type AccountSnapshot, readAccount, readHbarUsd } from "./mirror";
@@ -91,12 +92,20 @@ export interface Connections {
   all: ActiveAccount[];
 }
 
+/** What the server renders: every wallet store starts empty there. */
+const SERVER_VIEW: Connections = { restoring: false, active: null, all: [] };
+
 /**
  * Every connected account and the active one. An EVM alias address (MetaMask on an ECDSA account) gets its `0.0.x` from
  * the mirror node, through the same cached read as its balances, so the button, Switch wallet and every action name
  * the account by its Hedera ID; one with no account yet stays null.
+ *
+ * While a component hydrates it gets what the server saw (no wallet, not restoring): the wallet can reconnect before a
+ * streamed section of the page hydrates, and a section drawn from the browser's account there would not match the
+ * server's HTML. One render later it gets the real accounts.
  */
 export function useConnections(): Connections {
+  const hydrated = useHydrated();
   const { network } = useDeviceSettings();
   const pref = useActivePref();
   const session = useWalletConnectSession();
@@ -164,6 +173,7 @@ export function useConnections(): Connections {
     if (account.accountId || !account.evmAddress) continue;
     account.accountId = lookups[unresolved.indexOf(account.evmAddress)]?.data?.accountId ?? null;
   }
+  if (!hydrated) return SERVER_VIEW;
   const active = all.find((a) => a.key === pref) ?? all[0] ?? null;
   return {
     restoring: session.status === "restoring" || evm.status === "reconnecting" || test.status === "checking",

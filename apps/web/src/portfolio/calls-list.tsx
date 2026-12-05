@@ -90,7 +90,7 @@ function Calls({ account }: { account: ActiveAccount }) {
   // and calls made since the first page was read on top.
   const fresh = new Map((recent.data?.positions ?? []).map((p) => [p.id, p]));
   const paged = pages.data?.pages.flatMap((page) => page.positions) ?? [];
-  const top = paged[0]?.id ?? 0;
+  const top = paged.reduce((max, p) => Math.max(max, p.id), 0);
   const all = [
     ...(recent.data?.positions ?? []).filter((p) => p.id > top),
     ...paged.map((p) => fresh.get(p.id) ?? p),
