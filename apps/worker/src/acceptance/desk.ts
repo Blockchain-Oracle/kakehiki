@@ -43,9 +43,12 @@ import {
   parseEventLogs,
 } from "viem";
 import { z } from "zod";
+import { ProofStore } from "../prices/proof-store";
 
 const WAD = 10n ** 18n;
 const POLL_MS = 1_000;
+/** How often the desk's recorder reads Supra while a request may need filling: twice per observation step. */
+const TAPE_EVERY_MS = 500;
 export const S = 1_000;
 /** What the desk approves the vault for: far above any run's stakes, so one approval lasts. */
 const APPROVE_USDC = 1_000_000_000n;
@@ -96,6 +99,13 @@ export class Desk {
   readonly usdc: Hex;
   /** The market's contracts by address, in both forms the mirror may report (EVM and long-zero). */
   private readonly abis = new Map<string, Abi>();
+  /**
+   * Every Supra proof read since the first live request, as the app keeps them for "Fill it myself" (D37). Supra
+   * serves only its latest proof, and a request's consensus second is known only once the mirror has it, seconds
+   * after its fill window [t + 1 s, t + 3 s) has passed: a proof from that window has to be recorded as it goes by.
+   */
+  private readonly tape = new ProofStore();
+  private taping: NodeJS.Timeout | null = null;
 
   private constructor(
     readonly network: Network,
@@ -452,6 +462,7 @@ export class Desk {
     stake: bigint,
     maxPrice: number,
   ): Promise<bigint> {
+    this.record();
     const result = await this.send(
       `request ${asset} ${cadence / 60}m ${up ? "Up" : "Down"} live ≤ ${maxPrice.toFixed(4)}`,
       {
@@ -530,6 +541,8 @@ export class Desk {
    * (its first 5 s) and a fill needs for a request (1–3 s after it). Fetched from Supra's REST as the window opens.
    */
   async proofIn(asset: Asset, fromMs: number, untilMs: number): Promise<{ proof: Hex; observedMs: number }> {
+    const taped = this.tape.first(SUPRA_PAIRS[asset], fromMs, untilMs);
+    if (taped) return { proof: taped.proofBytes, observedMs: taped.observation.timestampMs };
     await sleep(fromMs + 100 - Date.now());
     for (;;) {
       const fetched = await fetchSupraProof(this.network, [SUPRA_PAIRS[asset]]);
@@ -542,6 +555,20 @@ export class Desk {
       }
       await sleep(200);
     }
+  }
+
+  /** Starts reading every pair's proof into the tape, once; the timer never keeps the process alive. */
+  private record(): void {
+    if (this.taping) return;
+    const pairs = ASSETS.map((asset) => SUPRA_PAIRS[asset]);
+    const read = () =>
+      fetchSupraProof(this.network, pairs).then(
+        (proof) => this.tape.add(proof),
+        () => {},
+      );
+    void read();
+    this.taping = setInterval(read, TAPE_EVERY_MS);
+    this.taping.unref();
   }
 
   /** Records `asset`'s price at a boundary from the first observation in its window, as anyone may (D21). */
