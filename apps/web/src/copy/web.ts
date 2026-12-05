@@ -222,6 +222,8 @@ export const SEND = {
 export const FLOW = {
   wallet: (wallet: string) => `Confirm in ${wallet}`,
   signing: "Signing in this browser",
+  /** Under a step whose label already names the wallet ("Confirm your call in MetaMask"). */
+  awaitingSignature: "Waiting for your signature",
   accepted: (seconds: number) => `Sent · waiting for Hedera · ${seconds} s`,
   unknown: "Hedera hasn't confirmed yet · checking",
   unknownBody: "Nothing will be sent again while it checks. You can close this.",
@@ -667,6 +669,72 @@ export const PROOF = {
     voided: "Refunded on chain",
     result: "Result follows from the two prices",
   },
+} as const;
+
+/** The review before a call (flows/trade.md "States of one call"): what you're asked to sign, then how it went. */
+export const REVIEW = {
+  title: "You're calling",
+  amountLine: (side: string, asset: string, window: string) => `${side} · ${asset} ${window}`,
+  network: "Network",
+  account: "Account",
+  price: "Price",
+  held: (s: number) => `Held ${s} s`,
+  pays: "Pays",
+  youGet: (side: string) => `You get if ${side}`,
+  maxLoss: "Max loss",
+  fee: "Network fee",
+  feeLine: (hbar: string, usd: string) => `≈ ${usd} · ${hbar} HBAR`,
+  feeOpens: "this call opens the round",
+  feeUnknown: "Couldn't read it · about 0.5 HBAR",
+  limitLeft: "Spending limit left",
+  liveTerms: (limit: string) =>
+    `Fills at the oracle's next price, up to ${limit} · past that your stake comes back`,
+  nextTerms: (least: string) =>
+    `You get at least ${least} if right · if the price moves more first, nothing is sent`,
+  /** The step list (Uniswap's progress list): its heading, its counter, and each step in the signer's words. */
+  stepsHead: {
+    wallet: "Continue in your wallet",
+    test: "Sending from your test account",
+    fill: "Waiting for the fill",
+    ahead: (n: number) => `${n} steps in your wallet`,
+  },
+  stepOf: (i: number, n: number) => `Step ${i} of ${n}`,
+  steps: {
+    allow: (wallet: string | null) => (wallet ? `Allow USDC in ${wallet}` : "Allow USDC"),
+    limit: (amount: string, wallet: string | null) =>
+      wallet ? `Approve spending up to ${amount} in ${wallet}` : `Set spending up to ${amount}`,
+    call: (wallet: string | null) => (wallet ? `Confirm your call in ${wallet}` : "Send your call"),
+    fill: "The house fills it at the oracle's next price",
+    fillWaiting: "Still waiting for the house",
+  },
+  oneTime: "One-time",
+  callButton: (side: string) => `Call ${side}`,
+  checking: "Checking with Hedera…",
+  useNewPrice: "Use new price",
+  fillMyself: "Fill it myself",
+  fillFee: (hbar: string) => `≈ ${hbar} HBAR fee`,
+  fillMyselfWhy: "Anyone may fill it with the oracle's signed price from its window; this page kept one",
+  fillNoProof: "This page didn't catch a price from the request's window",
+  backIn: (s: number) => `Back in full in ${s} s if nobody fills it`,
+  done: "Done",
+  close: "Close",
+  tryAgain: "Try again",
+  called: (side: string, amount: string, asset: string, window: string) =>
+    `Called ${side} · ${amount} · ${asset} ${window}`,
+  calledBody: (payout: string, side: string) => `You get ${payout} if ${side}`,
+  filledBody: (cents: string, payout: string, side: string) =>
+    `Filled at ${cents} · you get ${payout} if ${side}`,
+  partly: (cost: string, cents: string, refund: string, cap: string) =>
+    `Filled ${cost} at ${cents} · ${refund} back in your wallet · the house pays at most ${cap} on one call`,
+  notFilled: (amount: string) =>
+    `Not filled: the price moved past your limit · ${amount} is back in your wallet`,
+  diverged: (amount: string) =>
+    `Not filled: the oracle and Chainlink disagreed at the fill · ${amount} is back in your wallet`,
+  expired: (amount: string) => `Nobody filled it in 20 s · ${amount} is back in your wallet`,
+  failed: "Your call didn't go through",
+  refusedBy: (name: string) => `The market refused it (${name}) · nothing was sent`,
+  unreachable: "Couldn't reach Hedera to check the call · nothing was sent",
+  fillFailed: "Your fill didn't go through · the house or the archiver may still fill it",
 } as const;
 
 /** The ticket (right rail, or a bottom sheet on phones): side, amount, what you get, and one button. */

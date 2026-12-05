@@ -19,6 +19,7 @@ import { EndsIn } from "./ends-in";
 import { formatAgo, formatCents, formatClock, formatPrice, formatSigned, formatWindow } from "./format";
 import { seriesHref } from "./model";
 import { ProofSheet } from "./proof-sheet";
+import { ReviewCall } from "./review-call";
 import { SeriesChart } from "./series-chart";
 import { type SeriesExtra, SeriesHistory } from "./series-history";
 import { freshStatus, type SeriesNow, seriesNow } from "./series-now";
@@ -198,6 +199,7 @@ function SeriesLive({
         round={proofOf}
         onClose={() => setProofOf(null)}
       />
+      <ReviewCall ticket={ticket} />
     </div>
   );
 }
