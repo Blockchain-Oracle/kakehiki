@@ -12,7 +12,7 @@ icon: Wrench
 |---|---|---|
 | Web app | every page, the API v1 and the live stream; reads the index, builds unsigned transactions; holds no signing key | `apps/web` (Next.js 16, React Compiler) |
 | Worker | the keeper (prices, fills, payouts every second), the House agent, the agent runner, the indexer, the test-account funder, sweeps, the ledger | `apps/worker` |
-| Archiver | a separate process with its own key and Supra feed: archives every proof and backs up the keeper | `apps/worker/src/archiver.ts` |
+| Archiver | a separate process with its own key and Supra feed: posts every boundary to HCS (the full signed proof when a round needs it, its hash otherwise) and backs up the keeper | `apps/worker/src/archiver.ts` |
 | MCP server | six tools over the public API; no key, signs nothing | `apps/mcp` |
 | Contracts | rounds, vault, prices, agent limits, DCA, orders, guardian | `packages/contracts` (Foundry) |
 | Shared | network config, deployments, records, rules; Hedera clients; agent brains and gates; the database schema | `packages/core`, `hedera`, `agents`, `db` |

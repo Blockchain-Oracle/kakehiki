@@ -94,7 +94,7 @@ export const PITCH = {
       { service: "Threshold keys", use: "Treasuries several owners control; an agent can only propose" },
       {
         service: "Mirror node",
-        use: "Verify rebuilds a record's hash chain in the browser, with no trust in our server",
+        use: "Verify checks a record and its link to the one before against Hedera, in the browser, with no trust in our server",
       },
     ],
   },
