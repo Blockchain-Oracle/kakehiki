@@ -424,7 +424,10 @@ export const PUBLISHING = {
   sign: (wallet: string) => `Sign in ${wallet}`,
   signTest: "Sign with the test account",
   signWaiting: "Waiting for its account",
-  stuck: (why: string) => `Stuck · ${why} · it retries every few seconds`,
+  stuck: (why: string) =>
+    /INSUFFICIENT_PAYER_BALANCE/.test(why)
+      ? "Waiting · Kakehiki's fee account is being refilled with HBAR · it carries on by itself once it is"
+      : `Stuck · ${why} · it retries every few seconds`,
   allowanceDone: "Spending limit is enough",
   connectOwner: (owner: string) => `Connect ${owner} to sign its budget and limits`,
   view: "View",
