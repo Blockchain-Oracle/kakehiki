@@ -70,8 +70,14 @@ const JOB_PERSONA_COPY: Partial<
   },
   treasury: {
     careful: { label: "Careful", line: "Proposes small swaps only when the drift is clear" },
-    contrarian: { label: "Steady", line: "Proposes back to the target whenever the drift passes the trigger" },
-    momentum: { label: "News-aware", line: "Proposes sooner, or holds off, when HBAR headlines move the price" },
+    contrarian: {
+      label: "Steady",
+      line: "Proposes back to the target whenever the drift passes the trigger",
+    },
+    momentum: {
+      label: "News-aware",
+      line: "Proposes sooner, or holds off, when HBAR headlines move the price",
+    },
   },
 };
 

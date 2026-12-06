@@ -115,11 +115,17 @@ function Proposal({ view, p }: { view: TreasuryView; p: ProposalView }) {
                         <span className="flex items-center gap-1.5">
                           <Check className="size-4 shrink-0" /> {P.signedAt(clock.dateTime(s.atS * 1000))}
                         </span>
-                        {s.via === "evm" ? <span className="text-body-4 text-neutral2">{P.viaEvm}</span> : null}
+                        {s.via === "evm" ? (
+                          <span className="text-body-4 text-neutral2">{P.viaEvm}</span>
+                        ) : null}
                       </span>
                     ) : (
                       <span className="text-body-3 text-neutral2">
-                        {p.state === "waiting" ? P.notYet : p.state === "executed" ? P.notNeeded : P.didntSign}
+                        {p.state === "waiting"
+                          ? P.notYet
+                          : p.state === "executed"
+                            ? P.notNeeded
+                            : P.didntSign}
                       </span>
                     )}
                   </span>
