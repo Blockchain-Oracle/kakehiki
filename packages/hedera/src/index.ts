@@ -11,3 +11,4 @@ export * from "./sdk";
 export * from "./signer";
 export * from "./supra";
 export * from "./treasury";
+export * from "./treasury-moves";

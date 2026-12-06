@@ -331,10 +331,10 @@ export const CONDITIONS = {
   "treasury-not-owner": { copy: "Only this treasury's owners can sign", fix: null, fixCopy: null },
   "treasury-signed": { copy: "You signed · waiting for {n} more", fix: null, fixCopy: null },
   "treasury-evm-wallet": {
-    copy: "MetaMask can't sign Hedera proposals · use HashPack, Kabila or a test account",
+    copy: "MetaMask can approve proposals, not create a treasury or propose · use HashPack, Kabila or a test account",
     fix: "connect",
     fixCopy: "Connect HashPack",
-  }, // (R03 §4.2) until HIP-755 is proven
+  }, // (R03 §4.2) approving works by HIP-755 (proven 6 Dec); AccountCreate and ScheduleCreate are native only
   "proposal-expired": { copy: "This proposal expired on {date} · nothing moved", fix: null, fixCopy: null },
   "proposal-executed": { copy: "Executed {time}", fix: "place:{hashscan}", fixCopy: "View on HashScan" },
   "proposal-cancel-key": { copy: "Only {holder} can cancel this proposal", fix: null, fixCopy: null }, // HashPack refuses ScheduleDelete (R03 §4)

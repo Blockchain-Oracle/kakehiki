@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./outcome": "./src/outcome.ts",
-    "./supra": "./src/supra.ts"
+    "./supra": "./src/supra.ts",
+    "./treasury-moves": "./src/treasury-moves.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
