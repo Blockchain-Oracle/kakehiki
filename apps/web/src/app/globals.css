@@ -353,6 +353,11 @@
     background: var(--surface1);
     color: var(--neutral1);
   }
+  /* /pitch: the document is what scrolls, so slides snap from the root, each one landing under the sticky nav. */
+  html:has([data-deck]) {
+    scroll-snap-type: y proximity;
+    scroll-padding-top: var(--nav-height);
+  }
   body {
     font-family: var(--font-sans);
     text-wrap: pretty;

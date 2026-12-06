@@ -14,12 +14,12 @@ type Totals = Record<string, number | null> | null;
 const SLIDES = 8;
 
 /**
- * The deck: one screen per slide, snapped on scroll so Page Down and the arrow keys step through it, and readable as
- * a plain page on a phone. Words come from `copy/pitch.ts`; the live slide's numbers are this deployment's.
+ * The deck: one screen per slide, snapped on scroll from the root (`data-deck`, globals.css) so each slide lands
+ * under the nav, and readable as a plain page on a phone; a slide taller than the screen still scrolls freely. Words come from `copy/pitch.ts`; the live slide's numbers are this deployment's.
  */
 export function PitchDeck({ totals }: { totals: Totals | undefined }) {
   return (
-    <div className="snap-y snap-mandatory">
+    <div data-deck>
       <Slide n={1}>
         <p className="text-button-3 text-accent1">{PITCH.title.eyebrow}</p>
         <h1 className="max-w-[16ch] text-balance text-heading-1 text-neutral1 max-sm:text-heading-2">
