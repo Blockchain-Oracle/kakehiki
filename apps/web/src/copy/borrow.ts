@@ -78,7 +78,7 @@ export const BORROW_COPY = {
     title: "Liquidation guardian",
     none: "No guardian on this loan",
     noneBody:
-      "A guardian agent watches every price change and repays or adds collateral before liquidation, within the budget you give it.",
+      "A guardian agent checks your loan every 10 seconds and repays or adds collateral before liquidation, within the budget you give it.",
     protect: "Protect it",
     noDebt: "Borrow first: a guardian protects a loan",
     watching: (h: string) => `Watching · health ${h} · checks every 30 seconds`,
