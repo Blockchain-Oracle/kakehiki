@@ -12,6 +12,8 @@ export const STATUS = {
     issues: (n: number) => (n === 1 ? "1 part needs attention" : `${n} parts need attention`),
     unknown: (n: number) =>
       n === 1 ? "1 part can't be read right now" : `${n} parts can't be read right now`,
+    both: (issues: number, unread: number) =>
+      `${issues === 1 ? "1 part needs attention" : `${issues} parts need attention`} · ${unread} can't be read`,
     stale: "Can't reach Kakehiki",
   },
   notLive: (network: string) => `${network} isn't open yet: its market parts say Not running until it is.`,

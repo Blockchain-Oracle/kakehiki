@@ -4,7 +4,7 @@ import { NETWORK_NAMES, type Network } from "@kakehiki/core";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { STATUS } from "@/copy/status";
 import { cn } from "@/kit/cn";
@@ -71,7 +71,8 @@ function factParts(s: ServiceStatus, nowMs: number): Part[] {
       text: STATUS.facts.otherNet(NETWORK_NAMES[f.otherNet as Network], ago(f.otherMs, nowMs)),
       tone: (f.otherState as ServiceState | null) ?? undefined,
     });
-  if (typeof f.overdue === "number" && s.state !== "off")
+  // A stopped worker already explains the wait; the count would only push the row onto a third line.
+  if (typeof f.overdue === "number" && s.state !== "off" && typeof f.workerMs !== "number")
     parts.push({ text: STATUS.facts.overdue(f.overdue) });
   if (typeof f.live === "number" && s.state !== "off")
     parts.push({ text: STATUS.facts.live(f.live), href: "/agents" });
@@ -180,14 +181,15 @@ function ServiceRow({ s, nowMs }: { s: ServiceStatus; nowMs: number }) {
       {parts.length > 0 ? (
         <p className="col-span-2 flex flex-wrap items-center gap-x-1.5 text-body-3 text-neutral1 tabular-nums md:col-span-1 md:col-start-2 md:row-start-1 md:justify-end">
           {parts.map((part, i) => (
-            <Fragment key={part.text}>
+            // Each separator travels with the fact after it, so a wrapped line never ends on a dot.
+            <span key={part.text} className="inline-flex items-center gap-x-1.5">
               {i > 0 ? (
                 <span aria-hidden className="text-neutral3">
                   ·
                 </span>
               ) : null}
               <FactPart part={part} />
-            </Fragment>
+            </span>
           ))}
         </p>
       ) : null}
@@ -225,6 +227,8 @@ export function StatusPage({ report }: { report: StatusReport }) {
   const issues = report.services.filter((s) => s.state === "slow" || s.state === "down").length;
   const unread = report.services.filter((s) => s.state === "unknown").length;
   // The worst state decides the band's colour; a part that couldn't be read is said apart from one with a problem.
+  // A network that isn't open says so in the band itself, in grey, never under a green "Everything is running".
+  const closed = !report.live && issues === 0 && unread === 0;
   const summary: ServiceState = stale
     ? "unknown"
     : report.services.some((s) => s.state === "down")
@@ -233,14 +237,20 @@ export function StatusPage({ report }: { report: StatusReport }) {
         ? "slow"
         : unread > 0
           ? "unknown"
-          : "ok";
+          : closed
+            ? "off"
+            : "ok";
   const summaryLine = stale
     ? STATUS.summary.stale
     : issues > 0
-      ? STATUS.summary.issues(issues)
+      ? unread > 0
+        ? STATUS.summary.both(issues, unread)
+        : STATUS.summary.issues(issues)
       : unread > 0
         ? STATUS.summary.unknown(unread)
-        : STATUS.summary.ok;
+        : closed
+          ? STATUS.notLive(network)
+          : STATUS.summary.ok;
   const checkedAt = `${clock.clock(report.atMs, true)} ${clock.zoneName}`;
 
   return (
@@ -272,7 +282,9 @@ export function StatusPage({ report }: { report: StatusReport }) {
         </span>
       </section>
 
-      {!report.live ? <p className="text-body-3 text-neutral1">{STATUS.notLive(network)}</p> : null}
+      {!report.live && !closed ? (
+        <p className="text-body-3 text-neutral1">{STATUS.notLive(network)}</p>
+      ) : null}
 
       <ul className="flex flex-col rounded-20 border border-surface3">
         {report.services.map((s) => (

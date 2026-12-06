@@ -6,7 +6,7 @@ import { StatusPage, StatusSkeleton } from "@/status/status-page";
 
 /**
  * Development-only: the Status page in the states a healthy deployment rarely shows (Slow, can't be read, nothing
- * readable, loading), drawn from fixed reports so each can be captured. The live page draws the rest. A 404 in
+ * readable, loading, closed: Mainnet before it opens), drawn from fixed reports so each can be captured. The live page draws the rest. A 404 in
  * production.
  */
 export default function StatusStates({ searchParams }: { searchParams: Promise<{ state?: string }> }) {
@@ -43,8 +43,18 @@ async function Fixture({ searchParams }: { searchParams: Promise<{ state?: strin
   ];
   const swap = (changes: Partial<Record<ServiceId, ServiceStatus>>) => running.map((s) => changes[s.id] ?? s);
   const unread = (id: ServiceId) => row(id, "unknown", null);
-  const services =
-    state === "unknown"
+  const off = (id: ServiceId, facts: ServiceStatus["facts"] = {}) => row(id, "off", null, facts);
+  const closed = state === "closed";
+  const services = closed
+    ? [
+        row("prices", "ok", now - 1_000, { otherNet: "testnet", otherMs: now - 1_000, otherState: "ok" }),
+        ...(["house", "settlement", "archive", "agents"] as const).map((id) => off(id)),
+        off("funder", { why: "testnetOnly" }),
+        off("push", { why: "offNetwork" }),
+        row("api", "ok", now, { readMs: 38 }),
+        row("mcp", "ok", now, { version: "0.1.0" }),
+      ]
+    : state === "unknown"
       ? swap({ settlement: unread("settlement"), agents: unread("agents") })
       : state === "unreadable"
         ? [
@@ -62,7 +72,7 @@ async function Fixture({ searchParams }: { searchParams: Promise<{ state?: strin
             }),
             archive: row("archive", "slow", now - 420_000),
           });
-  const report: StatusReport = { net: "testnet", live: true, atMs: now, services };
+  const report: StatusReport = { net: closed ? "mainnet" : "testnet", live: !closed, atMs: now, services };
   return (
     <ClockZoneProvider zone={null}>
       <StatusPage report={report} />
