@@ -73,7 +73,10 @@ export async function readJob(row: AgentRow, nowMs = Date.now()): Promise<JobVie
 
   if (row.kind === "smart_dca") {
     const floorUsd = settings.dca?.floorUsd ?? SMART_DCA.defaultFloorUsd;
-    const planId = owner && agent ? await findDcaPlan(row.net, agent, owner).catch(() => null) : null;
+    // The worker keeps the plan's id once it has found it; reading it back from DcaScheduler is the fallback.
+    const known = (row.settings as { dcaPlanId?: number }).dcaPlanId ?? null;
+    const planId =
+      known ?? (owner && agent ? await findDcaPlan(row.net, agent, owner).catch(() => null) : null);
     if (!planId)
       return { kind: "smart_dca", plan: null, runs: [], expected: null, floorUsd, prices, atMs: nowMs };
     const [chain, runs] = await Promise.all([

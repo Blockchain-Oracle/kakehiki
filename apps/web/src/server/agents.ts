@@ -12,6 +12,7 @@ import {
 import { schema } from "@kakehiki/db";
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "./db";
+import { jobMeasures, type KindMeasure } from "./job-measures";
 
 /**
  * Agents as the web shows them: never a key, never the sealed key's bytes, never an uploaded picture's bytes in a list
@@ -149,6 +150,8 @@ export interface AgentStats {
   /** Cumulative result per day over the last 7 days, oldest first. */
   spark: number[];
   ranked: boolean;
+  /** A Smart DCA or Order manager agent's own measure (its board ranks by it); null for a News trader. */
+  measure: KindMeasure | null;
 }
 
 const USDC = 1e6;
@@ -167,7 +170,7 @@ export async function statsFor(
   const ids = rows.map((r) => r.id);
   const evms = rows.map((r) => r.evmAddress?.toLowerCase()).filter((e): e is string => !!e);
   const database = db();
-  const [counts, positions, chances] = await Promise.all([
+  const [counts, positions, chances, measures] = await Promise.all([
     database
       .select({
         agentId: schema.decisions.agentId,
@@ -220,6 +223,7 @@ export async function statsFor(
           lt(schema.decisions.createdAt, new Date(untilMs)),
         ),
       ),
+    jobMeasures(rows),
   ]);
   const byEvm = new Map(rows.map((r) => [r.evmAddress?.toLowerCase() ?? "", r.id]));
   for (const row of rows) {
@@ -277,6 +281,7 @@ export async function statsFor(
       thinkingUsd: mine.reduce((s, c) => s + Number(c.thinking), 0),
       spark: daily,
       ranked: decisions >= SEASON.minDecisionsToRank,
+      measure: measures.get(row.id) ?? null,
     });
   }
   return out;
@@ -308,14 +313,19 @@ export async function readBoard(
     );
   const stats = await statsFor(rows, window, season);
   const list = rows.map((row) => ({ agent: toView(row), stats: stats.get(row.id) as AgentStats }));
-  const key = (s: AgentStats) => [
-    s.ranked ? 0 : 1,
-    -(s.returnPct ?? 0),
-    s.brier ?? 1,
-    s.maxDrawdownUsd,
-    -(s.winRate ?? 0),
-    -s.decisions,
-  ];
+  // A News trader ranks by return, then calibration, drawdown, win rate; a DeFi job by its own measure (D12).
+  const job = kind === "smart_dca" || kind === "order_manager";
+  const key = (s: AgentStats) =>
+    job
+      ? [s.ranked ? 0 : 1, -(s.measure?.value ?? -1), -(s.measure?.samples ?? 0), -s.decisions]
+      : [
+          s.ranked ? 0 : 1,
+          -(s.returnPct ?? 0),
+          s.brier ?? 1,
+          s.maxDrawdownUsd,
+          -(s.winRate ?? 0),
+          -s.decisions,
+        ];
   list.sort((a, b) => {
     const x = key(a.stats);
     const y = key(b.stats);
@@ -326,7 +336,9 @@ export async function readBoard(
   let prev: string | null = null;
   return list.map((entry, i) => {
     if (!entry.stats.ranked) return { ...entry, rank: null };
-    const tie = `${entry.stats.returnPct?.toFixed(6)}:${entry.stats.brier?.toFixed(6)}`;
+    const tie = job
+      ? `${entry.stats.measure?.value?.toFixed(6)}:${entry.stats.measure?.samples}`
+      : `${entry.stats.returnPct?.toFixed(6)}:${entry.stats.brier?.toFixed(6)}`;
     if (tie !== prev) rank = i + 1;
     prev = tie;
     return { ...entry, rank };

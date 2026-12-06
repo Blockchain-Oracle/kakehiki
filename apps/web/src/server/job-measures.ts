@@ -1,0 +1,153 @@
+/**
+ * Each DeFi job kind's own leaderboard measure (flows/agents.md §6, D12), read from its contract's logs:
+ * - Smart DCA: how far its average cost is under the period's average price (the 7-day average HBAR price);
+ * - Order manager: its average fill against the price when each order was first placed (the oracle price in the
+ *   decision that placed it), weighted by size.
+ * Positive is better for both. Cached for a minute per agent: boards and homes read it often, the chain changes slowly.
+ */
+import { hbarStats } from "@kakehiki/agents";
+import { SMART_DCA } from "@kakehiki/core";
+import { schema } from "@kakehiki/db";
+import { agentOrders, dcaRuns, findDcaPlan, type OrderHistory } from "@kakehiki/hedera";
+import { and, eq, inArray } from "drizzle-orm";
+import type { Hex } from "viem";
+import { db } from "./db";
+
+type AgentRow = typeof schema.agents.$inferSelect;
+
+export interface KindMeasure {
+  /** Better than the benchmark by this share (0.018 = 1.8%); null until it has a buy or a fill. */
+  value: number | null;
+  /** Its cost or fill, and the benchmark, in dollars per HBAR. */
+  mine: number | null;
+  benchmark: number | null;
+  /** Buys, or orders with fills, counted. */
+  samples: number;
+  /** Dollars bought, or filled. */
+  volumeUsd: number;
+  /** HBAR bought (DCA) or moved (orders). */
+  hbar: number;
+}
+
+const TTL_MS = 60_000;
+const cache = new Map<string, { atMs: number; measure: KindMeasure }>();
+const EMPTY: KindMeasure = { value: null, mine: null, benchmark: null, samples: 0, volumeUsd: 0, hbar: 0 };
+
+export async function jobMeasures(
+  rows: readonly AgentRow[],
+  nowMs = Date.now(),
+): Promise<Map<string, KindMeasure>> {
+  const out = new Map<string, KindMeasure>();
+  await Promise.all(
+    rows
+      .filter((r) => r.kind === "smart_dca" || r.kind === "order_manager")
+      .map(async (row) => {
+        const hit = cache.get(row.id);
+        if (hit && nowMs - hit.atMs < TTL_MS) {
+          out.set(row.id, hit.measure);
+          return;
+        }
+        const measure = await (row.kind === "smart_dca"
+          ? dcaMeasure(row, nowMs)
+          : ordersMeasure(row, nowMs)
+        ).catch(() => EMPTY);
+        cache.set(row.id, { atMs: nowMs, measure });
+        out.set(row.id, measure);
+      }),
+  );
+  return out;
+}
+
+async function dcaMeasure(row: AgentRow, nowMs: number): Promise<KindMeasure> {
+  const known = (row.settings as { dcaPlanId?: number }).dcaPlanId;
+  const planId =
+    known ??
+    (row.ownerEvm && row.evmAddress
+      ? await findDcaPlan(row.net, row.evmAddress as Hex, row.ownerEvm as Hex)
+      : null);
+  if (!planId) return EMPTY;
+  const runs = await dcaRuns(row.net, planId, nowMs);
+  let usd = 0;
+  let hbar = 0;
+  let samples = 0;
+  for (const r of runs)
+    if (r.kind === "bought") {
+      usd += r.usdIn;
+      hbar += r.hbarOut;
+      samples += 1;
+    }
+  if (hbar <= 0) return { ...EMPTY, samples };
+  const stats = await hbarStats(SMART_DCA.averageDays, nowMs).catch(() => null);
+  const mine = usd / hbar;
+  const benchmark = stats?.average ?? null;
+  return {
+    value: benchmark ? (benchmark - mine) / benchmark : null,
+    mine,
+    benchmark,
+    samples,
+    volumeUsd: usd,
+    hbar,
+  };
+}
+
+async function ordersMeasure(row: AgentRow, nowMs: number): Promise<KindMeasure> {
+  if (!row.evmAddress) return EMPTY;
+  const orders = await agentOrders(row.net, row.evmAddress as Hex, nowMs);
+  const byId = new Map(orders.map((o) => [o.id, o]));
+  // The first order of a chain of moves: the price it was placed against is the benchmark for all its fills.
+  const root = (o: OrderHistory) => {
+    let at = o;
+    for (let hops = 0; at.movedFrom && hops < 20; hops++) {
+      const prev = byId.get(at.movedFrom.id);
+      if (!prev) break;
+      at = prev;
+    }
+    return at;
+  };
+  const filled = orders.filter((o) => o.fills.length > 0);
+  if (filled.length === 0) return EMPTY;
+  const seqs = [...new Set(filled.map((o) => root(o).decisionSeq).filter((x) => x > 0))];
+  const placedAt = new Map<number, number>();
+  if (seqs.length) {
+    const rows = await db()
+      .select({ seq: schema.decisions.decisionSeq, inputs: schema.decisions.inputs })
+      .from(schema.decisions)
+      .where(and(eq(schema.decisions.agentId, row.id), inArray(schema.decisions.decisionSeq, seqs)));
+    for (const r of rows) {
+      const price = (r.inputs as { prices?: { oraclePrice?: number } }).prices?.oraclePrice;
+      if (r.seq !== null && typeof price === "number" && price > 0) placedAt.set(r.seq, price);
+    }
+  }
+  let weighted = 0;
+  let weight = 0;
+  let fillUsd = 0;
+  let hbar = 0;
+  let mineSum = 0;
+  let benchSum = 0;
+  for (const o of filled) {
+    const inSum = o.fills.reduce((s, f) => s + f.amountIn, 0);
+    const outSum = o.fills.reduce((s, f) => s + f.amountOut, 0);
+    if (inSum <= 0 || outSum <= 0) continue;
+    // A buy pays USDC for HBAR, a sell the other way: both as dollars per HBAR.
+    const usd = o.side === "buy" ? inSum : outSum;
+    const coins = o.side === "buy" ? outSum : inSum;
+    const fill = usd / coins;
+    fillUsd += usd;
+    hbar += coins;
+    const p0 = placedAt.get(root(o).decisionSeq);
+    if (!p0) continue;
+    const better = o.side === "buy" ? (p0 - fill) / p0 : (fill - p0) / p0;
+    weighted += better * usd;
+    weight += usd;
+    mineSum += fill * usd;
+    benchSum += p0 * usd;
+  }
+  return {
+    value: weight > 0 ? weighted / weight : null,
+    mine: weight > 0 ? mineSum / weight : null,
+    benchmark: weight > 0 ? benchSum / weight : null,
+    samples: filled.length,
+    volumeUsd: fillUsd,
+    hbar,
+  };
+}

@@ -358,7 +358,9 @@ async function readJobBudget(row: AgentRow): Promise<Budget | null> {
   let job: JobBudget;
   let live = false;
   if (dca) {
-    const planId = owner && agent ? await findDcaPlan(row.net, agent, owner).catch(() => null) : null;
+    const known = (row.settings as { dcaPlanId?: number }).dcaPlanId ?? null;
+    const planId =
+      known ?? (owner && agent ? await findDcaPlan(row.net, agent, owner).catch(() => null) : null);
     const plan = planId ? planSnapshot(row.net, planId, await readDcaPlan(row.net, planId)) : null;
     live = plan?.active === true;
     job = {
