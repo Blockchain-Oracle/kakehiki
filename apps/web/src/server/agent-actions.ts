@@ -243,6 +243,8 @@ export async function controlAgent(row: AgentRow, input: unknown): Promise<{ ok:
         .where(where);
       return { ok: true };
     case "autonomy": {
+      // A Treasury agent only ever proposes; the owners' signatures are its autonomy (R45).
+      if (row.kind === "treasury" && body.autonomy !== "ask") return refuse("kind-treasury-autonomy", 409);
       if (body.autonomy === "auto") {
         const n = await decisionCount(row.id);
         if (n < AGENT_RULES.autoNeedsDecisions)

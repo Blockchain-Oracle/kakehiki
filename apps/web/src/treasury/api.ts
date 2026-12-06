@@ -32,9 +32,10 @@ export function useTreasuries(network: Network, account: string | null) {
   });
 }
 
-export function useTreasury(network: Network, account: string) {
+export function useTreasury(network: Network, account: string | null) {
   return useQuery({
     queryKey: ["treasury", network, account],
+    enabled: account !== null,
     queryFn: async () => {
       const response = await fetch(`/api/treasury/${account}?net=${network}`, { cache: "no-store" });
       if (response.status === 404) return null;

@@ -412,6 +412,7 @@ export const HOME = {
     buys: "Buys",
     orders: "Orders",
     loan: "Loan",
+    treasury: "Treasury",
     identity: "Identity",
   },
   owner: "Owner",

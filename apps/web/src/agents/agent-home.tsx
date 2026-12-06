@@ -1,8 +1,18 @@
 "use client";
 
-import { type Autonomy, ERC8004_IDENTITY, SEASON, USDC_DECIMALS } from "@kakehiki/core";
+import { type Autonomy, CONDITIONS, ERC8004_IDENTITY, SEASON, USDC_DECIMALS } from "@kakehiki/core";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Copy, MoreHorizontal, Pause, Play, RefreshCw, Share2, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  Copy,
+  MoreHorizontal,
+  Pause,
+  Play,
+  RefreshCw,
+  Share2,
+  Trash2,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
@@ -48,12 +58,14 @@ import { BuysTab, JobOverview, JobRules, OrdersTab } from "./job-tabs";
 import { prepareRevokePolicy, prepareSetPolicy } from "./policy";
 import { isJobAgent } from "./publish-jobs";
 import { PUBLISH_STEPS_COUNT, PublishProgress } from "./publish-progress";
+import { TreasuryAgentTab, TreasuryOverview, TreasuryRules } from "./treasury-agent-tab";
 
 const TABS = [
   "overview",
   "buys",
   "orders",
   "loan",
+  "treasury",
   "decisions",
   "memory",
   "rules",
@@ -62,7 +74,10 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number];
 
-/** A News trader's calls, a Smart DCA agent's buys, an Order manager's orders, a guardian's loan: its work tab. */
+/**
+ * A News trader's calls, a Smart DCA agent's buys, an Order manager's orders, a guardian's loan, a Treasury agent's
+ * treasury: its work tab.
+ */
 function tabsFor(kind: AgentView["kind"]): readonly Tab[] {
   const work: Tab =
     kind === "smart_dca"
@@ -71,7 +86,9 @@ function tabsFor(kind: AgentView["kind"]): readonly Tab[] {
         ? "orders"
         : kind === "liquidation_guardian"
           ? "loan"
-          : "calls";
+          : kind === "treasury"
+            ? "treasury"
+            : "calls";
   return ["overview", work, "decisions", "memory", "rules", "identity"];
 }
 const UNIT = 10 ** USDC_DECIMALS;
@@ -175,7 +192,9 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
         {tab === "decisions" ? <Decisions agent={agent} stats={stats} /> : null}
         {tab === "memory" ? <Memory agent={agent} isOwner={isOwner} /> : null}
         {tab === "rules" ? (
-          isJobAgent(agent) ? (
+          agent.kind === "treasury" ? (
+            <TreasuryRules agent={agent} />
+          ) : isJobAgent(agent) ? (
             <JobRules agent={agent} />
           ) : (
             <Rules agent={agent} isOwner={isOwner} />
@@ -185,6 +204,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
         {tab === "buys" ? <BuysTab agent={agent} isOwner={isOwner} /> : null}
         {tab === "orders" ? <OrdersTab agent={agent} isOwner={isOwner} /> : null}
         {tab === "loan" ? <GuardianTab agent={agent} isOwner={isOwner} /> : null}
+        {tab === "treasury" ? <TreasuryAgentTab agent={agent} /> : null}
         {tab === "identity" ? <Identity agent={agent} /> : null}
       </div>
     </div>
@@ -411,7 +431,10 @@ function StatusLine({ agent }: { agent: AgentView }) {
     <p role="status" className="text-body-2 text-neutral1">
       {line}
       {agent.state === "active" ? (
-        <span className="text-neutral2"> · {AUTONOMY_COPY[agent.autonomy].label}</span>
+        <span className="text-neutral2">
+          {" · "}
+          {agent.kind === "treasury" ? CREATE.publish.ownersSign : AUTONOMY_COPY[agent.autonomy].label}
+        </span>
       ) : null}
     </p>
   );
@@ -584,6 +607,8 @@ function Overview({
     <div className="flex flex-col gap-6">
       {agent.kind === "liquidation_guardian" ? (
         <GuardianOverview agent={agent} stats={s ?? null} />
+      ) : agent.kind === "treasury" ? (
+        <TreasuryOverview agent={agent} stats={s ?? null} />
       ) : isJobAgent(agent) ? (
         <JobOverview agent={agent} stats={s ?? null} />
       ) : null}
@@ -645,16 +670,26 @@ function Overview({
               {HOME.checkNow}
             </Button>
           </div>
-          <Segmented
-            label={HOME.autonomy}
-            value={agent.autonomy}
-            onValueChange={setAutonomy}
-            options={(["watch", "ask", "auto"] as const).map((a) => ({
-              value: a,
-              label: AUTONOMY_COPY[a].label,
-            }))}
-          />
-          <p className="text-body-3 text-neutral2">{AUTONOMY_COPY[agent.autonomy].line}</p>
+          {agent.kind === "treasury" ? (
+            // Fixed: it only proposes, and the treasury's owners sign each move (kind-treasury-autonomy).
+            <p className="flex items-center gap-2 text-body-2 text-neutral1">
+              <Users aria-hidden className="size-4 shrink-0 text-neutral2" />
+              {CONDITIONS["kind-treasury-autonomy"].copy}
+            </p>
+          ) : (
+            <>
+              <Segmented
+                label={HOME.autonomy}
+                value={agent.autonomy}
+                onValueChange={setAutonomy}
+                options={(["watch", "ask", "auto"] as const).map((a) => ({
+                  value: a,
+                  label: AUTONOMY_COPY[a].label,
+                }))}
+              />
+              <p className="text-body-3 text-neutral2">{AUTONOMY_COPY[agent.autonomy].line}</p>
+            </>
+          )}
         </div>
       ) : null}
       {isOwner || agent.isHouse ? <AskAgentCard agent={agent} /> : null}

@@ -73,3 +73,14 @@ export function waitingFirst(proposals: readonly ProposalView[]): {
 }
 
 export { F as FMT };
+
+/** A Treasury agent's band: its owners' target USDC share ± the drift that triggers a proposal, inside 0–100. */
+export function bandOf(
+  terms: { targetUsdcPct: number; driftPct: number } | null | undefined,
+): { lo: number; hi: number } | null {
+  if (!terms) return null;
+  return {
+    lo: Math.max(0, terms.targetUsdcPct - terms.driftPct),
+    hi: Math.min(100, terms.targetUsdcPct + terms.driftPct),
+  };
+}

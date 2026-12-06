@@ -29,7 +29,10 @@ export interface JobNeeds {
 
 export function isJobAgent(agent: Pick<AgentView, "kind">): boolean {
   return (
-    agent.kind === "smart_dca" || agent.kind === "order_manager" || agent.kind === "liquidation_guardian"
+    agent.kind === "smart_dca" ||
+    agent.kind === "order_manager" ||
+    agent.kind === "liquidation_guardian" ||
+    agent.kind === "treasury"
   );
 }
 

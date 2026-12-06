@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { pictureUrl } from "@/agents/api";
 import { useClock } from "@/clock/use-clock";
+import { TREASURY_AGENT_COPY as TA } from "@/copy/jobs";
 import { TREASURY_COPY as T } from "@/copy/treasury";
 import { formatHbar, formatUsdc, formatUsdRounded } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
@@ -19,7 +20,7 @@ import { TokenLogo } from "@/kit/token-logo";
 import { useDeviceSettings } from "@/settings/store";
 import { hashscanAccount, hashscanTx } from "@/wallet/sign";
 import { type TreasuryView, useTreasury } from "./api";
-import { FMT, holderName, holdingsOf, usdcShare, waitingFirst, who } from "./model";
+import { bandOf, FMT, holderName, holdingsOf, usdcShare, waitingFirst, who } from "./model";
 import { ProposalRow } from "./proposal-row";
 import { ProposeModal } from "./propose-modal";
 import { useTreasurySigner } from "./use-signer";
@@ -90,7 +91,10 @@ export function TreasuryPage({ account }: { account: string }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <Balances view={view} />
+          <Balances
+            view={view}
+            band={view.agent?.state === "stopped" ? null : bandOf(view.agent?.treasury)}
+          />
           <section aria-label={T.page.proposals} className="flex flex-col gap-3">
             <h2 className="flex items-center gap-2 text-subheading-1 text-neutral1">
               {T.page.proposals}
@@ -153,7 +157,11 @@ export function TreasuryPage({ account }: { account: string }) {
   );
 }
 
-function Balances({ view }: { view: TreasuryView }) {
+/**
+ * The treasury's HBAR and USDC with their dollar values, and the USDC share as a bar; with `band`, its Treasury
+ * agent's target ± drift drawn over it (the agent's tab and this page show the same mix).
+ */
+export function Balances({ view, band }: { view: TreasuryView; band?: { lo: number; hi: number } | null }) {
   const v = holdingsOf(view.balances);
   const price = view.balances.usdPerHbar;
   const share = usdcShare(view.balances);
@@ -182,11 +190,21 @@ function Balances({ view }: { view: TreasuryView }) {
           </span>
         </div>
         {share !== null ? (
-          <div className="flex min-w-40 flex-col gap-1">
+          <div className="flex min-w-48 flex-col gap-1">
             <span className="text-right text-body-4 text-neutral2">{T.page.mix(share)}</span>
-            <span className="flex h-1.5 overflow-hidden rounded-full bg-surface3">
+            <span className="relative flex h-2 overflow-hidden rounded-full bg-surface3">
               <span className="h-full bg-accent1" style={{ width: `${Math.min(100, share)}%` }} />
+              {band ? (
+                <span
+                  aria-hidden
+                  className="absolute inset-y-0 border-success border-x-2 bg-success/25"
+                  style={{ left: `${band.lo}%`, width: `${Math.max(0, band.hi - band.lo)}%` }}
+                />
+              ) : null}
             </span>
+            {band ? (
+              <span className="text-right text-body-4 text-neutral2">{TA.home.band(band.lo, band.hi)}</span>
+            ) : null}
           </div>
         ) : null}
       </div>

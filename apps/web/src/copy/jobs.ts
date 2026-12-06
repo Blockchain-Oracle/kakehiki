@@ -459,6 +459,63 @@ export const TREASURY_AGENT_COPY = {
     notOwner: "You don't hold a seat in this treasury: pick one you do",
     checks: "What it checked",
   },
+  /** Its home: the Treasury tab, the Overview headline and the Rules tab (acceptance/S06.md rows 10–11). */
+  home: {
+    rules: (target: number, drift: number, max: string, day: string) =>
+      `It keeps USDC within ${drift} points of ${target}% by proposing swaps of up to ${max}, at most ${day} a day · the owners sign every one`,
+    readFailed: "Couldn't read the treasury it proposes for",
+    reading: "Reading the treasury…",
+    noTreasury: "It isn't attached to a treasury",
+    band: (lo: number, hi: number) => `Its band ${lo}–${hi}% USDC`,
+    states: {
+      inBand: (share: string) => `USDC is ${share}, inside its band: nothing to propose`,
+      under: (share: string, lo: number) =>
+        `USDC is ${share}, under ${lo}%: it proposes selling HBAR for USDC at its next check`,
+      over: (share: string, hi: number) =>
+        `USDC is ${share}, over ${hi}%: it proposes buying HBAR with USDC at its next check`,
+      waiting: "Its proposal waits for the owners: it proposes nothing more until that one settles",
+      noPrice: "No HBAR price just now: it waits for Chainlink's",
+      empty: "The treasury holds nothing to move yet",
+      detached: "The treasury no longer lists it: it proposes nothing",
+    },
+    checks: (every: string) => `Checks every ${every}`,
+    checked: (ago: string) => `checked ${ago}`,
+    open: "Open the treasury",
+    proposals: "Its proposals",
+    noProposals: "Nothing proposed yet",
+    noProposalsBody: "It proposes only when USDC leaves its band, and writes why on Hedera before each one",
+    settled: "Settled",
+    caps: "What its caps have used",
+    capsHint: "Its swaps waiting or executed count; one that expired or was cancelled moved nothing",
+    today: "Last 24 hours",
+    total: "In all",
+    usedOf: (used: string, cap: string) => `${used} of ${cap}`,
+    fees: "Fees",
+    feesValue:
+      "Each proposal's fee comes from its own HBAR; the treasury pays only for a move its owners sign, when it runs",
+    treasury: "Treasury",
+    ownersSign: "Owners sign",
+    ownersValue: (threshold: number, n: number) => `${threshold} of ${n} · every move it proposes`,
+    target: "Target USDC share",
+    targetValue: (target: number, drift: number) => `${target}% ± ${drift} points`,
+    keep: "HBAR kept for fees",
+    keepValue: (hbar: number) => `${hbar} HBAR in the treasury, never swapped`,
+    expiry: "Each proposal",
+    expiryValue: "Expires after 24 hours unsigned; one of its own waits at a time",
+    autonomy: "Autonomy",
+    autonomyValue: "Owners sign: it only proposes, never signs",
+    overview: {
+      hint: "Executed",
+      line: (executed: number, settled: number, pts: string) =>
+        `${executed} of ${settled} settled proposal${settled === 1 ? "" : "s"} executed · drift brought back ${pts}`,
+      none: "Nothing settled yet: owners sign each proposal, or let it expire",
+      share: "USDC share",
+      shareValue: (share: string, lo: number, hi: number) => `${share} · band ${lo}–${hi}%`,
+      moved: "Moved by owners",
+      proposals: "Proposals",
+      decisions: "Decisions",
+    },
+  },
 } as const;
 
 export const fmt = { pct, mul };
