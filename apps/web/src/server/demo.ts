@@ -1,7 +1,7 @@
 import { type Cadence, currentDeployment, NETWORK_CONFIG, type Network } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { decisionTitle } from "@/agents/format";
+import { decisionTitle, plainWhy } from "@/agents/format";
 import { DEMO } from "@/copy/demo";
 import { formatPrice, formatUsdc } from "@/markets/format";
 import { hashscanTx } from "@/wallet/sign";
@@ -88,6 +88,10 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
     }
   };
 
+  // Earlier deployments' transactions are as real as today's; a row from one says which contracts it ran on.
+  const older = (v: string) => (v === version ? null : DEMO.row.olderContracts(v));
+  const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ") || null;
+
   const book = contractLink(net, "RoundBook", c.RoundBook.id);
   const vault = contractLink(net, "HouseVault", c.HouseVault.id);
   const gate = contractLink(net, "PriceGate", c.PriceGate.id);
@@ -98,14 +102,9 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
   return Promise.all([
     section("rounds", [book], async () => {
       const r = schema.rounds;
-      const rows = await db()
-        .select()
-        .from(r)
-        .where(and(eq(r.net, net), eq(r.version, version)))
-        .orderBy(desc(r.startMs))
-        .limit(ROWS);
+      const rows = await db().select().from(r).where(eq(r.net, net)).orderBy(desc(r.startMs)).limit(ROWS);
       return {
-        total: await count(r, and(eq(r.net, net), eq(r.version, version))),
+        total: await count(r, eq(r.net, net)),
         rows: rows.map((x) => {
           const links: DemoLink[] = [{ label: DEMO.link.opened, href: hashscanTx(net, x.openedTx) }];
           if (x.finishedTx)
@@ -122,7 +121,7 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
           return {
             key: `round-${x.idx}`,
             title: DEMO.row.round(assetName(x.asset), cadenceName(x.cadence)),
-            detail: outcome,
+            detail: joined(outcome, older(x.version)),
             atMs: x.finishedAtMs ?? x.openedAtMs,
             open: `/markets/${x.asset}/${x.cadence}`,
             links,
@@ -138,11 +137,11 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
         .select({ p, asset: r.asset, cadence: r.cadence })
         .from(p)
         .innerJoin(r, and(eq(r.net, p.net), eq(r.version, p.version), eq(r.idx, p.roundIdx)))
-        .where(and(eq(p.net, net), eq(p.version, version)))
+        .where(eq(p.net, net))
         .orderBy(desc(p.enteredAtMs))
         .limit(ROWS);
       return {
-        total: await count(p, and(eq(p.net, net), eq(p.version, version))),
+        total: await count(p, eq(p.net, net)),
         rows: rows.map(({ p: x, asset, cadence }) => {
           const links: DemoLink[] = [{ label: DEMO.link.entered, href: hashscanTx(net, x.enteredTx) }];
           const refund = x.status === "refunded";
@@ -166,7 +165,7 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
               formatUsdc(x.stake),
               `${assetName(asset)} ${cadenceName(cadence)}`,
             ),
-            detail: `${DEMO.row.by(who(x.agent))} · ${result}`,
+            detail: joined(DEMO.row.by(who(x.agent)), result, older(x.version)),
             atMs: x.enteredAtMs,
             open: `/markets/${asset}/${cadence}`,
             links,
@@ -180,11 +179,11 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
       const rows = await db()
         .select()
         .from(q)
-        .where(and(eq(q.net, net), eq(q.version, version)))
+        .where(eq(q.net, net))
         .orderBy(desc(q.requestedAtMs))
         .limit(ROWS);
       return {
-        total: await count(q, and(eq(q.net, net), eq(q.version, version))),
+        total: await count(q, eq(q.net, net)),
         rows: rows.map((x) => {
           const links: DemoLink[] = [{ label: DEMO.link.requested, href: hashscanTx(net, x.requestedTx) }];
           const closed =
@@ -212,7 +211,7 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
                     assetName(x.asset),
                   )
                 : DEMO.row.sellBack(assetName(x.asset)),
-            detail: `${DEMO.row.by(who(x.agent))} · ${outcome}`,
+            detail: joined(DEMO.row.by(who(x.agent)), outcome, older(x.version)),
             atMs: x.closedAtMs ?? x.requestedAtMs,
             open: null,
             links,
@@ -227,12 +226,10 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
       const rows = await db()
         .select({ b, recorded: g.txHash, replaced: g.replaced })
         .from(b)
-        .leftJoin(
-          g,
-          and(eq(g.net, b.net), eq(g.version, version), eq(g.asset, b.asset), eq(g.boundaryMs, b.boundaryMs)),
-        )
+        .leftJoin(g, and(eq(g.net, b.net), eq(g.asset, b.asset), eq(g.boundaryMs, b.boundaryMs)))
         .where(and(eq(b.net, net), isNotNull(b.hcsSequence)))
-        .orderBy(desc(g.recordedAtMs), desc(b.boundaryMs))
+        // Boundaries PriceGate recorded first (they show both records), then the newest proofs.
+        .orderBy(sql`${g.recordedAtMs} desc nulls last`, desc(b.boundaryMs))
         .limit(ROWS);
       return {
         total: await count(b, and(eq(b.net, net), isNotNull(b.hcsSequence))),
@@ -260,7 +257,6 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
       const e = schema.contractEvents;
       const where = and(
         eq(e.net, net),
-        eq(e.version, version),
         eq(e.contract, "HouseVault"),
         inArray(e.name, ["Payment", "HouseFee", "Deposited", "Withdrawn"]),
       );
@@ -284,7 +280,7 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
           return {
             key: `vault-${x.consensusTs}-${x.logIndex}`,
             title,
-            detail: null,
+            detail: older(x.version),
             atMs: x.atMs,
             open: "/house",
             links: [{ label: DEMO.link.tx, href: hashscanTx(net, x.txHash) }],
@@ -295,12 +291,12 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
 
     section("house", house?.decisionTopicId ? [topicLink(net, house.decisionTopicId)] : [], async () => {
       if (!house) return { rows: [], total: 0 };
-      return decisionRows(net, [house.id], HOUSE_PRICING, names);
+      return decisionRows(net, [house.id], HOUSE_PRICING, names, false, "action");
     }),
 
     section("decisions", [], async () => {
       const ids = agents.filter((a) => a.kind !== "house").map((a) => a.id);
-      return decisionRows(net, ids, null, names);
+      return decisionRows(net, ids, null, names, false, "agent");
     }),
 
     section("jobs", [], async () =>
@@ -310,6 +306,7 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
         SHOW_JOBS,
         names,
         true,
+        "action",
       ),
     ),
 
@@ -317,7 +314,6 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
       const e = schema.contractEvents;
       const where = and(
         eq(e.net, net),
-        eq(e.version, version),
         eq(e.contract, "AgentPolicy"),
         inArray(e.name, ["AgentSet", "BudgetUsed", "AgentRevoked"]),
       );
@@ -336,7 +332,7 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
           return {
             key: `limits-${x.consensusTs}-${x.logIndex}`,
             title,
-            detail: agent?.name ?? DEMO.row.someAgent,
+            detail: joined(agent?.name ?? DEMO.row.someAgent, older(x.version)),
             atMs: x.atMs,
             open: agent ? `/agents/${agent.id}` : null,
             links: [{ label: DEMO.link.tx, href: hashscanTx(net, x.txHash) }],
@@ -347,14 +343,14 @@ export async function readDemo(net: Network): Promise<DemoSection[] | null> {
 
     section("schedules", [book], async () => {
       const s = schema.sweepSchedules;
-      const where = and(eq(s.net, net), eq(s.version, version));
+      const where = eq(s.net, net);
       const rows = await db().select().from(s).where(where).orderBy(desc(s.runsAtMs)).limit(ROWS);
       return {
         total: await count(s, where),
         rows: rows.map((x) => ({
           key: `sweep-${x.hour}-${x.attempt}`,
           title: DEMO.row.sweep(new Date(x.hour * 3_600_000).toISOString().slice(11, 16)),
-          detail: x.attempt > 1 ? DEMO.row.attempt(x.attempt) : null,
+          detail: joined(x.attempt > 1 ? DEMO.row.attempt(x.attempt) : null, older(x.version)),
           atMs: x.runsAtMs,
           open: null,
           links: [
@@ -488,6 +484,8 @@ async function decisionRows(
   actions: string[] | null,
   names: Map<string, NamedAgent>,
   sentOnly = false,
+  /** One row per agent or per action (its newest), so a busy agent or action doesn't fill the section. */
+  one: "agent" | "action" | null = null,
 ): Promise<{ rows: DemoRow[]; total: number | null }> {
   if (agentIds.length === 0) return { rows: [], total: 0 };
   const d = schema.decisions;
@@ -497,7 +495,12 @@ async function decisionRows(
     actions ? inArray(d.action, actions) : undefined,
     sentOnly ? sql`cardinality(${d.sentTxs}) > 0` : undefined,
   );
-  const rows = await db().select().from(d).where(where).orderBy(desc(d.createdAt)).limit(ROWS);
+  const by = one === "agent" ? d.agentId : one === "action" ? d.action : null;
+  const rows = by
+    ? (await db().selectDistinctOn([by]).from(d).where(where).orderBy(by, desc(d.createdAt)))
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, ROWS)
+    : await db().select().from(d).where(where).orderBy(desc(d.createdAt)).limit(ROWS);
   const byId = new Map([...names.values()].map((a) => [a.id, a]));
   return {
     total: await count(d, where),
@@ -517,7 +520,7 @@ async function decisionRows(
       return {
         key: `decision-${x.id}`,
         title: decisionTitle(view),
-        detail: `${agent?.name ?? DEMO.row.someAgent} · ${view.why}`,
+        detail: `${agent?.name ?? DEMO.row.someAgent} · ${plainWhy(view.why)}`,
         atMs: x.createdAt.getTime(),
         open: `/agents/${x.agentId}/decisions/${x.n}`,
         links,

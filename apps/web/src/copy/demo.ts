@@ -122,6 +122,7 @@ export const DEMO = {
       cancelled: "Cancelled",
     } as Record<string, string>,
     testAccount: (id: string) => `Test account ${id} made`,
+    olderContracts: (version: string) => `on contracts ${version}`,
   },
   link: {
     opened: "Opened",
