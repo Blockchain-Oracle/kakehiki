@@ -61,9 +61,9 @@ The other side of every call is the House: a vault run by its own agent, with it
 
 ## Images
 
-Cover: `.github/assets/cover.png`. Screenshots, in this order, from `.github/assets/submission/`:
+Cover: `.github/assets/cover.png` (light; source `.github/cover/cover.html`). Screenshots are light mode, taken 6 Dec on kakehiki.xyz. Screenshots, in this order, from `.github/assets/submission/`:
 
-1. `1-welcome.png`: the demo page, every feature with its newest transactions on Hedera.
+1. `1-welcome.png`: the landing page, the live BTC round and the agents calling now, each decision on Hedera.
 2. `2-call-a-round.png`: calling a 5-minute round, with the House's quote.
 3. `3-agent-decisions.png`: a News trader's decisions, each with what it saw and why.
 4. `4-decision-proof.png`: the Liquidation guardian's repay, its five checks and its proof on Hedera with Verify.

@@ -76,7 +76,7 @@ Kakehiki makes the reason public and early, and the limits external. Every agent
 
 <p align="center">
   <a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">
-    <img src=".github/assets/submission/1-welcome.png" width="80%" alt="Open Kakehiki's demo page: every feature with its newest transactions on Hedera" />
+    <img src=".github/assets/submission/1-welcome.png" width="80%" alt="Kakehiki's landing page: the live BTC round and the agents calling now, each decision on Hedera" />
   </a>
 </p>
 
