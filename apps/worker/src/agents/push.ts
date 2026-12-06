@@ -1,7 +1,7 @@
 import type { Network } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
 import { and, eq, sql } from "drizzle-orm";
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 
 export interface PushMessage {
   title: string;
@@ -24,7 +24,7 @@ export class Pusher {
     const privateKey = process.env.VAPID_PRIVATE_KEY;
     const subject = process.env.VAPID_SUBJECT;
     this.ready = !!(publicKey && privateKey && subject);
-    if (this.ready) webpush.setVapidDetails(subject as string, publicKey as string, privateKey as string);
+    if (this.ready) setVapidDetails(subject as string, publicKey as string, privateKey as string);
     else console.warn("[push] VAPID_* not set: no web push");
   }
 
@@ -43,7 +43,7 @@ export class Pusher {
     let sent = 0;
     for (const sub of subs) {
       try {
-        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(message), {
+        await sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(message), {
           TTL: 600,
           urgency: kind === "asks" ? "high" : "normal",
         });

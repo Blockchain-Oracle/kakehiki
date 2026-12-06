@@ -1,4 +1,4 @@
-// web-push 4 ships no types: the two calls the worker makes, as its README documents them.
+// web-push 4 ships no types and is ESM with named exports only (no default): the two calls the worker makes.
 declare module "web-push" {
   interface PushSubscription {
     endpoint: string;
@@ -20,6 +20,4 @@ declare module "web-push" {
     payload?: string | Buffer | null,
     options?: RequestOptions,
   ): Promise<SendResult>;
-  const webpush: { setVapidDetails: typeof setVapidDetails; sendNotification: typeof sendNotification };
-  export default webpush;
 }
