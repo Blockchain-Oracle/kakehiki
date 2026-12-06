@@ -4,7 +4,7 @@ Written 6 Dec 2026, 09:15 UTC. Every code claim cites `file:line`.
 
 ## The path a judge takes
 
-1. **Link:** `https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35` (README "Try it" line, submission form, video cover). The app keeps the code for the tab (`apps/web/src/wallet/test-account.ts:97`, called from `apps/web/src/wallet/WalletProvider.tsx:18`).
+1. **Link:** `https://kakehiki.xyz/demo?judge=ethglobal-48fa35` (README "Try it" line, submission form, video cover). The app keeps the code for the tab (`apps/web/src/wallet/test-account.ts:97`, called from `apps/web/src/wallet/WalletProvider.tsx:18`).
 2. **One press:** /demo's **Try it yourself** (or **Use a test account** in the connect panel) makes a real Hedera Testnet account in the browser: the key is made and kept in IndexedDB, the funder creates the account and sends **10 test HBAR and 3 test USDC** (`packages/core/src/accounts.ts:15`), then the account's own key adds USDC. No wallet, no seed phrase, no faucet, no sign-up.
 3. **Core moment:** /demo's "Try first" goes to **Call Up or Down on BTC 5 min**; the first call asks for the spending limit ($20 chosen, `packages/core/src/accounts.ts:34-36`). The call, its round and its payout are real RoundBook transactions on HashScan.
 4. **Make an agent** from /agents/new with the same account; its decisions land on its own Hedera topic before it acts.
