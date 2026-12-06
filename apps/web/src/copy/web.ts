@@ -494,6 +494,9 @@ export const BELL = {
   pausedNote: "Risk warnings still show.",
   resume: "Resume",
   open: "Open",
+  waiting: "Waiting for you",
+  askTitle: (agent: string) => `${agent} wants to`,
+  askLeft: (left: string) => `${left} left to answer`,
 } as const;
 
 export const PANEL = {

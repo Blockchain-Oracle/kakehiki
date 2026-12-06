@@ -3,12 +3,16 @@
 import { Bell as BellIcon, BellOff } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useMyAgents } from "@/agents/api";
 import { useClock } from "@/clock/use-clock";
 import { BELL } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { Dropdown } from "@/kit/dropdown";
 import { IconButton } from "@/kit/icon-button";
+import { useDeviceSettings } from "@/settings/store";
+import { useConnections } from "@/wallet/active-account";
+import { useOwner } from "@/wallet/owner-session";
 import { type Alert, alerts, useAlerts } from "./alerts";
 
 /**
@@ -19,7 +23,8 @@ export function Bell() {
   const clock = useClock();
   const [open, setOpen] = useState(false);
   const { alerts: list, pausedUntil } = useAlerts();
-  const unread = list.filter((alert) => !alert.read).length;
+  const asks = useWaitingAsks();
+  const unread = list.filter((alert) => !alert.read).length + asks.length;
   const paused = pausedUntil > 0;
 
   return (
@@ -48,7 +53,33 @@ export function Bell() {
         ) : null}
       </div>
 
-      {list.length === 0 ? (
+      {asks.length > 0 ? (
+        <section className="px-2 pb-2 max-md:px-0" aria-label={BELL.waiting}>
+          <h3 className="px-2 pt-1 pb-1 text-body-4 text-neutral2">{BELL.waiting}</h3>
+          <ul>
+            {asks.map((ask) => (
+              <li key={ask.id}>
+                <Link
+                  href={`/agents/${ask.agentId}`}
+                  onClick={() => setOpen(false)}
+                  className="flex w-full gap-3 rounded-16 px-2 py-3 text-left hover:bg-surface1-hovered dark:hover:bg-surface2"
+                >
+                  <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-warning" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body-2 text-neutral1">{BELL.askTitle(ask.agentName)}</span>
+                    <span className="block text-body-3 text-neutral2">{ask.summary}</span>
+                    <span className="block pt-1 text-body-4 text-neutral2">
+                      {BELL.askLeft(secondsLeft(ask.expiresAtMs))}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {list.length === 0 && asks.length > 0 ? null : list.length === 0 ? (
         <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
           <span className="flex size-12 items-center justify-center rounded-12 bg-surface2 text-neutral2 [&_svg]:size-6">
             <BellIcon />
@@ -86,6 +117,23 @@ export function Bell() {
       </div>
     </Dropdown>
   );
+}
+
+/** Time left to answer, as "2 min 05 s" or "40 s". */
+function secondsLeft(atMs: number): string {
+  const s = Math.max(0, Math.round((atMs - Date.now()) / 1000));
+  const m = Math.floor(s / 60);
+  return m > 0 ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
+}
+
+/** Asks from the signed-in owner's agents that still wait for an answer (the bell reads them from the server). */
+function useWaitingAsks() {
+  const settings = useDeviceSettings();
+  const { active } = useConnections();
+  const owner = useOwner(active, settings.network);
+  const mine = useMyAgents(settings.network, owner.signedIn);
+  const now = Date.now();
+  return (mine.data?.asks ?? []).filter((a) => a.state === "waiting" && a.expiresAtMs > now);
 }
 
 function AlertRow({ alert, onOpen }: { alert: Alert; onOpen: () => void }) {
