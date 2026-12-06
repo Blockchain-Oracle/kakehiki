@@ -74,7 +74,7 @@ export function TreasuryPage({ account }: { account: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button emphasis="secondary" onClick={() => setReceiving(true)}>
-              <ArrowDownLeft className="size-4" /> {T.page.receive}
+              <ArrowDownLeft className="size-4" /> {isOwner ? T.page.receive : T.page.sendTo}
             </Button>
             {isOwner ? (
               <Button variant="branded" disabled={!signer?.native} onClick={() => setProposing(true)}>
@@ -86,7 +86,14 @@ export function TreasuryPage({ account }: { account: string }) {
         {isOwner && signer && !signer.native ? (
           <p className="text-body-3 text-neutral2">{T.new.nativeOnly}</p>
         ) : null}
-        {!isOwner ? <p className="text-body-3 text-neutral2">{T.page.viewer}</p> : null}
+        {!isOwner ? (
+          <p className="text-body-3 text-neutral2">
+            {T.page.viewer(view.threshold, view.owners.length)}{" "}
+            <Link href="/treasury/new" className="text-accent1-ink hover:underline">
+              {T.page.makeOwn}
+            </Link>
+          </p>
+        ) : null}
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -106,7 +113,7 @@ export function TreasuryPage({ account }: { account: string }) {
             </h2>
             {waiting.length === 0 ? (
               <div className="rounded-20 border border-surface3 p-5">
-                <EmptyNote title={T.page.noProposals} body={T.page.noProposalsBody} />
+                <EmptyNote title={T.page.noProposals} body={isOwner ? T.page.noProposalsBody : undefined} />
               </div>
             ) : (
               <ul className="overflow-hidden rounded-20 border border-surface3">
@@ -289,8 +296,11 @@ function AgentCard({ view, isOwner }: { view: TreasuryView; isOwner: boolean }) 
         </Link>
       ) : (
         <>
-          <p className="flex gap-2 text-body-3 text-neutral2">
-            <Bot className="mt-0.5 size-4 shrink-0" /> {T.page.agent.noneBody}
+          <p className="flex flex-col gap-0.5 text-body-3">
+            <span className="flex items-center gap-2 text-neutral1">
+              <Bot className="size-4 shrink-0" /> {T.page.agent.none}
+            </span>
+            <span className="text-neutral2">{T.page.agent.noneBody}</span>
           </p>
           {isOwner ? (
             <ButtonLink
@@ -316,7 +326,7 @@ function AccountCard({ view }: { view: TreasuryView }) {
     >
       <h2 className="text-subheading-2 text-neutral1">{T.page.account}</h2>
       <HashscanLink href={hashscanAccount(view.net, view.accountId)}>{view.accountId}</HashscanLink>
-      <HashscanLink href={hashscanTx(view.net, view.createTx)} quiet>
+      <HashscanLink href={hashscanTx(view.net, view.createTx)}>
         {T.page.created(clock.dateTime(view.createdAtMs))}
       </HashscanLink>
     </section>

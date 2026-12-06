@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, KeyRound, Plus, Vault } from "lucide-react";
+import { Bot, KeyRound, Plus } from "lucide-react";
 import Link from "next/link";
 import { TREASURY_COPY as T } from "@/copy/treasury";
 import { PORTFOLIO } from "@/copy/web";
@@ -37,7 +37,7 @@ export function TreasuryList() {
       {restoring ? (
         <RowsSkeleton label={T.list.heading} count={3} />
       ) : !account ? (
-        <Visitor />
+        <Visitor list={list} />
       ) : list.isError && !list.data ? (
         <RetryNote text={T.list.readFailed} onRetry={() => void list.refetch()} />
       ) : !list.data ? (
@@ -107,31 +107,36 @@ function TreasuryRow({ card }: { card: TreasuryCard }) {
   );
 }
 
-function Visitor() {
+/** A visitor: one line on getting started, then the treasuries listed on this network, each one to open. */
+function Visitor({ list }: { list: ReturnType<typeof useTreasuries> }) {
   const { openPanel } = useShell();
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col items-start gap-4 rounded-20 border border-surface3 p-6 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col items-start gap-4 rounded-20 border border-surface3 p-5 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
-          <p className="text-subheading-1 text-neutral1">{T.visitor.title}</p>
+          <p className="text-subheading-2 text-neutral1">{T.visitor.title}</p>
           <p className="pt-1 text-body-3 text-neutral2">{T.visitor.body}</p>
         </div>
         <Button variant="branded" onClick={() => openPanel()}>
           {PORTFOLIO.getStarted}
         </Button>
       </div>
-      <ul className="grid gap-3 md:grid-cols-3">
-        {T.visitor.facts.map((fact, i) => {
-          const Icon = [Vault, KeyRound, Bot][i] ?? Vault;
-          return (
-            <li key={fact.title} className="flex flex-col gap-2 rounded-20 bg-surface2 p-5">
-              <Icon className="size-5 text-accent1-ink" />
-              <p className="text-subheading-2 text-neutral1">{fact.title}</p>
-              <p className="text-body-3 text-neutral2">{fact.body}</p>
-            </li>
-          );
-        })}
-      </ul>
+      <section aria-label={T.visitor.recent} className="flex flex-col gap-3">
+        <h2 className="text-subheading-1 text-neutral1">{T.visitor.recent}</h2>
+        {list.isError && !list.data ? (
+          <RetryNote text={T.list.readFailed} onRetry={() => void list.refetch()} />
+        ) : !list.data ? (
+          <RowsSkeleton label={T.visitor.recent} count={2} />
+        ) : list.data.length === 0 ? (
+          <EmptyNote title={T.visitor.none} />
+        ) : (
+          <ul className="overflow-hidden rounded-20 border border-surface3">
+            {list.data.map((t) => (
+              <TreasuryRow key={t.accountId} card={t} />
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

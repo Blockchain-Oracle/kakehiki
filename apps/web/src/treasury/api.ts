@@ -21,11 +21,13 @@ async function json<T>(response: Response): Promise<T> {
 export function useTreasuries(network: Network, account: string | null) {
   return useQuery({
     queryKey: ["treasuries", network, account],
-    enabled: account !== null,
+    // Without an account: the newest treasuries on the network, for a visitor to open.
     queryFn: async () =>
       (
         await json<{ treasuries: TreasuryCard[] }>(
-          await fetch(`/api/treasury?net=${network}&account=${account}`, { cache: "no-store" }),
+          await fetch(`/api/treasury?net=${network}${account ? `&account=${account}` : ""}`, {
+            cache: "no-store",
+          }),
         )
       ).treasuries,
     refetchInterval: IDLE_REFRESH_MS,

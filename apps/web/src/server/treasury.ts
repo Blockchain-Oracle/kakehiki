@@ -299,17 +299,23 @@ export interface TreasuryCard {
 }
 
 /** The treasuries `account` holds a seat in, with balances and how many proposals wait (and wait on them). */
-export async function listTreasuries(net: Network, account: EntityId): Promise<TreasuryCard[]> {
+/** Treasuries a visitor sees: the newest listed on the network (owners and balances are public chain data). */
+const RECENT = 12;
+
+export async function listTreasuries(net: Network, account: EntityId | null): Promise<TreasuryCard[]> {
   const rows = await db()
     .select()
     .from(schema.treasuries)
     .where(
-      and(
-        eq(schema.treasuries.net, net),
-        sql`${schema.treasuries.owners} @> ${JSON.stringify([{ accountId: account }])}::jsonb`,
-      ),
+      account
+        ? and(
+            eq(schema.treasuries.net, net),
+            sql`${schema.treasuries.owners} @> ${JSON.stringify([{ accountId: account }])}::jsonb`,
+          )
+        : eq(schema.treasuries.net, net),
     )
-    .orderBy(desc(schema.treasuries.createdAt));
+    .orderBy(desc(schema.treasuries.createdAt))
+    .limit(account ? 100 : RECENT);
   return Promise.all(
     rows.map(async (row) => {
       const [balances, proposals, agent] = await Promise.all([
@@ -325,7 +331,7 @@ export async function listTreasuries(net: Network, account: EntityId): Promise<T
         threshold: row.threshold,
         balances,
         waiting: waiting.length,
-        needsYou: waiting.filter((p) => !p.signers.some((s) => s.accountId === account)).length,
+        needsYou: account ? waiting.filter((p) => !p.signers.some((s) => s.accountId === account)).length : 0,
         agentId: row.agentId,
         agent: agent ? { name: agent.name, live: !agent.deletedAt && agent.state !== "stopped" } : null,
       };
