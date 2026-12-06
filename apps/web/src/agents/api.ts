@@ -18,6 +18,7 @@ import type {
   MemoryItem,
   ThinkingPaid,
 } from "@/server/agents";
+import type { JobView } from "@/server/jobs";
 
 export type {
   AgentStats,
@@ -28,6 +29,7 @@ export type {
   Budget,
   DecisionDetail,
   DecisionView,
+  JobView,
   MemoryItem,
   ThinkingPaid,
 };
@@ -168,6 +170,7 @@ export const agentKeys = {
   mine: (net: Network) => ["agents", net, "mine"] as const,
   one: (id: string) => ["agent", id] as const,
   budget: (id: string) => ["agent", id, "budget"] as const,
+  job: (id: string) => ["agent", id, "job"] as const,
   decisions: (id: string, outcome: string) => ["agent", id, "decisions", outcome] as const,
   decision: (id: string, n: number) => ["agent", id, "decision", n] as const,
   memory: (id: string) => ["agent", id, "memory"] as const,
@@ -207,6 +210,16 @@ export function useAgent(id: string, initial?: AgentAnswer | null) {
     queryFn: () => call<AgentAnswer>(`/api/agents/${id}`),
     initialData: initial ?? undefined,
     refetchInterval: (query) => (query.state.data?.agent.state === "publishing" ? 2_000 : 15_000),
+  });
+}
+
+/** A Smart DCA agent's plan or an Order manager's orders, as the contracts have them. */
+export function useJob(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: agentKeys.job(id),
+    queryFn: () => call<JobView>(`/api/agents/${id}/job`),
+    enabled,
+    refetchInterval: 15_000,
   });
 }
 
