@@ -17,7 +17,7 @@ repay transaction came after it.
 <Step>**Check.** Its rules run every limit, each named with what enforces it: the contract, Hedera, the House, or its own rules. The outcome is **act**, **hold**, **blocked** or **asked**.</Step>
 <Step>**Record, before acting.** The decision record is submitted to the agent's topic, and the agent waits until it has a consensus timestamp and a sequence number.</Step>
 <Step>**Act.** Only an **act** sends: the agent signs the contract call with its own key, from its own account.</Step>
-<Step>**Record what happened.** An execution record follows: done, failed, refused or skipped, the transaction, the HBAR fee, and the fill.</Step>
+<Step>**Record what happened.** An execution record follows: done, failed, refused or skipped, the transaction, the HBAR fee, and the fill. When the chain says no, the decision's badge reads **Acted · refused** (or **couldn't send**, **expired**), never a plain **Acted**.</Step>
 <Step>**Grade.** After the round, a News trader's stated chance is scored (Brier) and it writes a lesson to its memory.</Step>
 </Steps>
 
