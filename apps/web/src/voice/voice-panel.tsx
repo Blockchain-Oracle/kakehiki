@@ -295,7 +295,7 @@ function StateLine({
       className={cn(
         "max-w-full",
         compact
-          ? "min-w-0 flex-1 text-left text-body-3 line-clamp-2"
+          ? "min-w-0 flex-1 text-left text-body-3 line-clamp-3"
           : "min-h-10 text-center text-body-2 line-clamp-3",
         tone,
       )}

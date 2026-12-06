@@ -14,7 +14,15 @@ import { deviceSettings, useDeviceSettings } from "@/settings/store";
 import { alerts, notify } from "@/shell/alerts";
 import { registerDraftCanceller, useNetworkSwitch } from "@/shell/network-switch";
 import { useConnections } from "@/wallet/active-account";
-import { liveCall, type PageContext, post, startVoice, voiceHandlers } from "./call";
+import {
+  liveCall,
+  type PageContext,
+  post,
+  readVoiceDay,
+  showVoiceDay,
+  startVoice,
+  voiceHandlers,
+} from "./call";
 import { cancelWaitingCards, listenOtherTabs, voiceActionDone } from "./cards";
 import { useVoice, voice, voiceSupported } from "./store";
 import { VoicePanel } from "./voice-panel";
@@ -124,42 +132,19 @@ export function VoiceRoot() {
   useEffect(() => {
     if (!v.open || liveCall()) return;
     let gone = false;
-    const q = new URLSearchParams({ net: ctx.net, ...(ctx.account ? { account: ctx.account } : {}) });
-    void fetch(`/api/voice?${q}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then(
-        (
-          d: {
-            usedS: number;
-            limitS: number;
-            copy?: string;
-            fix?: string | null;
-            fixCopy?: string | null;
-          } | null,
-        ) => {
-          if (!d || gone || liveCall()) return;
-          const phase = voice.get().phase;
-          if (d.usedS >= d.limitS && d.copy)
-            voice.set({
-              usedS: d.usedS,
-              limitS: d.limitS,
-              ...(phase === "idle" || phase === "ended" || phase === "limit"
-                ? {
-                    phase: "limit",
-                    error: d.copy,
-                    fix: d.fix ? { fix: d.fix, fixCopy: d.fixCopy ?? null } : null,
-                  }
-                : {}),
-            });
-          else
-            voice.set({
-              usedS: d.usedS,
-              limitS: d.limitS,
-              ...(phase === "limit" ? { phase: "idle", error: null, fix: null } : {}),
-            });
-        },
-      )
-      .catch(() => {});
+    void readVoiceDay(ctx.net, ctx.account).then((d) => {
+      if (!d || gone || liveCall()) return;
+      const phase = voice.get().phase;
+      if (d.usedS >= d.limitS && d.copy) {
+        if (phase === "idle" || phase === "ended" || phase === "limit") showVoiceDay(d);
+        else voice.set({ usedS: d.usedS, limitS: d.limitS });
+      } else
+        voice.set({
+          usedS: d.usedS,
+          limitS: d.limitS,
+          ...(phase === "limit" ? { phase: "idle", error: null, fix: null } : {}),
+        });
+    });
     return () => {
       gone = true;
     };

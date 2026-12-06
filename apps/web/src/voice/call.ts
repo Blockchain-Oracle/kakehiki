@@ -47,12 +47,48 @@ export function liveCall(): { callId: string; token: string } | null {
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
+/** The day's voice minutes for this person, with the graph's line and fix once they're used. */
+export interface VoiceDay {
+  usedS: number;
+  limitS: number;
+  copy?: string;
+  fix?: string | null;
+  fixCopy?: string | null;
+}
+
+export async function readVoiceDay(net: Network, account: string | null): Promise<VoiceDay | null> {
+  const q = new URLSearchParams({ net, ...(account ? { account } : {}) });
+  return fetch(`/api/voice?${q}`)
+    .then((r) => (r.ok ? (r.json() as Promise<VoiceDay>) : null))
+    .catch(() => null);
+}
+
+/** A used-up day as the panel's state: the line, and its fix where Start talking was. */
+export function showVoiceDay(day: VoiceDay): boolean {
+  if (day.usedS < day.limitS || !day.copy) return false;
+  voice.set({
+    usedS: day.usedS,
+    limitS: day.limitS,
+    phase: "limit",
+    error: day.copy,
+    fix: day.fix ? { fix: day.fix, fixCopy: day.fixCopy ?? null } : null,
+  });
+  return true;
+}
+
 export async function startVoice(ctx: PageContext): Promise<void> {
   if (!voiceSupported()) {
     voice.set({ open: true, phase: "unsupported" });
     return;
   }
   if (session) return;
+  // A used-up day says so before the browser asks for the microphone ("Talk to {name}" starts on open).
+  const day = await readVoiceDay(ctx.net, ctx.account);
+  if (session) return;
+  if (day && showVoiceDay(day)) {
+    voice.set({ open: true });
+    return;
+  }
   voice.set({
     open: true,
     phase: "connecting",
