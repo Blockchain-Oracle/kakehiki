@@ -51,6 +51,14 @@ export const MONEY_ACTIONS = {
   "guardian-set": "agent-policy",
   /** The guard revoked: the guardian can't act from the next block. */
   "guardian-revoke": "agent-policy",
+  /** A treasury account created with its owners' threshold key. */
+  "treasury-create": "treasury",
+  /** A move proposed to a treasury as a scheduled transaction (the proposer's signature counts). */
+  "treasury-propose": "treasury",
+  /** An owner's signature on a waiting proposal (`ScheduleSign`); the network runs it at the threshold. */
+  "treasury-sign": "proposal",
+  /** A waiting proposal deleted by its proposer or the cancel holder (`ScheduleDelete`). */
+  "treasury-cancel": "proposal",
 } as const;
 
 export type MoneyAction = keyof typeof MONEY_ACTIONS;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ASSETS, type Asset } from "./assets";
+import { TREASURY_AGENT, TREASURY_FLOAT } from "./treasury";
 
 /**
  * Agents (PLAN F11–F19, flows/agents.md): every number an agent, its runner, the stepper and the board read. The
@@ -48,6 +49,7 @@ export const BUILT_KINDS: readonly AgentKind[] = [
   "smart_dca",
   "order_manager",
   "liquidation_guardian",
+  "treasury",
 ];
 
 /** The Liquidation guardian's bounds and pacing beyond BORROW_RULES' trigger and target (flows/defi-jobs.md §3). */
@@ -126,7 +128,9 @@ export function floatOf(kind: string): {
   topUpToHbar: number;
   minToActHbar: number;
 } {
-  return kind === "liquidation_guardian" ? { ...AGENT_FLOAT, ...GUARDIAN_FLOAT } : AGENT_FLOAT;
+  if (kind === "liquidation_guardian") return { ...AGENT_FLOAT, ...GUARDIAN_FLOAT };
+  if (kind === "treasury") return TREASURY_FLOAT;
+  return AGENT_FLOAT;
 }
 
 /** The News trader's inputs and their defaults (flows/agents.md §5). */
@@ -366,6 +370,15 @@ export const agentDraftSchema = z
         hbarForTopUps: z.number().min(0).max(100_000),
       })
       .nullish(),
+    /** The Treasury agent's terms: the treasury it proposes moves for and the mix its owners want. */
+    treasury: z
+      .object({
+        account: z.string().regex(/^0\.0\.\d+$/),
+        targetUsdcPct: z.number().int().min(0).max(100),
+        driftPct: z.number().int().min(TREASURY_AGENT.minDriftPct).max(TREASURY_AGENT.maxDriftPct),
+        maxMoveUsd: z.number().min(TREASURY_AGENT.minMoveUsd).max(TREASURY_AGENT.maxMoveUsd),
+      })
+      .nullish(),
     /** The Order manager's orders, kept on the order vault under the owner's grant. */
     orders: z
       .object({
@@ -398,6 +411,10 @@ export const agentDraftSchema = z
       ctx.addIssue({ code: "custom", path: ["dca"], message: "Smart DCA needs its plan" });
     if (draft.kind === "order_manager" && !draft.orders)
       ctx.addIssue({ code: "custom", path: ["orders"], message: "The Order manager needs its orders" });
+    if (draft.kind === "treasury" && !draft.treasury)
+      ctx.addIssue({ code: "custom", path: ["treasury"], message: "The Treasury agent needs its treasury" });
+    if (draft.kind === "treasury" && draft.autonomy !== "ask")
+      ctx.addIssue({ code: "custom", path: ["autonomy"], message: "kind-treasury-autonomy" });
     if (draft.kind === "liquidation_guardian" && !draft.guardian)
       ctx.addIssue({ code: "custom", path: ["guardian"], message: "The guardian needs its terms" });
     if (

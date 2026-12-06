@@ -1,0 +1,156 @@
+import { z } from "zod";
+import type { EntityId } from "./ids";
+import type { Network } from "./networks";
+
+/*
+ * Treasuries (flows/defi-jobs.md §4, acceptance/S06.md): a native Hedera account whose key is a threshold of its
+ * owners' keys; every move is a scheduled transaction the owners sign, and the network runs it the moment enough
+ * have. No contract holds the money.
+ */
+
+export const TREASURY = {
+  nameMin: 3,
+  nameMax: 32,
+  /** Owners, the creator included. */
+  minOwners: 2,
+  maxOwners: 5,
+  /** A proposal waits this long by default; owners pick between the bounds (HIP-423's limit is 62 days). */
+  expiry: { minS: 3_600, maxS: 7 * 86_400, defaultS: 86_400 },
+  /**
+   * What each step costs, measured on testnet (spike.md #16): a schedule whose move is a contract call (a swap) costs
+   * 2.15 HBAR to create whatever its gas; a transfer, allowance or key change about 0.215. Signing is $0.001; creating
+   * the account about $0.05.
+   */
+  fees: { createUsd: 0.05, scheduleCallHbar: 2.15, scheduleHbar: 0.22, signUsd: 0.001, cancelUsd: 0.001 },
+  /**
+   * Gas for a scheduled swap: the router's multicall measured at ≈ 900,000 (House, 5 Dec), plus ≈ 760,000 the first
+   * time USDC arrives and the account associates it on the way in (research/03 §1.3 pitfalls).
+   */
+  swapGas: 1_900_000,
+  /** The least out a swap accepts: the oracle's price less this, fixed when it is proposed. */
+  slippageBps: 100,
+  /** A USDC → HBAR swap needs the treasury's allowance to the router: proposed at this, in dollars, when short. */
+  defaultAllowanceUsd: 50,
+} as const;
+
+/**
+ * The app's cancel key (ECDSA, compressed public key hex): its private half is only in the worker
+ * (`TREASURY_CANCEL_KEY_<NET>`), which signs a delete when a signed-in owner asks; generated 6 Dec 2026.
+ */
+export const TREASURY_CANCEL_KEY: Record<Network, string> = {
+  testnet: "02c9ab08ddedca338262efe6ad78ad714c81c3a076b40229cf59c855d6fcd9c893",
+  mainnet: "03b6bd049d633bafbdc6a1186b05e65463add9163ec9cdcddba111067fed2e9efe",
+};
+
+export const KEY_TYPES = ["ED25519", "ECDSA_SECP256K1"] as const;
+export type OwnerKeyType = (typeof KEY_TYPES)[number];
+
+const entityId = z.string().regex(/^0\.0\.\d+$/) as unknown as z.ZodType<EntityId>;
+
+export const treasuryOwnerSchema = z.object({
+  accountId: entityId,
+  keyType: z.enum(KEY_TYPES),
+  /** The public key, raw hex, as the mirror node shows it. */
+  key: z.string().regex(/^[0-9a-f]{64,66}$/),
+});
+export type TreasuryOwner = z.infer<typeof treasuryOwnerSchema>;
+
+/** Who may cancel a proposal besides its proposer: the app (for any signed-in owner) or one owner's own wallet. */
+export const cancelBySchema = z.union([z.literal("app"), entityId]);
+export type CancelBy = z.infer<typeof cancelBySchema>;
+
+/** What the stepper sends with the created account's transaction id: checked against the mirror before it is listed. */
+export const treasuryCreateSchema = z.object({
+  net: z.enum(["testnet", "mainnet"]),
+  txId: z.string().regex(/^0\.0\.\d+@\d+\.\d+$/),
+  name: z.string().trim().min(TREASURY.nameMin).max(TREASURY.nameMax),
+  owners: z.array(entityId).min(TREASURY.minOwners).max(TREASURY.maxOwners),
+  threshold: z.number().int().min(1).max(TREASURY.maxOwners),
+  cancelBy: cancelBySchema,
+});
+export type TreasuryCreate = z.infer<typeof treasuryCreateSchema>;
+
+/** A proposal's move, as decoded from the schedule's own body on the mirror node (never as its proposer described it). */
+export type ProposalMove =
+  | { kind: "hbar"; to: EntityId; tinybars: string }
+  | { kind: "usdc"; to: EntityId; units: string }
+  | {
+      kind: "swap";
+      from: "HBAR" | "USDC";
+      /** Tinybars (HBAR in) or USDC base units (USDC in). */
+      amountIn: string;
+      /** USDC base units (HBAR in) or WHBAR base units, 8 decimals (USDC in). */
+      minOut: string;
+      deadlineS: number;
+    }
+  | { kind: "allowance"; spender: EntityId; units: string }
+  | { kind: "owners"; keys: string[]; threshold: number }
+  | { kind: "unknown"; why: string };
+
+/** An owner's signature on a proposal: natively (`ScheduleSign` or the create) or from an EVM wallet (HIP-755). */
+export interface ProposalSignature {
+  accountId: EntityId;
+  atS: number;
+  via: "native" | "evm";
+}
+
+export const PROPOSAL_STATES = ["waiting", "executed", "failed", "expired", "cancelled"] as const;
+export type ProposalState = (typeof PROPOSAL_STATES)[number];
+
+/** A proposal's state from the mirror's schedule: run, deleted, past its expiry, or still waiting. */
+export function proposalStateOf(
+  s: { executedAtS: number | null; deleted: boolean; expiresAtS: number; innerResult: string | null },
+  nowS: number,
+): ProposalState {
+  if (s.executedAtS !== null) return s.innerResult && s.innerResult !== "SUCCESS" ? "failed" : "executed";
+  if (s.deleted) return "cancelled";
+  // The mirror never marks a schedule expired: past `expiration_time` with no execution it won't run.
+  if (nowS >= s.expiresAtS) return "expired";
+  return "waiting";
+}
+
+/**
+ * Owners who have signed and when: by their key among the schedule's signatures, or by their account among the
+ * HIP-755 signers (an EVM wallet's `signSchedule()`). Each owner counted once, whatever else signed.
+ */
+export function ownersSigned(
+  owners: readonly TreasuryOwner[],
+  signers: readonly { key: string; atS: number }[],
+  evmSigners: readonly { accountId: string; atS: number }[] = [],
+): { owner: TreasuryOwner; atS: number; via: "native" | "evm" }[] {
+  const out: { owner: TreasuryOwner; atS: number; via: "native" | "evm" }[] = [];
+  for (const owner of owners) {
+    const native = signers.find((s) => s.key.toLowerCase() === owner.key.toLowerCase());
+    const evm = evmSigners.find((s) => s.accountId === owner.accountId);
+    if (native) out.push({ owner, atS: native.atS, via: "native" });
+    else if (evm) out.push({ owner, atS: evm.atS, via: "evm" });
+  }
+  return out;
+}
+
+/** The Treasury agent's terms (flows/agents.md: the treasury, target mix, drift trigger, max move, news). */
+export const TREASURY_AGENT = {
+  defaultTargetUsdcPct: 60,
+  defaultDriftPct: 10,
+  minDriftPct: 2,
+  maxDriftPct: 50,
+  defaultMaxMoveUsd: 5,
+  maxMoveUsd: 1_000,
+  /** It looks at the treasury this often; prices of a treasury mix don't need a 60-second agent. */
+  checkEveryS: 300,
+  /** A move smaller than this isn't worth a 2.15-HBAR proposal. */
+  minMoveUsd: 0.5,
+  /** It keeps this much HBAR in the treasury for the fees of executing what owners sign. */
+  keepHbar: 3,
+} as const;
+
+/**
+ * The Treasury agent's own account pays for its proposals: 2.15 HBAR for each swap it proposes (spike.md #16) and its
+ * two HCS records. It starts with two proposals' worth and can't act under one.
+ */
+export const TREASURY_FLOAT = {
+  startHbar: 5,
+  topUpBelowHbar: 2.5,
+  topUpToHbar: 5,
+  minToActHbar: 2.3,
+} as const;
