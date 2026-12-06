@@ -261,7 +261,7 @@ function WeighedCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
 }
 
 function ChecksCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
-  const checks = (d.checks ?? []) as { name: string; limit: string; value: string; pass: boolean }[];
+  const checks = d.checks;
   return (
     <Card title={DECISION.checks}>
       {checks.length === 0 ? (

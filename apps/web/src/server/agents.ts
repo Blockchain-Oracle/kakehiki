@@ -346,7 +346,10 @@ export interface DecisionView {
   size: string | null;
   px: string | null;
   chance: number | null;
-  checks: unknown;
+  /** Each check on its record: the limit, the value, pass or fail. */
+  checks: { name: string; limit: string; value: string; pass: boolean }[];
+  /** The prices it read, with the oracle's own millisecond. */
+  feeds: { src: string; price: string; ms: number }[];
   model: string | null;
   thinkingUsd: number | null;
   decisionSeq: number | null;
@@ -365,6 +368,7 @@ export interface DecisionView {
 
 function decisionView(d: typeof schema.decisions.$inferSelect): DecisionView {
   const inputs = d.inputs as { market?: string | null; size?: string | null; px?: string | null };
+  const stored = (d.checks ?? {}) as { list?: DecisionView["checks"]; feeds?: DecisionView["feeds"] };
   return {
     id: d.id,
     n: d.n,
@@ -375,7 +379,8 @@ function decisionView(d: typeof schema.decisions.$inferSelect): DecisionView {
     size: inputs.size ?? null,
     px: inputs.px ?? null,
     chance: d.chance,
-    checks: d.checks,
+    checks: stored.list ?? [],
+    feeds: stored.feeds ?? [],
     model: d.model,
     thinkingUsd: d.thinkingUsd === null ? null : Number(d.thinkingUsd),
     decisionSeq: d.decisionSeq,
@@ -428,6 +433,15 @@ export interface DecisionDetail extends DecisionView {
   nextN: number | null;
 }
 
+/**
+ * The inputs exactly as the record's `inputs` hash covers them: the row also keeps the record's market, size and
+ * price beside them for the lists, which the hash never included.
+ */
+function hashedInputs(stored: unknown): Record<string, unknown> {
+  const { market: _m, size: _s, px: _p, ...rest } = (stored ?? {}) as Record<string, unknown>;
+  return rest;
+}
+
 /** One decision by its agent and number, with its model calls and its neighbours. */
 export async function readDecision(agentId: string, n: number): Promise<DecisionDetail | null> {
   const database = db();
@@ -453,7 +467,7 @@ export async function readDecision(agentId: string, n: number): Promise<Decision
   ]);
   return {
     ...decisionView(row),
-    inputs: row.inputs,
+    inputs: hashedInputs(row.inputs),
     sentTxs: row.sentTxs,
     calls: calls.map((c) => ({
       purpose: c.purpose,
