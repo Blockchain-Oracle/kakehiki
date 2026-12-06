@@ -1,12 +1,13 @@
 "use client";
 
 import { SMART_DCA, USDC_DECIMALS } from "@kakehiki/core";
+import { guardianSpender, hbarUnits, prepareGuard, prepareWrap } from "@/borrow/sign";
 import { PUBLISHING } from "@/copy/agents";
 import { JOB_PUBLISH } from "@/copy/jobs";
 import { FlowStatus } from "@/flow/flow-status";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { Button } from "@/kit/button";
-import { setSpendingLimit } from "@/wallet/account-actions";
+import { allowToken, setSpendingLimit } from "@/wallet/account-actions";
 import { useConnections } from "@/wallet/active-account";
 import { signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
@@ -16,22 +17,36 @@ import { dcaDepositTinybars, firstDue, prepareDepositHbar, prepareGrant, prepare
 const UNIT = 10 ** USDC_DECIMALS;
 const TINYBARS = 1e8;
 
-/** What a Smart DCA or Order manager agent still needs its owner to sign before it can act. */
+/** What a Smart DCA, Order manager or Liquidation guardian agent still needs its owner to sign before it can act. */
 export interface JobNeeds {
-  /** USDC its contract may draw on: the plan's budget, or the buy orders' budget (0 when it keeps no buys). */
+  /** USDC its contract may draw on: the plan's budget, the buy orders' or the guard's (0 when it draws none). */
   allowanceUsd: number;
-  /** HBAR still to leave on the order vault for its sells (0 when it keeps none, or it's there). */
+  /** HBAR still to leave on the order vault for sells, or to wrap and allow for a guardian's top-ups. */
   hbarShort: number;
+  /** It keeps HBAR for its job (sells, or top-ups): the HBAR step shows. */
   sells: boolean;
 }
 
 export function isJobAgent(agent: Pick<AgentView, "kind">): boolean {
-  return agent.kind === "smart_dca" || agent.kind === "order_manager";
+  return (
+    agent.kind === "smart_dca" || agent.kind === "order_manager" || agent.kind === "liquidation_guardian"
+  );
 }
 
 export function jobNeeds(agent: AgentView, budget: Budget | null): JobNeeds | null {
   const budgetUsd = agent.limits?.budgetUsd ?? 0;
   if (agent.kind === "smart_dca") return { allowanceUsd: budgetUsd, hbarShort: 0, sells: false };
+  if (agent.kind === "liquidation_guardian") {
+    const g = agent.guardian ?? null;
+    const job = budget?.job?.kind === "liquidation_guardian" ? budget.job : null;
+    const tops = g !== null && g.source !== "repay" && g.hbarForTopUps > 0;
+    const ready = job ? Math.min(job.whbarHeld, job.whbarAllowed) : 0;
+    return {
+      allowanceUsd: g?.source === "collateral" ? 0 : budgetUsd,
+      hbarShort: tops ? Math.max(0, (g?.hbarForTopUps ?? 0) - ready) : 0,
+      sells: tops,
+    };
+  }
   if (agent.kind !== "order_manager") return null;
   const orders = agent.orders;
   const buys = orders?.sides.includes("buy") ?? true;
@@ -45,15 +60,17 @@ export function jobNeeds(agent: AgentView, budget: Budget | null): JobNeeds | nu
 }
 
 export function jobLabels(agent: AgentView) {
+  if (agent.kind === "liquidation_guardian") return JOB_PUBLISH.liquidation_guardian;
   return agent.kind === "smart_dca"
     ? { allowance: JOB_PUBLISH.smart_dca.allowance, policy: JOB_PUBLISH.smart_dca.policy, hbar: "" }
     : JOB_PUBLISH.order_manager;
 }
 
 /**
- * The owner's signatures for a Smart DCA or Order manager agent, from the wallet that made it: the USDC limit for its
- * own contract (DcaScheduler or the order vault, never the House vault), HBAR left on the vault for sells, then the
- * plan or the grant last, since that is what lets it act.
+ * The owner's signatures for a Smart DCA, Order manager or Liquidation guardian agent, from the wallet that made it:
+ * the USDC limit for its own contract (DcaScheduler, the order vault or MorphoGuardian, never the House vault), HBAR
+ * left on the vault for sells or wrapped and allowed for top-ups, then the plan, grant or guard last, since that is
+ * what lets it act.
  */
 export function JobSignatures({
   agent,
@@ -75,12 +92,13 @@ export function JobSignatures({
   const account = all.find((a) => a.accountId === agent.owner) ?? null;
   const owner = account?.accountId ?? null;
   const dca = agent.kind === "smart_dca";
+  const guardian = agent.kind === "liquidation_guardian";
   const allowanceFlow = useMoneyAction({ network: agent.net, accountId: owner, action: "spending-limit" });
   const hbarFlow = useMoneyAction({ network: agent.net, accountId: owner, action: "orders-hbar" });
   const planFlow = useMoneyAction({
     network: agent.net,
     accountId: owner,
-    action: dca ? "dca-open" : "orders-grant",
+    action: dca ? "dca-open" : guardian ? "guardian-set" : "orders-grant",
   });
   if (!account) return <p className="text-body-3 text-neutral2">{JOB_PUBLISH.connectOwner(agent.owner)}</p>;
   const signer = { account, network: agent.net, native: signsNative(account, session.hederaAccounts) };
@@ -94,7 +112,10 @@ export function JobSignatures({
     const job = budget?.job;
     if (!limits || !agentAddress || !budget || !job) return;
     if (!allowanceOk && needs.allowanceUsd > 0) {
-      const next = BigInt(Math.round((budget.allowanceUsd + needs.allowanceUsd) * UNIT));
+      // A guard spends from one limit of its own: set it to the budget. A plan or orders add to what's there.
+      const next = BigInt(
+        Math.round((guardian ? needs.allowanceUsd : budget.allowanceUsd + needs.allowanceUsd) * UNIT),
+      );
       const end = await allowanceFlow.run(
         {
           action: "spending-limit",
@@ -108,7 +129,44 @@ export function JobSignatures({
       );
       if (end.phase !== "done") return;
     }
-    if (needs.hbarShort > 0) {
+    if (guardian && job.kind === "liquidation_guardian" && needs.hbarShort > 0 && agent.guardian) {
+      // Top-ups: the account can hold WHBAR, the HBAR it keeps wrapped, and the guardian's limit on it.
+      const want = agent.guardian.hbarForTopUps;
+      const base = { network: agent.net, account };
+      const steps = [
+        ...(job.whbarAssociated
+          ? []
+          : [{ ...base, action: "allow-whbar" as const, prepare: () => allowToken(signer, "WHBAR") }]),
+        ...(job.whbarHeld < want - 1e-8
+          ? [
+              {
+                ...base,
+                action: "wrap" as const,
+                token: "HBAR" as const,
+                amount: hbarUnits(want - job.whbarHeld),
+                prepare: () => prepareWrap(signer, want - job.whbarHeld),
+              },
+            ]
+          : []),
+        ...(job.whbarAllowed < want - 1e-8
+          ? [
+              {
+                ...base,
+                action: "spending-limit" as const,
+                token: "WHBAR" as const,
+                amount: hbarUnits(want),
+                to: "MorphoGuardian",
+                prepare: () => setSpendingLimit(signer, hbarUnits(want), guardianSpender(agent.net), "WHBAR"),
+              },
+            ]
+          : []),
+      ];
+      for (const spec of steps) {
+        const end = await planFlow.run(spec, { done: labels.hbar, failed: labels.hbar, quietDone: true });
+        if (end.phase !== "done") return;
+      }
+    }
+    if (!guardian && needs.hbarShort > 0) {
       const tinybars = BigInt(Math.round(needs.hbarShort * TINYBARS));
       const end = await hbarFlow.run(
         {
@@ -125,7 +183,27 @@ export function JobSignatures({
       if (end.phase !== "done") return;
     }
     if (policyOk) return;
-    if (dca && agent.dca) {
+    if (guardian && agent.guardian) {
+      const terms = agent.guardian;
+      await planFlow.run(
+        {
+          action: "guardian-set",
+          network: agent.net,
+          account,
+          to: agent.name,
+          prepare: () =>
+            prepareGuard(signer, {
+              agent: agentAddress,
+              perActionUsd: limits.perTradeUsd,
+              budgetUsd: limits.budgetUsd,
+              trigger: terms.trigger,
+              target: terms.target,
+              untilS: limits.expiresDay ? limits.expiresDay * 86_400 : 0,
+            }),
+        },
+        { done: labels.policy, failed: labels.policy, quietDone: true },
+      );
+    } else if (dca && agent.dca) {
       const plan = agent.dca;
       const periodS = SMART_DCA.periods.find((p) => p.id === plan.period)?.seconds ?? 86_400;
       await planFlow.run(

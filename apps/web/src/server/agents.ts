@@ -55,6 +55,8 @@ export interface AgentView {
   dca: AgentDraft["dca"] | null;
   /** An Order manager's orders as its owner set them. */
   orders: AgentDraft["orders"] | null;
+  /** A Liquidation guardian's terms as its owner set them (its guard on Hedera comes with its budget). */
+  guardian: AgentDraft["guardian"] | null;
   copiedFrom: string | null;
   createdAtMs: number;
   deletedAtMs: number | null;
@@ -96,6 +98,7 @@ export function toView(row: AgentRow): AgentView {
     limits: (row.limits as AgentDraft["limits"] | undefined) ?? null,
     dca: (s.dca as AgentDraft["dca"] | undefined) ?? null,
     orders: (s.orders as AgentDraft["orders"] | undefined) ?? null,
+    guardian: (s.guardian as AgentDraft["guardian"] | undefined) ?? null,
     copiedFrom: row.copiedFrom,
     createdAtMs: row.createdAt.getTime(),
     deletedAtMs: row.deletedAt?.getTime() ?? null,
@@ -314,7 +317,7 @@ export async function readBoard(
   const stats = await statsFor(rows, window, season);
   const list = rows.map((row) => ({ agent: toView(row), stats: stats.get(row.id) as AgentStats }));
   // A News trader ranks by return, then calibration, drawdown, win rate; a DeFi job by its own measure (D12).
-  const job = kind === "smart_dca" || kind === "order_manager";
+  const job = kind === "smart_dca" || kind === "order_manager" || kind === "liquidation_guardian";
   const key = (s: AgentStats) =>
     job
       ? [s.ranked ? 0 : 1, -(s.measure?.value ?? -1), -(s.measure?.samples ?? 0), -s.decisions]
