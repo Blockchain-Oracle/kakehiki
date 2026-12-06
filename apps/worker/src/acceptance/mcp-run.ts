@@ -31,6 +31,8 @@ const MCP = (process.env.KAKEHIKI_MCP_URL ?? "https://mcp.kakehiki.84.46.247.92.
 const ASSET = (process.env.MCP_RUN_ASSET ?? "BTC") as "BTC" | "ETH" | "HBAR";
 const SIDE = (process.env.MCP_RUN_SIDE ?? "up") as "up" | "down";
 const USD = Number(process.env.MCP_RUN_USD ?? "0.5");
+/** Checks every refusal and the key's life without sending a call (for an account without the USDC to stake). */
+const SKIP_CALL = process.env.MCP_RUN_SKIP_CALL === "1";
 
 const accountId = process.env.KAKEHIKI_TRADER_TESTNET_ACCOUNT;
 const rawKey = process.env.KAKEHIKI_TRADER_TESTNET_KEY?.replace(/^0x/, "");
@@ -196,6 +198,22 @@ async function main(): Promise<void> {
   log(`   rounds_draft_enter without a key: refused (${noKey.body.condition}): "${noKey.body.copy}".`);
 
   const args = { network: NET, asset: ASSET, cadence: "5m", side: SIDE, usd: USD };
+  const house = await tool("house_state", { network: NET });
+  const cap = (house.body.limits as { perTradeUsd: number }).perTradeUsd;
+  const over = await tool("rounds_draft_enter", { ...args, usd: Math.ceil((cap + 1) * 100) / 100 }, key.key);
+  log(
+    `   Over the House's per-trade cap ($${cap.toFixed(2)}): refused (${over.body.condition}): "${over.body.copy}".`,
+  );
+  if (SKIP_CALL) {
+    const revoked = await revoke(made);
+    made = null;
+    const after = await tool("rounds_draft_enter", args, key.key);
+    log(
+      `   Key ${key.prefix}… revoked (${revoked.status}); a draft with it now: ${after.body.ok ? "accepted (wrong)" : `refused (${after.body.condition})`}.`,
+    );
+    writeRun("mcp", startedS, lines);
+    return;
+  }
   let draft = await tool("rounds_draft_enter", args, key.key);
   for (let round = 0; round < 2 && draft.body.ok && draft.body.ready === false; round += 1) {
     log("3. The draft asks for steps first:");
