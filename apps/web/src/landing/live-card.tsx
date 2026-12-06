@@ -12,6 +12,7 @@ import { blocked } from "@/markets/stop-copy";
 import { useBoard } from "@/markets/use-board";
 import type { Board } from "@/server/market";
 import { useDeviceSettings } from "@/settings/store";
+import { useTestOffer } from "@/wallet/test-offer";
 
 /** The stake the landing's Up and Down open the ticket with: two clicks from here to a call ready to review. */
 const LANDING_STAKE = 1;
@@ -28,6 +29,7 @@ export function LiveCard({ initial }: { initial: Board | null }) {
   const { board } = useBoard(net, initial);
   const view = useLive(net);
   const nowMs = useNow(board?.nowMs ?? initial?.nowMs ?? 0);
+  const testOffer = useTestOffer(net === "testnet");
 
   if (!board) return <HeroSkeleton />;
   const status = freshStatus(board, view);
@@ -57,7 +59,10 @@ export function LiveCard({ initial }: { initial: Board | null }) {
           clock,
         )}
       />
-      <p className="px-2 text-center text-body-4 text-neutral2">{LANDING.hero.stakeNote}</p>
+      {/* The no-wallet promise only where it holds: Testnet, with test funds to give (or this browser's own account). */}
+      {net === "testnet" && !testOffer.closed ? (
+        <p className="px-2 text-center text-body-4 text-neutral2">{LANDING.hero.stakeNote}</p>
+      ) : null}
     </div>
   );
 }
