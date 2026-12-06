@@ -25,7 +25,8 @@ export async function GET(request: Request): Promise<Response> {
   const account = url.searchParams.get("account");
   const who = await whoIsTalking(request, net, account && /^0\.0\.\d+$/.test(account) ? account : null);
   const today = await voiceToday(who);
-  return Response.json({ who: who.who, ...today }, { headers: noStore });
+  const used = today.usedS >= today.limitS ? dailyLimit(who, today.limitS) : {};
+  return Response.json({ who: who.who, ...today, ...used }, { headers: noStore });
 }
 
 /**

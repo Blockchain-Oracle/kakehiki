@@ -103,6 +103,52 @@ export function VoiceRoot() {
     if (ctx.net === "mainnet") voiceActionDone("mainnet", { result: V.said.done });
   }, [ctx.net]);
 
+  // Opening the panel reads the day's minutes, so what's left shows before a call and a used-up day says so at once
+  // (with its fix) instead of after Start; a new day or a connected wallet lifts it again.
+  useEffect(() => {
+    if (!v.open || liveCall()) return;
+    let gone = false;
+    const q = new URLSearchParams({ net: ctx.net, ...(ctx.account ? { account: ctx.account } : {}) });
+    void fetch(`/api/voice?${q}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          d: {
+            usedS: number;
+            limitS: number;
+            copy?: string;
+            fix?: string | null;
+            fixCopy?: string | null;
+          } | null,
+        ) => {
+          if (!d || gone || liveCall()) return;
+          const phase = voice.get().phase;
+          if (d.usedS >= d.limitS && d.copy)
+            voice.set({
+              usedS: d.usedS,
+              limitS: d.limitS,
+              ...(phase === "idle" || phase === "ended" || phase === "limit"
+                ? {
+                    phase: "limit",
+                    error: d.copy,
+                    fix: d.fix ? { fix: d.fix, fixCopy: d.fixCopy ?? null } : null,
+                  }
+                : {}),
+            });
+          else
+            voice.set({
+              usedS: d.usedS,
+              limitS: d.limitS,
+              ...(phase === "limit" ? { phase: "idle", error: null, fix: null } : {}),
+            });
+        },
+      )
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [v.open, ctx.net, ctx.account]);
+
   // "Talk to {name}" opens the panel and starts the call.
   useEffect(() => {
     if (v.open && v.autostart) {
