@@ -5,6 +5,7 @@ import { tokenRelationship } from "@kakehiki/hedera";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { testJobRead } from "./jobs";
 import type { MarketView } from "./market-view";
+import { testTreasuryRead } from "./treasury-job";
 
 const USDC = 1e6;
 /** A test read nobody picked up in this long is failed rather than left spinning. */
@@ -84,6 +85,8 @@ export class TestReads {
       .from(schema.agentTestReads)
       .where(and(eq(schema.agentTestReads.state, "done"), gte(schema.agentTestReads.createdAt, day)));
     if ((today?.n ?? 0) >= PER_DAY) throw new Error("agent-brain-budget: today's test reads are used up");
+    if (draft.kind === "treasury" && draft.treasury)
+      return testTreasuryRead(this.db, this.network, draft, draft.treasury, owner as EntityId);
     if (draft.kind !== "news_trader") return testJobRead(this.db, this.network, draft, owner as EntityId);
 
     const nowMs = Date.now();

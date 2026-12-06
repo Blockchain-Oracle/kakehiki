@@ -252,7 +252,11 @@ async function sendAs(
 type JobHeadline = JobFacts["headlines"][number] & { link: string };
 
 /** Fresh HBAR headlines from the owner's chosen sources (all of ours when none are named). */
-async function hbarHeadlines(db: Db, nowMs: number, sources?: readonly string[]): Promise<JobHeadline[]> {
+export async function hbarHeadlines(
+  db: Db,
+  nowMs: number,
+  sources?: readonly string[],
+): Promise<JobHeadline[]> {
   const rows = await db
     .select()
     .from(schema.newsItems)
@@ -273,7 +277,7 @@ async function hbarHeadlines(db: Db, nowMs: number, sources?: readonly string[])
     }));
 }
 
-async function facts(
+export async function facts(
   kit: JobKit,
   row: AgentRow,
   prices: Awaited<ReturnType<typeof jobPrices>>,
@@ -306,7 +310,7 @@ async function floatOk(network: Network, row: AgentRow): Promise<{ ok: boolean; 
   return { ok: hbar >= AGENT_FLOAT.minToActHbar, hbar };
 }
 
-async function overBudget(kit: JobKit, agentId: string): Promise<boolean> {
+export async function overBudget(kit: JobKit, agentId: string): Promise<boolean> {
   const t = await kit.thinkingToday(agentId);
   return t.mine >= THINKING_CAP_USD.perAgentPerDay || t.all >= THINKING_CAP_USD.allAgentsPerDay;
 }

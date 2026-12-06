@@ -52,6 +52,14 @@ export class PolicyWatch {
       const guard = await readGuard(this.network, owner);
       return guard !== null && guard.agent.toLowerCase() === agent.toLowerCase() && guardLive(guard);
     }
+    // A Treasury agent signs nothing on its owner's behalf (it only proposes): live once its treasury lists it.
+    if (row.kind === "treasury") {
+      const [treasury] = await this.db
+        .select({ owners: schema.treasuries.owners })
+        .from(schema.treasuries)
+        .where(and(eq(schema.treasuries.net, this.network), eq(schema.treasuries.agentId, row.id)));
+      return !!treasury && treasury.owners.some((o) => o.accountId === row.ownerAccount);
+    }
     return publicClient(this.network).readContract({
       address: this.market.contracts.AgentPolicy.address as Hex,
       abi: agentPolicyAbi,

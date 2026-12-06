@@ -35,6 +35,7 @@ import {
   roundBookAbi,
   sha256,
   THINKING_CAP_USD,
+  TREASURY_AGENT,
   usd,
 } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
@@ -57,6 +58,7 @@ import {
 import { Journal } from "./journal";
 import type { MarketView } from "./market-view";
 import { agentKeyOf } from "./provision";
+import { runTreasury } from "./treasury-job";
 
 type AgentRow = typeof schema.agents.$inferSelect;
 
@@ -122,7 +124,7 @@ export type AskListener = (ask: {
  * then the call from its own account, then the execution record. Holds and blocks are written too, with why.
  */
 /** The kinds the runner wakes; the rest wait for their stage. */
-const RUNNABLE = new Set(["news_trader", "smart_dca", "order_manager", "liquidation_guardian"]);
+const RUNNABLE = new Set(["news_trader", "smart_dca", "order_manager", "liquidation_guardian", "treasury"]);
 
 export class AgentRunner {
   lastError: string | null = null;
@@ -230,7 +232,11 @@ export class AgentRunner {
         }
         // A guardian checks its loan every 30 s: every oracle move is caught within one.
         const every =
-          row.kind === "liquidation_guardian" ? BORROW_RULES.checkEveryS : AGENT_RULES.checkEveryS;
+          row.kind === "liquidation_guardian"
+            ? BORROW_RULES.checkEveryS
+            : row.kind === "treasury"
+              ? TREASURY_AGENT.checkEveryS
+              : AGENT_RULES.checkEveryS;
         const due =
           (s.checkNowAt ?? 0) > (s.lastCheckMs ?? 0) || nowMs - (s.lastCheckMs ?? 0) >= every * 1000;
         if (row.state !== "active" || !due || live.busy) continue;
@@ -243,7 +249,9 @@ export class AgentRunner {
               ? runOrders(this.jobKit, live, asked)
               : row.kind === "liquidation_guardian"
                 ? runGuardian(this.jobKit, live, asked)
-                : this.run(live, asked);
+                : row.kind === "treasury"
+                  ? runTreasury(this.jobKit, live, asked)
+                  : this.run(live, asked);
         void wake
           .catch((error: unknown) => {
             this.lastError = `${row.name}: ${error instanceof Error ? error.message : String(error)}`;
