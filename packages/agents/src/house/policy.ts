@@ -38,6 +38,8 @@ export interface HouseView {
   usdc: bigint;
   /** The oracle's HBAR price in dollars, for sizing a float swap, or null when it is stale. */
   usdPerHbar: number | null;
+  /** A dry run of the float swap just failed: the pool can't pay the HBAR within the slippage (too little in it). */
+  refillFails: boolean;
 }
 
 interface Base {
@@ -324,7 +326,8 @@ const worthATrade = (micro: bigint) => usdcUsd(micro) >= HOUSE_RULES.minTradeUsd
 function holdIntent(view: HouseView, loss: number, drawdown: number): Intent | null {
   const rules = HOUSE_RULES.hold;
   const noFuel =
-    view.hbar < HOUSE_RULES.float.criticalHbar && (!worthATrade(view.usdc) || view.usdPerHbar === null);
+    view.hbar < HOUSE_RULES.float.criticalHbar &&
+    (!worthATrade(view.usdc) || view.usdPerHbar === null || view.refillFails);
   const checks: Check[] = [
     {
       name: "loss of principal",
@@ -354,7 +357,10 @@ function holdIntent(view: HouseView, loss: number, drawdown: number): Intent | n
     const reasons = [
       !lossCheck.pass && `the vault is down ${pct(loss)} on its principal`,
       !drawdownCheck.pass && `NAV fell ${pct(drawdown)} in 24 h`,
-      noFuel && `its HBAR float is ${view.hbar.toFixed(2)} with no USDC worth a swap to refill it`,
+      noFuel &&
+        (view.refillFails
+          ? `its HBAR float is ${view.hbar.toFixed(2)} and our pool can't pay HBAR for its USDC`
+          : `its HBAR float is ${view.hbar.toFixed(2)} with no USDC worth a swap to refill it`),
     ].filter(Boolean);
     return { kind: "hold", held: true, why: `Holding new risk: ${reasons.join("; ")}`, checks };
   }

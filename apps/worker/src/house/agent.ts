@@ -35,6 +35,7 @@ import type { ProofStore } from "../prices/proof-store";
 import { houseNftSerials } from "./positions";
 import {
   balancesOf,
+  dryRunUsdcForHbar,
   type HousePosition,
   moveRange,
   poolTradeSize,
@@ -47,6 +48,8 @@ import { measureSigma } from "./sigma";
 const TINYBARS_PER_HBAR = 100_000_000n;
 /** A decision it couldn't act on is written again at most this often while the reason stands. */
 const BLOCKED_AGAIN_MS = 60 * 60 * 1000;
+/** How long a failed dry run of the float swap counts as "can't refill" before the next tick tries again. */
+const REFILL_RETRY_MS = 5 * 60 * 1000;
 
 export interface HouseHealth {
   lastTickAtMs: number;
@@ -72,6 +75,8 @@ export class HouseAgent {
   };
   private busy = false;
   private readonly blockedAt = new Map<string, number>();
+  /** When a dry run of the float swap last failed: the policy holds new risk near empty while the pool can't refill. */
+  private refillFailedAtMs = 0;
   /** The decision acting now (one at a time): if its action throws, it is left open for `reconcile`. */
   private acting: Decided | null = null;
 
@@ -255,6 +260,7 @@ export class HouseAgent {
       hbar: Number(balances.tinybars) / Number(TINYBARS_PER_HBAR),
       usdc: balances.usdc,
       usdPerHbar: fresh ? Number(hbarPrice.observation.price) / 10 ** hbarPrice.observation.decimals : null,
+      refillFails: Date.now() - this.refillFailedAtMs < REFILL_RETRY_MS,
     };
   }
 
@@ -461,6 +467,34 @@ export class HouseAgent {
         return;
       }
       case "float": {
+        const minTinybars = BigInt(Math.floor(intent.minHbar * 1e8));
+        // A refill the pool can't pay is never decided: it would only write two records and send nothing.
+        const dry = await dryRunUsdcForHbar(
+          this.market.network,
+          this.signer.address,
+          intent.usdcIn,
+          minTinybars,
+        );
+        if (!dry.ok) {
+          this.refillFailedAtMs = Date.now();
+          await this.blocked(
+            "swap",
+            "USDC→HBAR",
+            "Float low, but our WHBAR/USDC pool can't pay that much HBAR within 1% of the oracle: it holds too little HBAR. Waiting for HBAR sent to the House",
+            [
+              ...intent.checks,
+              {
+                name: "pool pays the swap",
+                limit: `≥ ${intent.minHbar.toFixed(2)} HBAR`,
+                value: dry.error,
+                pass: false,
+              },
+            ],
+            snapshot,
+          );
+          return;
+        }
+        this.refillFailedAtMs = 0;
         const decided = await this.decide({
           outcome: "act",
           action: "swap",
@@ -474,7 +508,6 @@ export class HouseAgent {
           inputs: snapshot,
         });
         const before = await balancesOf(this.market.network, this.signer.address);
-        const minTinybars = BigInt(Math.floor(intent.minHbar * 1e8));
         const result = await swapUsdcForHbar(decided.sender, intent.usdcIn, minTinybars);
         await this.executed(decided, result, async () => {
           const after = await balancesOf(this.market.network, this.signer.address);

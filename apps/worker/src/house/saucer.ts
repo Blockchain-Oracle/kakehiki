@@ -77,50 +77,77 @@ async function ensureAllowance(signer: Sender, spender: Hex, amount: bigint): Pr
 }
 
 /** Swaps USDC for HBAR through the WHBAR/USDC pool (the House's float); HBAR lands in the signer's account. */
+/** The router multicall that swaps USDC for WHBAR and unwraps it to `to` as HBAR, refusing less than `minTinybarsOut`. */
+function usdcForHbarCall(network: Network, to: Hex, usdcIn: bigint, minTinybarsOut: bigint) {
+  const { router } = contracts(network);
+  const key = whbarUsdcPoolKey(network);
+  const whbar = key.whbarIsToken0 ? key.token0 : key.token1;
+  const usdcAddress = key.whbarIsToken0 ? key.token1 : key.token0;
+  return {
+    ...router,
+    functionName: "multicall",
+    args: [
+      [
+        encodeFunctionData({
+          abi: router.abi,
+          functionName: "exactInputSingle",
+          args: [
+            {
+              tokenIn: usdcAddress,
+              tokenOut: whbar,
+              fee: key.fee,
+              // The router keeps the WHBAR and unwraps it to the House as HBAR in the next call.
+              recipient: router.address,
+              deadline: deadline(),
+              amountIn: usdcIn,
+              amountOutMinimum: minTinybarsOut,
+              sqrtPriceLimitX96: 0n,
+            },
+          ],
+        }),
+        encodeFunctionData({
+          abi: router.abi,
+          functionName: "unwrapWHBAR",
+          args: [minTinybarsOut, to],
+        }),
+      ],
+    ],
+  } as const;
+}
+
 export async function swapUsdcForHbar(
   signer: Sender,
   usdcIn: bigint,
   minTinybarsOut: bigint,
 ): Promise<SendResult> {
   const { router } = contracts(signer.network);
-  const key = whbarUsdcPoolKey(signer.network);
   const approved = await ensureAllowance(signer, router.address, usdcIn);
   if (approved && (approved.kind === "refused" || !approved.success)) return approved;
-  const whbar = key.whbarIsToken0 ? key.token0 : key.token1;
-  const usdcAddress = key.whbarIsToken0 ? key.token1 : key.token0;
-  return signer.send(
-    {
-      ...router,
-      functionName: "multicall",
-      args: [
-        [
-          encodeFunctionData({
-            abi: router.abi,
-            functionName: "exactInputSingle",
-            args: [
-              {
-                tokenIn: usdcAddress,
-                tokenOut: whbar,
-                fee: key.fee,
-                // The router keeps the WHBAR and unwraps it to the House as HBAR in the next call.
-                recipient: router.address,
-                deadline: deadline(),
-                amountIn: usdcIn,
-                amountOutMinimum: minTinybarsOut,
-                sqrtPriceLimitX96: 0n,
-              },
-            ],
-          }),
-          encodeFunctionData({
-            abi: router.abi,
-            functionName: "unwrapWHBAR",
-            args: [minTinybarsOut, signer.address],
-          }),
-        ],
-      ],
-    },
-    PRIORITY.admin,
-  );
+  return signer.send(usdcForHbarCall(signer.network, signer.address, usdcIn, minTinybarsOut), PRIORITY.admin);
+}
+
+/**
+ * Whether the pool would pay at least `minTinybarsOut` for `usdcIn` now, from the mirror node's EVM: free, nothing
+ * sent and nothing written. On 6 Dec our testnet pool held 14 WHBAR, so every refill of 44 HBAR reverted with "Too
+ * little received", and each refused try still wrote two records to the House's topic (≈ 1 HBAR an hour).
+ */
+export async function dryRunUsdcForHbar(
+  network: Network,
+  from: Hex,
+  usdcIn: bigint,
+  minTinybarsOut: bigint,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const call = usdcForHbarCall(network, from, usdcIn, minTinybarsOut);
+  try {
+    await publicClient(network).estimateContractGas({ ...call, account: from });
+    return { ok: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      error: /Too little received/.test(message) ? "Too little received" : (message.split("\n")[0] ?? ""),
+    };
+  }
 }
 
 export interface PoolTrade {
