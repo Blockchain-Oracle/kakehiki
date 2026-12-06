@@ -148,7 +148,7 @@ function GapLine({ prices, held }: { prices: JobView["prices"]; held: string }) 
  */
 export function BuysTab({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
   const query = useJob(agent.id, agent.accountId !== null);
-  const nowMs = useNow(Date.now());
+  const nowMs = useNow(0);
   if (query.isPending) return <RowsSkeleton label={DCA_COPY.home.tab} />;
   if (query.isError) return <RetryNote text={DCA_COPY.home.tab} onRetry={() => void query.refetch()} />;
   const job = query.data;
@@ -165,7 +165,7 @@ export function BuysTab({ agent, isOwner }: { agent: AgentView; isOwner: boolean
       <section className="flex flex-col gap-4 rounded-20 border border-surface3 p-5">
         {plan.active ? (
           <div className="flex flex-wrap items-center gap-5">
-            <NextBuyRing dueMs={plan.nextDueS * 1000} periodS={plan.periodS} nowMs={nowMs} />
+            <NextBuyRing dueMs={plan.nextDueS * 1000} periodS={plan.periodS} nowMs={nowMs || job.atMs} />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-body-2 text-neutral1">
                 {DCA_COPY.inputs.periods[period]} · {formatUsd(plan.baseUsd)} base · {fmt.mul(plan.minMul)}–
@@ -378,7 +378,7 @@ export function OrdersTab({ agent, isOwner }: { agent: AgentView; isOwner: boole
   const job = query.data;
   if (job.kind !== "order_manager") return null;
   const { grant } = job;
-  const live = grant.perOrderUsd > 0 && (grant.untilS === 0 || grant.untilS * 1000 > Date.now());
+  const live = grant.perOrderUsd > 0 && (grant.untilS === 0 || grant.untilS * 1000 > job.atMs);
   const open = job.orders.filter((o) => o.status === "open");
   const closed = job.orders.filter((o) => o.status !== "open");
   const held = job.prices !== null && job.prices.gapBps > job.prices.maxGapBps;

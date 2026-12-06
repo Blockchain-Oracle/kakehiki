@@ -10,6 +10,7 @@ import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { Dropdown } from "@/kit/dropdown";
 import { IconButton } from "@/kit/icon-button";
+import { useNow } from "@/live/clock";
 import { useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
 import { useOwner } from "@/wallet/owner-session";
@@ -23,7 +24,8 @@ export function Bell() {
   const clock = useClock();
   const [open, setOpen] = useState(false);
   const { alerts: list, pausedUntil } = useAlerts();
-  const asks = useWaitingAsks();
+  const nowMs = useNow(0);
+  const asks = useWaitingAsks(nowMs);
   const unread = list.filter((alert) => !alert.read).length + asks.length;
   const paused = pausedUntil > 0;
 
@@ -69,7 +71,7 @@ export function Bell() {
                     <span className="block text-body-2 text-neutral1">{BELL.askTitle(ask.agentName)}</span>
                     <span className="block text-body-3 text-neutral2">{ask.summary}</span>
                     <span className="block pt-1 text-body-4 text-neutral2">
-                      {BELL.askLeft(secondsLeft(ask.expiresAtMs))}
+                      {BELL.askLeft(secondsLeft(ask.expiresAtMs, nowMs))}
                     </span>
                   </span>
                 </Link>
@@ -120,19 +122,18 @@ export function Bell() {
 }
 
 /** Time left to answer, as "2 min 05 s" or "40 s". */
-function secondsLeft(atMs: number): string {
-  const s = Math.max(0, Math.round((atMs - Date.now()) / 1000));
+function secondsLeft(atMs: number, nowMs: number): string {
+  const s = nowMs === 0 ? 0 : Math.max(0, Math.round((atMs - nowMs) / 1000));
   const m = Math.floor(s / 60);
   return m > 0 ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
 }
 
 /** Asks from the signed-in owner's agents that still wait for an answer (the bell reads them from the server). */
-function useWaitingAsks() {
+function useWaitingAsks(now: number) {
   const settings = useDeviceSettings();
   const { active } = useConnections();
   const owner = useOwner(active, settings.network);
   const mine = useMyAgents(settings.network, owner.signedIn);
-  const now = Date.now();
   return (mine.data?.asks ?? []).filter((a) => a.state === "waiting" && a.expiresAtMs > now);
 }
 
