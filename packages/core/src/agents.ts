@@ -43,7 +43,7 @@ export const AGENT_KINDS = [
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
 /** Kinds the stepper offers now; each later stage adds its own (S04 DCA and orders, S05 guardian, S06 treasury). */
-export const BUILT_KINDS: readonly AgentKind[] = ["news_trader"];
+export const BUILT_KINDS: readonly AgentKind[] = ["news_trader", "smart_dca", "order_manager"];
 
 export const AUTONOMY = ["watch", "ask", "auto"] as const;
 export type Autonomy = (typeof AUTONOMY)[number];
@@ -98,6 +98,52 @@ export const NEWS_TRADER = {
   /** Asks the model for at most this many headlines a decision. */
   headlinesShown: 8,
 } as const;
+
+/**
+ * Smart DCA (flows/defi-jobs.md §1): buys HBAR with its owner's USDC once a period on DcaScheduler, sized between the
+ * owner's bounds by where HBAR stands against its 7-day average and how volatile it is, or skipped with a reason.
+ */
+export const SMART_DCA = {
+  periods: [
+    { id: "hourly", seconds: 3_600 },
+    { id: "daily", seconds: 86_400 },
+    { id: "weekly", seconds: 604_800 },
+  ],
+  defaultBaseUsd: 0.5,
+  defaultMinMul: 0.5,
+  defaultMaxMul: 2,
+  /** Size rises this many percent for each 1% HBAR is under its 7-day average (4% under → 1.24×). */
+  slope: 6,
+  /** Volatility "high" when the last day's hourly moves are this many times the week's; then size × `highVolFactor`. */
+  highVolRatio: 1.5,
+  highVolFactor: 0.8,
+  averageDays: 7,
+  /** Below this a buy isn't worth its gas: the rule skips (`dca-under-floor`). */
+  defaultFloorUsd: 0.25,
+  /** HBAR the owner deposits for the Hedera schedule backstop: about this many runs at today's gas. */
+  backstopRuns: 2,
+} as const;
+export type DcaPeriod = (typeof SMART_DCA.periods)[number]["id"];
+
+/**
+ * The Order manager (flows/defi-jobs.md §2): keeps a buy under HBAR's price and/or a sell over it on the order vault,
+ * moves an order when the price drifts from it, cancels when told. Every order names its venue.
+ */
+export const ORDER_MANAGER = {
+  defaultSizeUsd: 1,
+  defaultBuyBelowBps: 300,
+  defaultSellAboveBps: 300,
+  /** It moves an order once the price has drifted this far from where the order was set. */
+  defaultMoveAfterBps: 200,
+  minDistanceBps: 50,
+  maxDistanceBps: 2_000,
+  /** Orders it keeps open at once. */
+  maxOpen: 2,
+  /** The keeper checks open orders against the pool this often. */
+  keeperEveryS: 20,
+  venues: ["order_vault", "saucerswap"] as const,
+} as const;
+export type OrderVenue = (typeof ORDER_MANAGER.venues)[number];
 
 /** Keyless RSS (research 02 §6); each polled every 60 s, de-duplicated by link. */
 export const NEWS_SOURCES = [
@@ -190,46 +236,81 @@ export const erc8004IdentityAbi = [
  * and the worker that publishes it. Limits are dollars; the owner signs them on chain at publish (AgentPolicy and the
  * USDC allowance), so these are what is asked for, and the contract is what enforces them.
  */
-export const agentDraftSchema = z.object({
-  kind: z.enum(AGENT_KINDS),
-  name: z
-    .string()
-    .trim()
-    .min(AGENT_RULES.nameMin)
-    .max(AGENT_RULES.nameMax)
-    .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u, "Letters, numbers, spaces and . _ ' - only"),
-  bio: z.string().trim().max(AGENT_RULES.bioMax),
-  picture: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("face"), roll: z.number().int().min(0).max(10_000) }),
-    z.object({
-      kind: z.literal("upload"),
-      mime: z.enum(["image/png", "image/webp", "image/jpeg"]),
-      // 256 px, cut in the browser: far under the 5 MB the owner may choose from.
-      base64: z.string().max(400_000),
+export const agentDraftSchema = z
+  .object({
+    kind: z.enum(AGENT_KINDS),
+    name: z
+      .string()
+      .trim()
+      .min(AGENT_RULES.nameMin)
+      .max(AGENT_RULES.nameMax)
+      .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u, "Letters, numbers, spaces and . _ ' - only"),
+    bio: z.string().trim().max(AGENT_RULES.bioMax),
+    picture: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("face"), roll: z.number().int().min(0).max(10_000) }),
+      z.object({
+        kind: z.literal("upload"),
+        mime: z.enum(["image/png", "image/webp", "image/jpeg"]),
+        // 256 px, cut in the browser: far under the 5 MB the owner may choose from.
+        base64: z.string().max(400_000),
+      }),
+    ]),
+    persona: z.enum(Object.keys(PERSONAS) as [Persona, ...Persona[]]),
+    instructions: z.string().trim().max(600),
+    /** A News trader's sources and markets; Smart DCA and the Order manager read HBAR news from these sources too. */
+    inputs: z.object({
+      assets: z.array(z.enum(ASSETS)).min(1),
+      cadences: z.array(z.enum(["5m", "15m"])).min(1),
+      sources: z.array(z.enum(NEWS_SOURCES.map((s) => s.id) as [NewsSourceId, ...NewsSourceId[]])).min(1),
+      /** RSS or Atom feeds its owner added (public https, checked when added); read beside the built-in sources. */
+      feeds: z.array(z.string().url().startsWith("https://").max(300)).max(3).optional(),
+      moveBps: z.number().int().min(5).max(500),
     }),
-  ]),
-  persona: z.enum(Object.keys(PERSONAS) as [Persona, ...Persona[]]),
-  instructions: z.string().trim().max(600),
-  inputs: z.object({
-    assets: z.array(z.enum(ASSETS)).min(1),
-    cadences: z.array(z.enum(["5m", "15m"])).min(1),
-    sources: z.array(z.enum(NEWS_SOURCES.map((s) => s.id) as [NewsSourceId, ...NewsSourceId[]])).min(1),
-    /** RSS or Atom feeds its owner added (public https, checked when added); read beside the built-in sources. */
-    feeds: z.array(z.string().url().startsWith("https://").max(300)).max(3).optional(),
-    moveBps: z.number().int().min(5).max(500),
-  }),
-  autonomy: z.enum(AUTONOMY),
-  limits: z.object({
-    perTradeUsd: z.number().positive().max(100),
-    perDayUsd: z.number().positive().max(1000),
-    budgetUsd: z.number().positive().max(10_000),
-    /** The UTC day number (days since 1970) its policy stops; 0 for no end. */
-    expiresDay: z.number().int().min(0),
-    /** On its own, a call above this stake still asks the owner first (enforced by the agent's gate). */
-    askAboveUsd: z.number().positive().max(100).nullish(),
-    /** It stops after this many lost calls in a row, until its owner resumes it (enforced by the agent's gate). */
-    stopAfterLosses: z.number().int().min(1).max(50).nullish(),
-  }),
-  copiedFrom: z.string().uuid().nullish(),
-});
+    /** Smart DCA's plan, signed by the owner on DcaScheduler at publish. */
+    dca: z
+      .object({
+        baseUsd: z.number().min(0.1).max(100),
+        minMul: z.number().min(0.1).max(1),
+        maxMul: z.number().min(1).max(4),
+        period: z.enum(SMART_DCA.periods.map((p) => p.id) as [DcaPeriod, ...DcaPeriod[]]),
+        /** The first buy's UTC hour for daily and weekly plans. */
+        atUtcHour: z.number().int().min(0).max(23),
+        floorUsd: z.number().min(0).max(100),
+      })
+      .nullish(),
+    /** The Order manager's orders, kept on the order vault under the owner's grant. */
+    orders: z
+      .object({
+        sides: z.array(z.enum(["buy", "sell"])).min(1),
+        sizeUsd: z.number().min(0.25).max(100),
+        buyBelowBps: z.number().int().min(ORDER_MANAGER.minDistanceBps).max(ORDER_MANAGER.maxDistanceBps),
+        sellAboveBps: z.number().int().min(ORDER_MANAGER.minDistanceBps).max(ORDER_MANAGER.maxDistanceBps),
+        moveAfterBps: z.number().int().min(50).max(2_000),
+        /** HBAR the owner leaves on the vault for sells at publish. */
+        hbarForSells: z.number().min(0).max(100_000),
+        venue: z.enum(ORDER_MANAGER.venues),
+      })
+      .nullish(),
+    autonomy: z.enum(AUTONOMY),
+    limits: z.object({
+      perTradeUsd: z.number().positive().max(100),
+      perDayUsd: z.number().positive().max(1000),
+      budgetUsd: z.number().positive().max(10_000),
+      /** The UTC day number (days since 1970) its policy stops; 0 for no end. */
+      expiresDay: z.number().int().min(0),
+      /** On its own, a call above this stake still asks the owner first (enforced by the agent's gate). */
+      askAboveUsd: z.number().positive().max(100).nullish(),
+      /** It stops after this many lost calls in a row, until its owner resumes it (enforced by the agent's gate). */
+      stopAfterLosses: z.number().int().min(1).max(50).nullish(),
+    }),
+    copiedFrom: z.string().uuid().nullish(),
+  })
+  .superRefine((draft, ctx) => {
+    if (draft.kind === "smart_dca" && !draft.dca)
+      ctx.addIssue({ code: "custom", path: ["dca"], message: "Smart DCA needs its plan" });
+    if (draft.kind === "order_manager" && !draft.orders)
+      ctx.addIssue({ code: "custom", path: ["orders"], message: "The Order manager needs its orders" });
+    if (draft.kind === "order_manager" && draft.orders?.venue === "saucerswap")
+      ctx.addIssue({ code: "custom", path: ["orders", "venue"], message: "orderbook-testnet" });
+  });
 export type AgentDraft = z.infer<typeof agentDraftSchema>;
