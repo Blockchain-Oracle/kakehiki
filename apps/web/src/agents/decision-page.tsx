@@ -302,7 +302,11 @@ function ChecksCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
           })}
         </ul>
       )}
-      {saw.condition ? <p className="text-body-4 text-neutral3">{saw.condition}</p> : null}
+      {saw.condition ? (
+        <p className="text-body-3 text-neutral2">
+          {DECISION.condition[saw.condition] ?? DECISION.conditionOther}
+        </p>
+      ) : null}
     </Card>
   );
 }
