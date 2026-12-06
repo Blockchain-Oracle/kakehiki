@@ -12,7 +12,10 @@ const mirrorTxId = (id: string) => id.replace("@", "-").replace(/\.(\d+)$/, "-$1
 
 const seconds = (ts: string) => Number(ts);
 
-/** When the transaction an execution record names reached consensus: a Hedera id or an EVM hash. */
+/**
+ * When the transaction an execution record names reached consensus: a Hedera id, an EVM hash, or (a scheduled
+ * transaction, which runs when its last signature lands) its consensus timestamp, looked up the same way.
+ */
 async function txConsensus(net: Network, tx: string): Promise<string> {
   if (tx.startsWith("0x")) {
     const result = await mirror<{ timestamp: string }>(net, `/contracts/results/${tx}`);
@@ -20,7 +23,7 @@ async function txConsensus(net: Network, tx: string): Promise<string> {
   }
   const answer = await mirror<{ transactions: { consensus_timestamp: string }[] }>(
     net,
-    `/transactions/${mirrorTxId(tx)}`,
+    /^\d+\.\d{1,9}$/.test(tx) ? `/transactions?timestamp=${tx}` : `/transactions/${mirrorTxId(tx)}`,
   );
   const first = answer.transactions[0];
   if (!first) throw new Error("not on the mirror node yet");
