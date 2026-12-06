@@ -33,9 +33,9 @@ No wallet needed. One press makes a real Hedera Testnet account with test HBAR a
 Now I'll walk you through the features, in the order you'd use them: rounds, agents, the House, borrowing with a guardian, and the other DeFi jobs.
 
 7 · ROUNDS · 1:14
-   [BTC up or down · 5 minutes → Up → $1 → the review with its steps → Confirm → Your calls]
+   [BTC up or down · 5 minutes → Up → $0.50 → the review with its steps → Confirm → Your calls]
 
-Rounds. I think Bitcoin goes up in the next five minutes, so I call Up with one dollar. When the round ends, the oracle's signed price settles it on chain, and a right call pays out.
+Rounds. I think Bitcoin goes up in the next five minutes, so I call Up with fifty cents. When the round ends, the oracle's signed price settles it on chain, and a right call pays out.
 
 8 · AGENTS · 1:26
    [Agents → Create agent → News trader → How should it think: Momentum → Limits: $1 per call → Budget: "It can never" → Run a test read → Publish]
@@ -77,4 +77,6 @@ Have ready
 - The test-account funder topped up from the faucet, so Try it yourself isn't greyed out; your own account already holding a $1 spending limit.
 - The Cointelegraph article (23 Feb 2026, "OpenAI employee's AI agent accidentally sent $442K to beggar") open in a tab.
 - Cut the waits: the test read (about 20 s), Publish's steps, and the round's settlement.
-- Replace HANDLE with the X handle; the QR points at the docs.
+- Replace HANDLE with the X handle; the QR points at the docs (docs.kakehiki.xyz).
+- Upload rules (the form refuses the file otherwise): 2 to 4 minutes, 720p or more, your own voice, no music, uploaded to the project page itself, not a YouTube link.
+- A call is capped at 2% of the House's capital ($0.59 today), so call with $0.50.
