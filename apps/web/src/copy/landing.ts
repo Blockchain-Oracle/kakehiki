@@ -88,6 +88,7 @@ export const LANDING = {
       treasury: "Treasury",
       house: "House",
       demo: "Demo",
+      pitch: "Pitch",
       allAgents: "All agents",
       make: "Create an agent",
       docs: "Docs",

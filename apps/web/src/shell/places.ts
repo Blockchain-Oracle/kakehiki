@@ -10,6 +10,7 @@ import {
   Landmark,
   type LucideIcon,
   PlayCircle,
+  Presentation,
   ShieldCheck,
   Vault,
   WalletCards,
@@ -77,6 +78,12 @@ export const MENU_LINKS: readonly Place[] = [
     label: "Demo",
     blurb: "Every feature with its newest real transactions on Hedera, and a test account to try it",
     icon: PlayCircle,
+  },
+  {
+    href: "/pitch",
+    label: "Pitch",
+    blurb: "Kakehiki in eight slides, with live numbers from Hedera",
+    icon: Presentation,
   },
   {
     href: "/house",
