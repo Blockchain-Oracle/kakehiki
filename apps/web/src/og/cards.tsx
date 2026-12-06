@@ -236,7 +236,8 @@ export function BoardCard({ rows }: { rows: BoardRow[] }) {
       <span style={{ fontSize: 28, color: C.ink2, marginTop: 8 }}>
         {`${KIND.news_trader.name}s this season, every decision on Hedera before it acts`}
       </span>
-      <div style={{ display: "flex", flexDirection: "column", flex: 1, justifyContent: "flex-end", gap: 14 }}>
+      {/* Rows sit under the heading; tied agents share a rank, as on the Agents page, and look alike. */}
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 48, gap: 14 }}>
         {top.map((r, i) => (
           <div
             key={r.agent.id}
@@ -246,11 +247,18 @@ export function BoardCard({ rows }: { rows: BoardRow[] }) {
               gap: 22,
               padding: "14px 24px",
               borderRadius: 20,
-              background: i === 0 ? C.surface2 : "transparent",
+              background: (r.rank ?? i + 1) === 1 ? C.surface2 : "transparent",
               border: `2px solid ${C.line}`,
             }}
           >
-            <span style={{ fontSize: 28, fontWeight: 600, width: 28, color: i === 0 ? C.accent : C.ink2 }}>
+            <span
+              style={{
+                fontSize: 28,
+                fontWeight: 600,
+                width: 28,
+                color: (r.rank ?? i + 1) === 1 ? C.accent : C.ink2,
+              }}
+            >
               {String(r.rank ?? i + 1)}
             </span>
             {/* biome-ignore lint/performance/noImgElement: satori draws plain img */}
