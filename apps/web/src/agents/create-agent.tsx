@@ -398,7 +398,8 @@ function StepBody({
 
 function KindStep({ draft, update }: { draft: AgentDraft; update: (patch: Partial<AgentDraft>) => void }) {
   return (
-    <div aria-label={CREATE.steps.kind} className="grid gap-3 sm:grid-cols-2">
+    <fieldset className="grid gap-3 sm:grid-cols-2">
+      <legend className="sr-only">{CREATE.steps.kind}</legend>
       {AGENT_KINDS.map((kind) => {
         const built = BUILT_KINDS.includes(kind);
         const chosen = draft.kind === kind;
@@ -427,7 +428,7 @@ function KindStep({ draft, update }: { draft: AgentDraft; update: (patch: Partia
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }
 
