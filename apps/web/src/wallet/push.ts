@@ -1,10 +1,39 @@
 "use client";
 
-import type { Network } from "@kakehiki/core";
+import { type Network, PUSH_DEFAULT_KINDS, type PushKind } from "@kakehiki/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { deviceSettings, useDeviceSettings } from "@/settings/store";
 
 export type PushState = "unsupported" | "denied" | "off" | "on" | "other-account";
+
+/** This device's choices, kept on its subscription so the worker writes each push for it. */
+export interface PushPrefs {
+  kinds: PushKind[];
+  hideAmounts: boolean;
+  tz: string;
+  quiet: boolean;
+}
+
+export const deviceZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+};
+
+/** iPhone and iPad Safari outside an installed web app: pushes need it added to the Home Screen first (iOS 16.4+). */
+export function needsHomeScreen(): boolean {
+  if (typeof window === "undefined") return false;
+  const ios =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+  const standalone =
+    window.matchMedia?.("(display-mode: standalone)").matches ||
+    (navigator as { standalone?: boolean }).standalone === true;
+  return ios && !standalone;
+}
 
 const supported = () =>
   typeof window !== "undefined" &&
@@ -36,22 +65,34 @@ export function usePush(account: string | null, network: Network) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const key = ["push", account, network] as const;
+  const key = useMemo(() => ["push", account, network] as const, [account, network]);
   const status = useQuery({
     queryKey: key,
     enabled: !!account,
-    queryFn: async (): Promise<PushState> => {
-      if (!supported()) return "unsupported";
-      if (Notification.permission === "denied") return "denied";
+    queryFn: async (): Promise<{ state: PushState; prefs: PushPrefs | null; endpoint: string | null }> => {
+      if (!supported()) return { state: "unsupported", prefs: null, endpoint: null };
+      if (Notification.permission === "denied") return { state: "denied", prefs: null, endpoint: null };
       const reg = await navigator.serviceWorker.getRegistration("/");
       const sub = await reg?.pushManager.getSubscription();
-      if (!sub) return "off";
+      if (!sub) return { state: "off", prefs: null, endpoint: null };
       const response = await fetch(`/api/push?endpoint=${encodeURIComponent(sub.endpoint)}`, {
         cache: "no-store",
       });
-      const body = (await response.json()) as { accounts: { net: string; account: string }[] };
-      if (body.accounts.some((a) => a.account === account && a.net === network)) return "on";
-      return body.accounts.length > 0 ? "other-account" : "off";
+      const body = (await response.json()) as {
+        accounts: ({ net: string; account: string } & PushPrefs)[];
+      };
+      const mine = body.accounts.find((a) => a.account === account && a.net === network);
+      if (mine)
+        return {
+          state: "on",
+          prefs: { kinds: mine.kinds, hideAmounts: mine.hideAmounts, tz: mine.tz, quiet: mine.quiet },
+          endpoint: sub.endpoint,
+        };
+      return {
+        state: body.accounts.length > 0 ? "other-account" : "off",
+        prefs: null,
+        endpoint: sub.endpoint,
+      };
     },
     staleTime: 30_000,
   });
@@ -79,7 +120,16 @@ export function usePush(account: string | null, network: Network) {
       const response = await fetch("/api/push", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ net: network, account, subscription: sub.toJSON() }),
+        body: JSON.stringify({
+          net: network,
+          account,
+          subscription: sub.toJSON(),
+          prefs: {
+            kinds: [...PUSH_DEFAULT_KINDS],
+            hideAmounts: deviceSettings.get().hideAmounts,
+            tz: deviceZone(),
+          },
+        }),
       });
       if (response.status === 401) throw new Error("Sign in with this wallet first");
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -115,5 +165,56 @@ export function usePush(account: string | null, network: Network) {
     }
   }, [queryClient, key]);
 
-  return { state: status.data ?? (supported() ? "off" : "unsupported"), pending, error, turnOn, turnOff };
+  /** Changes this device's choices; the switch moves at once and comes back if the server refuses. */
+  const setPrefs = useCallback(
+    async (change: Partial<PushPrefs>) => {
+      const endpoint = status.data?.endpoint;
+      const prefs = status.data?.prefs;
+      if (!endpoint || !prefs) return;
+      setError(null);
+      queryClient.setQueryData(key, { ...status.data, prefs: { ...prefs, ...change } });
+      const response = await fetch("/api/push", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint, prefs: { ...change, tz: deviceZone() } }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        setError(response?.status === 401 ? "Sign in with this wallet first" : "Couldn't save that");
+        await queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
+    [status.data, queryClient, key],
+  );
+
+  return {
+    state: status.data?.state ?? (supported() ? "off" : "unsupported"),
+    prefs: status.data?.prefs ?? null,
+    pending,
+    error,
+    turnOn,
+    turnOff,
+    setPrefs,
+  };
+}
+
+/**
+ * Asks for permission from inside the tap itself: iPhone shows the prompt only from a person's gesture, and the
+ * owner sign-in that comes next waits on the wallet, after which the gesture is gone.
+ */
+export function askNotificationPermission(): Promise<NotificationPermission> {
+  if (!supported()) return Promise.resolve("denied");
+  return Notification.requestPermission();
+}
+
+/** Hide amounts on this device carries to its pushes: the worker writes "amount hidden" when it is on. */
+export function usePushAmountsSync(push: ReturnType<typeof usePush>): void {
+  const { hideAmounts } = useDeviceSettings();
+  const tried = useRef<boolean | null>(null);
+  const current = push.prefs?.hideAmounts;
+  const { setPrefs } = push;
+  useEffect(() => {
+    if (current === undefined || current === hideAmounts || tried.current === hideAmounts) return;
+    tried.current = hideAmounts; // once per change: a refused save doesn't loop
+    void setPrefs({ hideAmounts });
+  }, [current, hideAmounts, setPrefs]);
 }

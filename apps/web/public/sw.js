@@ -3,7 +3,9 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-// A push carries { title, body, url, tag, ask?: { agentId, askId } }; an ask shows Approve and Decline.
+// A push carries { title, body, url, tag, kind, ask?, critical?, silent? }: an ask shows Approve and Decline; a
+// critical one (guardian risk) stays until touched and always rings; in quiet hours the rest arrive silently. Every
+// push shows a notification, even one that can't be read (the browser's rule for visible-only pushes).
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -16,8 +18,10 @@ self.addEventListener("push", (event) => {
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     tag: data.tag || undefined,
-    renotify: Boolean(data.tag),
-    requireInteraction: Boolean(data.ask),
+    renotify: Boolean(data.tag) && !data.silent,
+    requireInteraction: Boolean(data.ask || data.critical),
+    silent: Boolean(data.silent) && !data.critical,
+    vibrate: data.critical ? [200, 100, 200] : undefined,
     data: { url: data.url || "/", ask: data.ask || null },
     actions: data.ask
       ? [
