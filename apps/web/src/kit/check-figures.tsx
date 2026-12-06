@@ -12,6 +12,8 @@ export function CheckFigures({
   limit: string;
   pass?: boolean;
 }) {
+  // A record that kept only each check's name and result (to fit one HCS message) has no figures to show.
+  if (!value && !limit) return null;
   const word = /^[<>≤≥=]/.test(limit) || !/\d/.test(limit) ? "needs" : "limit";
   return (
     <span className="tabular-nums">
