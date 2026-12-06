@@ -333,7 +333,13 @@ export async function sendText(text: string, ctx: PageContext): Promise<void> {
   const id = newId();
   voice.addTurn({ id: `u-${id}`, role: "user", text, surface: "text" });
   // The tool in words while it works, read here the way the server will read it.
-  voice.set({ typing: true, label: voiceLabel(parseUtterance(text, [])), fix: null });
+  // A turn's own fix goes with it; the day's limit keeps its fix (it stands in for Start talking).
+  const atLimit = voice.get().phase === "limit";
+  voice.set({
+    typing: true,
+    label: voiceLabel(parseUtterance(text, [])),
+    ...(atLimit ? {} : { fix: null }),
+  });
   const live = liveCall();
   try {
     const history = voice
