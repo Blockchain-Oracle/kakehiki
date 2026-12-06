@@ -174,15 +174,18 @@ export function SignatureChips({ view, p }: { view: TreasuryView; p: ProposalVie
   );
 }
 
-/** How a settled proposal ended, in one line with its HashScan link. */
-export function Outcome({ view, p }: { view: TreasuryView; p: ProposalView }) {
+/**
+ * How a settled proposal ended, in one line with its HashScan link; `link={false}` where the page lists both of the
+ * proposal's links below it.
+ */
+export function Outcome({ view, p, link = true }: { view: TreasuryView; p: ProposalView; link?: boolean }) {
   const clock = useClock();
   const net: Network = view.net;
   if (p.state === "executed" && p.executedAtMs) {
     return (
       <span className="flex flex-wrap items-center gap-2 text-body-3 text-success">
         <Check className="size-4" /> {P.executed(clock.dateTime(p.executedAtMs))}
-        {p.executedTs ? (
+        {link && p.executedTs ? (
           <HashscanLink href={hashscanAt(net, p.executedTs)} quiet>
             {P.executedTx}
           </HashscanLink>

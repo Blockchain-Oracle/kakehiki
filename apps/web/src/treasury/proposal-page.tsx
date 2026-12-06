@@ -92,21 +92,28 @@ function Proposal({ view, p }: { view: TreasuryView; p: ProposalView }) {
               return (
                 <li
                   key={o.accountId}
-                  className="flex items-center gap-3 border-surface3 border-b px-4 py-3 last:border-b-0"
+                  className="flex items-start gap-3 border-surface3 border-b px-4 py-3 last:border-b-0 sm:items-center"
                 >
                   <AccountAvatar seed={o.accountId} size={32} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-body-2 text-neutral1 tabular-nums">{who(o.accountId, a.you)}</span>
-                    <span className="text-body-4 text-neutral2 tabular-nums">{o.accountId}</span>
-                  </span>
-                  {s ? (
-                    <span className="flex items-center gap-1.5 text-body-3 text-success">
-                      <Check className="size-4" /> {P.signedAt(clock.dateTime(s.atS * 1000))}
-                      {s.via === "evm" ? <span className="text-neutral2">· {P.viaEvm}</span> : null}
+                  {/* On a phone the signature drops under the account rather than sharing its line. */}
+                  <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="text-body-2 text-neutral1 tabular-nums">
+                        {who(o.accountId, a.you)}
+                      </span>
+                      {who(o.accountId, a.you) !== o.accountId ? (
+                        <span className="text-body-4 text-neutral2 tabular-nums">{o.accountId}</span>
+                      ) : null}
                     </span>
-                  ) : (
-                    <span className="text-body-3 text-neutral2">{P.notYet}</span>
-                  )}
+                    {s ? (
+                      <span className="flex flex-wrap items-center gap-x-1.5 text-body-3 text-success">
+                        <Check className="size-4 shrink-0" /> {P.signedAt(clock.dateTime(s.atS * 1000))}
+                        {s.via === "evm" ? <span className="text-neutral2">· {P.viaEvm}</span> : null}
+                      </span>
+                    ) : (
+                      <span className="text-body-3 text-neutral2">{P.notYet}</span>
+                    )}
+                  </span>
                 </li>
               );
             })}
@@ -122,7 +129,7 @@ function Proposal({ view, p }: { view: TreasuryView; p: ProposalView }) {
             <Actions view={view} p={p} a={a} more={stillNeeded(view, p)} unknown={unknown} />
           </>
         ) : (
-          <Outcome view={view} p={p} />
+          <Outcome view={view} p={p} link={false} />
         )}
         <div className="flex flex-wrap gap-x-4 gap-y-1 border-surface3 border-t pt-3">
           <HashscanLink href={hashscanTx(view.net, p.createTx)}>
