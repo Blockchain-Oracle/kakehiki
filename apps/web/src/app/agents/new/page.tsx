@@ -33,7 +33,9 @@ export default function NewAgentRoute({ searchParams }: { searchParams: Search }
 async function NewAgentLoader({ searchParams }: { searchParams: Search }) {
   const { copy, kind } = await searchParams;
   await connection();
-  const source = copy ? await agentRow(copy).catch(() => null) : null;
+  const row = copy ? await agentRow(copy).catch(() => null) : null;
+  // Only a kind people can make is copied: the House's own agent, for one, starts a fresh draft instead.
+  const source = row && (BUILT_KINDS as readonly string[]).includes(row.kind) ? row : null;
   const startKind = (AGENT_KINDS as readonly string[]).includes(kind ?? "")
     ? (kind as AgentDraft["kind"])
     : null;

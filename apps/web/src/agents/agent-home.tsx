@@ -1,6 +1,13 @@
 "use client";
 
-import { type Autonomy, CONDITIONS, ERC8004_IDENTITY, SEASON, USDC_DECIMALS } from "@kakehiki/core";
+import {
+  type Autonomy,
+  BUILT_KINDS,
+  CONDITIONS,
+  ERC8004_IDENTITY,
+  SEASON,
+  USDC_DECIMALS,
+} from "@kakehiki/core";
 import { useQuery } from "@tanstack/react-query";
 import {
   AudioLines,
@@ -332,10 +339,13 @@ function Header({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
             <Share2 aria-hidden />
             {HOME.share}
           </Button>
-          <ButtonLink emphasis="tertiary" size="small" href={`/agents/new?copy=${agent.id}`}>
-            <Copy aria-hidden />
-            {HOME.copy}
-          </ButtonLink>
+          {/* Copy only a kind people can make: the House's own agent has no Create agent kind. */}
+          {(BUILT_KINDS as readonly string[]).includes(agent.kind) ? (
+            <ButtonLink emphasis="tertiary" size="small" href={`/agents/new?copy=${agent.id}`}>
+              <Copy aria-hidden />
+              {HOME.copy}
+            </ButtonLink>
+          ) : null}
           {isOwner && !deleted ? (
             <MoreMenu
               items={[
