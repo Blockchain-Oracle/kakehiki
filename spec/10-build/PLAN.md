@@ -253,7 +253,7 @@ Each stage starts with checkpoint 1 (`context/acceptance/<stage>.md`, then a Cod
 
 ### S04 · Smart DCA and Order manager
 - [ ] `DcaScheduler` and `OrderVault` on testnet; SaucerSwap routers and order book clients **Open:** contracts live (`0.0.11754332`, `0.0.11754337`); testnet has no SaucerSwap order book, so only the `orderbook-testnet` condition shows (mainnet skipped, D71)
-- [ ] Smart DCA kind (sizing by price and volatility, skips with reasons); Order manager kind (place, move, cancel; venue on every order) **Open:** Order manager placed ×2 and moved ×1 on chain; DCA's first buy is due 02:00 UTC 7 Dec; no hand cancel yet
+- [ ] Smart DCA kind (sizing by price and volatility, skips with reasons); Order manager kind (place, move, cancel; venue on every order) **Open:** Order manager placed ×2 and moved ×1 on chain, and an order cancelled by hand from Portfolio (6 Dec 16:08, `S05-orders-cancel-by-hand-20261206T1608.md`); DCA's first buy is due 02:00 UTC 7 Dec
 - [x] Buys and Orders tabs; Orders in Portfolio with cancel by hand — **cancel by hand walked 6 Dec 16:08 UTC on kakehiki.xyz** (`context/acceptance/runs/S05-orders-cancel-by-hand-20261206T1608.md`): test account `0.0.11764694` made Order manager Bidder7 (`0.0.11764994`, Ask me first, $1 an order) through the Create steps and signed its USDC limit and vault grant; Check now → its ask "Buy $1.00 at $0.05009" → approved → the agent placed it (`0xc3967380…6a56`); Portfolio → Orders → Cancel → `OrderVault.cancel` from the owner (`0x94c0448a…3434`, SUCCESS); the row moved to This week as "Cancelled by you" and the 1 USDC came back (3.0 USDC)
 - **Journeys:** saver runs Smart DCA; order manager moves an order (trace rows 10–11)
 - **Requirements:** R38, R44, R45, R46.
@@ -285,13 +285,13 @@ Each stage starts with checkpoint 1 (`context/acceptance/<stage>.md`, then a Cod
 ### S08 · Away and everywhere
 - [ ] Push for every remaining kind (results, weekly summary) with Settings opt-ins **Open:** a real push on a device
 - [x] API v1 and MCP server (read and draft, API keys per network) — **done**: `/api/v1`, `openapi.json`, `rounds` 200; `mcp.kakehiki.xyz/health` 200; run `context/acceptance/runs/mcp-2026-12-060612.md` (its call `0.0.11737744@1796537457.178310633` succeeded on RoundBook); keys per network (`kk_test_…`)
-- [ ] Portfolio and Activity complete, Collect all, "While you were away"; Settings complete; Export my data; Forget me **Export walked 6 Dec 16:03 UTC** (the test account's Settings → Data; `/api/me/export` 200, `kakehiki-testnet-0.0.11764694-2026-12-06.json`, 7.5 KB: account, 2 activity rows, 1 agent, 1 decision, 2 memory entries; read in the page, not saved as a download). **Open:** walks of Forget me (not on this account: it would delete the Treasury run's records) and While you were away
+- [ ] Portfolio and Activity complete, Collect all, "While you were away"; Settings complete; Export my data; Forget me **Export walked 6 Dec 16:03 UTC** (the test account's Settings → Data; `/api/me/export` 200, `kakehiki-testnet-0.0.11764694-2026-12-06.json`, 7.5 KB: account, 2 activity rows, 1 agent, 1 decision, 2 memory entries; read in the page, not saved as a download). **Open:** walks of Forget me (not on this account: it would delete the Treasury run's records) and While you were away (shown on the first visit after 8 h or more away, `apps/web/src/shell/presence.tsx`: the test account's first chance is 7 Dec 00:10 UTC)
 - **Journeys:** outside developer drafts a trade; returning user; forget me (trace rows 15, 17, 18)
 - **Requirements:** R30 (developer experience), R47, R52 and R57 (outside agents as counterparties), R59 (partly: MCP and `llms.txt`).
 - **Done when:** a push opens the waiting ask on a phone, an MCP client drafts a trade that a key signs, and Forget me lists what stays on Hedera.
 
 ### S09 · Mainnet
-- [ ] Deploy every contract to mainnet; seed the vault ($50); Morpho market with lending liquidity; house agents with budgets
+- [ ] Deploy every contract to mainnet; seed the vault ($50); Morpho market with lending liquidity; house agents with budgets **Not for this submission** (D71, Abu 6 Dec 15:10 UTC: record and submit on testnet; mainnet after)
 - [ ] Pay with HBAR (A2); mainnet limits shown everywhere; ERC-8004 mainnet line
 - [ ] Before the deploy, Abu decides the mainnet spread and caps from testnet volume: a round with positions costs the House ≈ $0.06–0.07 in proofs, payouts and HCS, and 2.5¢ on $1 earns ≈ $0.048, so books are positive from ≈ $1.50 staked per round (Codex S01 pre-mortem; `acceptance/S01.md` "Open for Abu"); re-measure HBAR ties over a full day (spike.md #17)
 - **Journeys:** trader on mainnet with HashPack; pay with HBAR (trace rows 3, 5)
