@@ -320,7 +320,11 @@ export async function readBoard(
   const stats = await statsFor(rows, window, season);
   const list = rows.map((row) => ({ agent: toView(row), stats: stats.get(row.id) as AgentStats }));
   // A News trader ranks by return, then calibration, drawdown, win rate; a DeFi job by its own measure (D12).
-  const job = kind === "smart_dca" || kind === "order_manager" || kind === "liquidation_guardian";
+  const job =
+    kind === "smart_dca" ||
+    kind === "order_manager" ||
+    kind === "liquidation_guardian" ||
+    kind === "treasury";
   const key = (s: AgentStats) =>
     job
       ? [s.ranked ? 0 : 1, -(s.measure?.value ?? -1), -(s.measure?.samples ?? 0), -s.decisions]

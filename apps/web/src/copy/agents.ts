@@ -117,7 +117,11 @@ export const AGENTS = {
     active: "Last active",
     spent: "Spent",
     liquidated: "Liquidated",
+    moved: "Moved",
+    driftBack: "Drift back",
   },
+  driftBackHint: "Points of USDC share its executed swaps brought back toward the owners' target",
+  driftPts: (pts: number) => `${pts >= 0 ? "" : "−"}${Math.abs(pts).toFixed(1)} pts`,
   measureHint: "Season result on its budget, after every call it made",
   /** Each DeFi job kind's own measure, its column and the line under each value. */
   kindMeasure: {
@@ -135,6 +139,11 @@ export const AGENTS = {
       column: "Rescued",
       hint: "Its repays and top-ups that lifted the loan's health back over its trigger: more is better",
       sub: (n: number) => (n === 1 ? "1 rescue" : `${n} rescues`),
+    },
+    treasury: {
+      column: "Executed",
+      hint: "The share of its settled proposals the owners signed and ran: more is better",
+      sub: (n: number) => (n === 1 ? "1 proposed" : `${n} proposed`),
     },
   },
   brierHint: "Brier score of its stated chances: lower is better calibrated",
@@ -323,6 +332,7 @@ export const CREATE = {
   },
   publish: {
     autonomy: "How much may it do?",
+    ownersSign: "Owners sign",
     autoNeeds: (n: number) => `Needs ${n} decisions on record first`,
     cost: "Its account, topic, picture, profile and ERC-8004 registration cost about $0.20 in HBAR, paid by Kakehiki.",
     button: "Publish",
@@ -334,6 +344,8 @@ export const CREATE = {
         "Kakehiki makes its account and writes its identity to Hedera; then you sign its USDC limit and open its plan on DcaScheduler.",
       order_manager:
         "Kakehiki makes its account and writes its identity to Hedera; then you sign its USDC limit and its grant on the order vault.",
+      treasury:
+        "Kakehiki makes its account and writes its identity to Hedera, then attaches it to your treasury. You sign nothing now: the owners sign each move it proposes.",
     } as Record<string, string>,
     confirm: "Publish",
     failed: "Couldn't publish",
@@ -343,6 +355,8 @@ export const CREATE = {
       news_trader: "It checks the news and prices every minute.",
       smart_dca: "Its plan is on Hedera: it buys once a period, and a Hedera schedule buys if it misses one.",
       order_manager: "Its grant is on the order vault: it places its first orders on its next wake.",
+      treasury:
+        "It reads the treasury's mix every 5 minutes and proposes a swap when it drifts past your trigger; owners sign every move.",
     } as Record<string, string>,
   },
   errors: {
@@ -354,6 +368,9 @@ export const CREATE = {
     "kind-not-built": "That kind arrives with its stage",
     "no-deployment": "Kakehiki isn't live on this network yet",
     "bad-request": "Something in the draft isn't right",
+    "treasury-not-found": "That treasury isn't listed here · pick one from Treasury",
+    "treasury-not-owner": "Only this treasury's owners can give it an agent",
+    "treasury-has-agent": "This treasury already has a Treasury agent · stop or delete it first",
   } as Record<string, string>,
 } as const;
 
@@ -370,6 +387,7 @@ export const PUBLISHING = {
     erc8004Mainnet: "ERC-8004 has no mainnet registry yet · its ID is its HCS-14 ID",
     allowance: "Your spending limit for its calls",
     policy: "Its limits, on chain",
+    treasury: (account: string) => `Attached to treasury ${account}`,
     live: "Live",
   },
   byUs: "Kakehiki",

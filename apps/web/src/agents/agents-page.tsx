@@ -296,6 +296,8 @@ function measureOf(row: BoardRow): { value: number | null; sub: string } {
       value: s.measure?.value ?? null,
       sub: AGENTS.kindMeasure.liquidation_guardian.sub(s.measure?.samples ?? 0),
     };
+  if (row.agent.kind === "treasury")
+    return { value: s.measure?.value ?? null, sub: AGENTS.kindMeasure.treasury.sub(s.measure?.samples ?? 0) };
   return { value: s.returnPct, sub: signedUsd(s.pnlUsd) };
 }
 
@@ -345,8 +347,11 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
   // guardian also by what it spent and the liquidations its loan suffered (D12).
   const trader = kind === "news_trader";
   const guardian = kind === "liquidation_guardian";
+  const treasury = kind === "treasury";
+  // A share (rescued, executed) reads as a plain percent; a return or a price edge as signed.
+  const share = guardian || treasury;
   const head =
-    kind === "smart_dca" || kind === "order_manager" || kind === "liquidation_guardian"
+    kind === "smart_dca" || kind === "order_manager" || kind === "liquidation_guardian" || kind === "treasury"
       ? { label: AGENTS.kindMeasure[kind].column, hint: AGENTS.kindMeasure[kind].hint }
       : { label: AGENTS.columns.measure, hint: AGENTS.measureHint };
   const [now, setNow] = useState(0);
@@ -381,6 +386,20 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
                 </th>
                 <th scope="col" className="hidden w-28 text-right font-normal md:table-cell">
                   {AGENTS.columns.liquidated}
+                </th>
+              </>
+            ) : null}
+            {treasury ? (
+              <>
+                <th scope="col" className="hidden w-24 text-right font-normal sm:table-cell">
+                  {AGENTS.columns.moved}
+                </th>
+                <th
+                  scope="col"
+                  className="hidden w-28 text-right font-normal md:table-cell"
+                  title={AGENTS.driftBackHint}
+                >
+                  {AGENTS.columns.driftBack}
                 </th>
               </>
             ) : null}
@@ -446,7 +465,7 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
                 <td
                   className={cn(
                     "text-right text-body-2 tabular-nums",
-                    guardian
+                    share
                       ? "text-neutral1"
                       : (m.value ?? 0) > 0
                         ? "text-success"
@@ -457,7 +476,7 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
                 >
                   {m.value === null
                     ? "–"
-                    : guardian
+                    : share
                       ? `${Math.round(m.value * 100)}%`
                       : `${m.value >= 0 ? "+" : ""}${pct(m.value)}`}
                   <span className="block whitespace-nowrap text-body-4 text-neutral2">{m.sub}</span>
@@ -474,6 +493,16 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
                     </td>
                     <td className="hidden text-right text-body-3 text-neutral1 tabular-nums md:table-cell">
                       {s.measure?.liquidations ?? 0}
+                    </td>
+                  </>
+                ) : null}
+                {treasury ? (
+                  <>
+                    <td className="hidden text-right text-body-3 text-neutral1 tabular-nums sm:table-cell">
+                      {formatUsdRounded(s.measure?.volumeUsd ?? 0)}
+                    </td>
+                    <td className="hidden text-right text-body-3 text-neutral1 tabular-nums md:table-cell">
+                      {AGENTS.driftPts(s.measure?.driftBackPts ?? 0)}
                     </td>
                   </>
                 ) : null}

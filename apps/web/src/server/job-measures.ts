@@ -5,6 +5,8 @@
  *   decision that placed it), weighted by size.
  * - Liquidation guardian: the share of its repays and top-ups that lifted the loan's health back over its trigger,
  *   with the loan's liquidations beside it.
+ * - Treasury agent: the share of its settled proposals the owners signed and ran, with what they moved and the drift
+ *   (points of USDC share off the owners' target) each executed swap brought back, from its decision records.
  * Positive is better for all. Cached for a minute per agent: boards and homes read it often, the chain changes slowly.
  */
 import { hbarStats } from "@kakehiki/agents";
@@ -31,6 +33,9 @@ export interface KindMeasure {
   hbar: number;
   /** A guardian's loan liquidated this week. */
   liquidations?: number;
+  /** A Treasury agent's executed proposals, and the points of drift from its owners' target they brought back. */
+  executed?: number;
+  driftBackPts?: number;
 }
 
 const TTL_MS = 60_000;
@@ -45,7 +50,11 @@ export async function jobMeasures(
   await Promise.all(
     rows
       .filter(
-        (r) => r.kind === "smart_dca" || r.kind === "order_manager" || r.kind === "liquidation_guardian",
+        (r) =>
+          r.kind === "smart_dca" ||
+          r.kind === "order_manager" ||
+          r.kind === "liquidation_guardian" ||
+          r.kind === "treasury",
       )
       .map(async (row) => {
         const hit = cache.get(row.id);
@@ -57,13 +66,70 @@ export async function jobMeasures(
           ? dcaMeasure(row, nowMs)
           : row.kind === "order_manager"
             ? ordersMeasure(row, nowMs)
-            : guardianMeasure(row, nowMs)
+            : row.kind === "treasury"
+              ? treasuryMeasure(row)
+              : guardianMeasure(row, nowMs)
         ).catch(() => EMPTY);
         cache.set(row.id, { atMs: nowMs, measure });
         out.set(row.id, measure);
       }),
   );
   return out;
+}
+
+type ProposalRow = typeof schema.treasuryProposals.$inferSelect;
+
+/** A swap proposal's dollars and HBAR, at the quote it was made at. */
+function swapSize(p: ProposalRow): { usd: number; hbar: number } {
+  if (p.move.kind !== "swap") return { usd: 0, hbar: 0 };
+  const price = p.quote?.usdPerHbar ?? 0;
+  if (p.move.from === "USDC") {
+    const usd = Number(p.move.amountIn) / 1e6;
+    return { usd, hbar: price > 0 ? usd / price : 0 };
+  }
+  const hbar = Number(p.move.amountIn) / 1e8;
+  return { usd: hbar * price, hbar };
+}
+
+async function treasuryMeasure(row: AgentRow): Promise<KindMeasure> {
+  const proposals = await db()
+    .select()
+    .from(schema.treasuryProposals)
+    .where(eq(schema.treasuryProposals.agentId, row.id));
+  if (!proposals.length) return EMPTY;
+  const settled = proposals.filter((p) => p.state !== "waiting");
+  const executed = proposals.filter((p) => p.state === "executed");
+  const seqs = executed.flatMap((p) => (p.decisionSeq === null ? [] : [p.decisionSeq]));
+  const decided = seqs.length
+    ? await db()
+        .select({ n: schema.decisions.n, inputs: schema.decisions.inputs })
+        .from(schema.decisions)
+        .where(and(eq(schema.decisions.agentId, row.id), inArray(schema.decisions.n, seqs)))
+    : [];
+  // Each executed swap's drift before (its decision's share) less after (the share it aimed for), in points.
+  let driftBackPts = 0;
+  for (const d of decided) {
+    const i = d.inputs as {
+      terms?: { targetUsdcPct?: number };
+      plan?: { sharePct?: number | null; pick?: { kind?: string; shareAfter?: number } | null };
+    };
+    const target = i.terms?.targetUsdcPct;
+    const before = i.plan?.sharePct;
+    const after = i.plan?.pick?.kind === "swap" ? i.plan.pick.shareAfter : undefined;
+    if (target === undefined || before == null || after === undefined) continue;
+    driftBackPts += Math.abs(before - target) - Math.abs(after - target);
+  }
+  const moved = executed.map(swapSize);
+  return {
+    value: settled.length ? executed.length / settled.length : null,
+    mine: null,
+    benchmark: null,
+    samples: proposals.length,
+    volumeUsd: moved.reduce((sum, m) => sum + m.usd, 0),
+    hbar: moved.reduce((sum, m) => sum + m.hbar, 0),
+    executed: executed.length,
+    driftBackPts,
+  };
 }
 
 async function guardianMeasure(row: AgentRow, nowMs: number): Promise<KindMeasure> {
