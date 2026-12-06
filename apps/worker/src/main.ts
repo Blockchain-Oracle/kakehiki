@@ -11,6 +11,7 @@ import { EvmSigner } from "@kakehiki/hedera";
 import { Reconciler } from "./activity/reconciler";
 import { DecisionLog } from "./agents/decisions";
 import { HouseAgents } from "./agents/house-agents";
+import { HouseGuardian } from "./agents/house-guardian";
 import { Journal } from "./agents/journal";
 import { hasMasterKey } from "./agents/keys";
 import { MarketView } from "./agents/market-view";
@@ -174,6 +175,13 @@ for (const network of NETWORKS) {
     account: role.accountId,
     backlog: signer.backlog,
   });
+
+  // The House's Liquidation guardian on its own Morpho loan: the House signs its guard with the keeper's signer.
+  if (agentsRole && hasMasterKey()) {
+    const houseGuardian = new HouseGuardian(db, network, role, signer);
+    stops.push(every(POLICY_EVERY_MS, () => houseGuardian.tick()));
+    health.sections[`house-guardian:${network}`] = () => ({ lastError: houseGuardian.lastError });
+  }
 
   const sweeps = new SweepScheduler(db, market, role);
   stops.push(every(SWEEPS_EVERY_MS, () => sweeps.tick()));

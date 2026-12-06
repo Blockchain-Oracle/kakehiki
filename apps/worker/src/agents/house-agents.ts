@@ -257,6 +257,8 @@ export class HouseAgents {
         and(
           eq(schema.agents.net, this.network),
           eq(schema.agents.isHouse, true),
+          // Its own: the House Guardian belongs to the House account and signs in `HouseGuardian`.
+          eq(schema.agents.ownerAccount, this.role.accountId),
           eq(schema.agents.state, "publishing"),
           gte(schema.agents.publishStep, POLICY_STEP),
         ),
