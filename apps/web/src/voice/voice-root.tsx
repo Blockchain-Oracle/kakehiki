@@ -66,8 +66,12 @@ function useChips(ctx: PageContext, opened: string | null): { chips: readonly st
   const title = row && opened === row.id ? V.talkTo(row.name) : V.orbTitle;
   const C = ctx.account ? V.chips : V.visitorChips;
   if (ctx.onScreen && row) {
+    const talking = opened === row.id;
+    const owns = !!ctx.account && row.owner === ctx.account;
+    if (talking && (row.isHouse || owns))
+      return { chips: row.isHouse ? V.talkChips.house : V.talkChips.owner, title };
     if (row.isHouse) return { chips: V.visitorChips.houseAgent(row.name), title };
-    if (ctx.account && row.owner === ctx.account) return { chips: V.chips.agent(row.name), title };
+    if (owns) return { chips: V.chips.agent(row.name), title };
     return { chips: V.visitorChips.agents, title };
   }
   const series = pathname.match(SERIES_PATH);
@@ -90,6 +94,7 @@ function useChips(ctx: PageContext, opened: string | null): { chips: readonly st
 export function VoiceRoot() {
   const ctx = usePageContext();
   const v = useVoice();
+  const pathname = usePathname();
   const { chips, title } = useChips(ctx, v.agentId);
   const { requestSwitch } = useNetworkSwitch();
   const queryClient = useQueryClient();
@@ -121,6 +126,14 @@ export function VoiceRoot() {
     const live = liveCall();
     if (live) void post(live, { action: "page", ...ctx }).catch(() => {});
   }, [ctx]);
+
+  // "Talk to {name}" lasts while its call does or its page is open: away from it with no call, the panel is
+  // Kakehiki's again, with the page's own chips (the nav orb never opens it for an agent).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: v.phase re-checks when a call ends (liveCall() goes null)
+  useEffect(() => {
+    if (!v.agentId || liveCall()) return;
+    if (pathname.match(AGENT_PATH)?.[1] !== v.agentId) voice.set({ agentId: null });
+  }, [v.agentId, v.phase, pathname]);
 
   // A "Switch to Mainnet" card is done once the switch lands.
   useEffect(() => {

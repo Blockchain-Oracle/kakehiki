@@ -55,7 +55,7 @@ const EXPLAIN_LINK = {
     href: `/markets/btc/${cadence ?? "5m"}?tab=about#series-history`,
     label: L.round,
   }),
-  guardian: () => ({ href: "/borrow", label: L.guardian }),
+  guardian: () => ({ href: "/borrow#guardian", label: L.guardian }),
   treasury: () => ({ href: "/treasury", label: L.treasury }),
   records: () => ({ href: "/house?tab=decisions#house-records", label: L.records }),
   network: () => ({ href: "?panel=network", label: L.network }),
@@ -213,7 +213,7 @@ export async function answerFact(
           collateralHbar: p.collateralHbar,
           guardian: view.guardian?.id ?? null,
         },
-        { href: "/borrow", label: L.loan },
+        { href: "/portfolio/borrow", label: L.loan },
       );
     }
     case "agent-status":

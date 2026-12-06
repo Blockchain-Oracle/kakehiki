@@ -3,11 +3,12 @@
 import { condition, hoursToNextUtcDay, type Network, VOICE } from "@kakehiki/core";
 import { ArrowUp, Check, ChevronRight, Mic, MicOff, PhoneOff, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { HOME } from "@/copy/agents";
 import { BORROW_FMT } from "@/copy/borrow";
 import { VOICE_COPY as V } from "@/copy/voice";
+import { SYSTEM } from "@/copy/web";
 import { formatUsdRounded } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -15,6 +16,7 @@ import { HashscanLink } from "@/kit/hashscan-link";
 import { IconButton } from "@/kit/icon-button";
 import { TokenLogo } from "@/kit/token-logo";
 import { useMediaQuery } from "@/kit/use-media-query";
+import { useOnline } from "@/live/online";
 import type { VoiceCard, VoiceLink } from "@/server/voice/turn";
 import { useMoney } from "@/settings/use-money";
 import { useShell } from "@/shell/shell-state";
@@ -66,6 +68,8 @@ export function VoicePanel({
     v.phase === "connecting" || v.phase === "listening" || v.phase === "thinking" || v.phase === "speaking";
   const hasTurns = v.turns.length > 0 || !!v.hearing;
   const compact = hasTurns && (sheet || !live);
+  // Offline, Start talking and send say so and wait, as the ticket's actions do.
+  const online = useOnline();
   const focusType = () => inputRef.current?.focus();
 
   // The newest turn stays in view.
@@ -119,13 +123,13 @@ export function VoicePanel({
         <div className="flex items-center gap-3 px-4 pb-3">
           <Orb state={v} small />
           <StateLine v={v} net={ctx.net} compact speakingShown={!!speakingId} />
-          <Controls v={v} ctx={ctx} live={live} focusType={focusType} compact />
+          <Controls v={v} ctx={ctx} live={live} online={online} focusType={focusType} compact />
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 px-5 pt-2 pb-4">
           <Orb state={v} />
           <StateLine v={v} net={ctx.net} speakingShown={!!speakingId} />
-          <Controls v={v} ctx={ctx} live={live} focusType={focusType} />
+          <Controls v={v} ctx={ctx} live={live} online={online} focusType={focusType} />
         </div>
       )}
 
@@ -145,7 +149,7 @@ export function VoicePanel({
                 <CardView key={t.id} card={t.card} />
               )
             ) : (
-              <Bubble key={t.id} turn={t} speaking={t.id === speakingId} ctx={ctx} />
+              <Bubble key={t.id} turn={t} speaking={t.id === speakingId} ctx={ctx} focusType={focusType} />
             ),
           )
         )}
@@ -168,7 +172,7 @@ export function VoicePanel({
           onChip={(text) => void sendText(text, ctx)}
         />
       ) : null}
-      <Composer ctx={ctx} inputRef={inputRef} disabled={v.typing} divided={!hasTurns} />
+      <Composer ctx={ctx} inputRef={inputRef} disabled={v.typing} online={online} divided={!hasTurns} />
     </section>
   );
 }
@@ -296,7 +300,7 @@ function StateLine({
         "max-w-full",
         compact
           ? "min-w-0 flex-1 text-left text-body-3 line-clamp-3"
-          : "min-h-10 text-center text-body-2 line-clamp-3",
+          : "min-h-10 text-balance text-center text-body-2 line-clamp-3",
         tone,
       )}
       aria-live="polite"
@@ -311,12 +315,14 @@ function Controls({
   v,
   ctx,
   live,
+  online,
   focusType,
   compact = false,
 }: {
   v: VoiceState;
   ctx: PageContext;
   live: boolean;
+  online: boolean;
   focusType: () => void;
   compact?: boolean;
 }) {
@@ -346,11 +352,15 @@ function Controls({
       <Button
         size={compact ? "small" : "medium"}
         onClick={() => void startVoice(ctx)}
-        disabled={v.phase === "limit"}
+        disabled={v.phase === "limit" || !online}
         className="shrink-0"
       >
         <Mic />
-        {v.phase === "ended" ? V.startAgain : V.start}
+        {online
+          ? v.phase === "ended"
+            ? V.startAgain
+            : V.start
+          : SYSTEM.offlineAction(v.phase === "ended" ? V.startAgain : V.start)}
       </Button>
     );
   const round = compact ? "size-10 [&_svg]:size-4" : "size-12 [&_svg]:size-5";
@@ -414,7 +424,8 @@ function ChipRow({
 }) {
   if (chips.length === 0) return null;
   return (
-    <div className="flex gap-2 overflow-x-auto border-surface3 border-t px-4 pt-3 [scrollbar-width:none]">
+    // Sideways on a phone; at desktop widths it wraps, so no chip sits past an edge a mouse can't scroll.
+    <div className="flex gap-2 overflow-x-auto border-surface3 border-t px-4 pt-3 [scrollbar-width:none] md:flex-wrap md:overflow-visible">
       {chips.map((chip) => (
         <button
           key={chip}
@@ -443,8 +454,20 @@ function UserBubble({ text, pending }: { text: string; pending?: boolean }) {
   );
 }
 
-function Bubble({ turn, speaking, ctx }: { turn: VoiceTurn; speaking: boolean; ctx: PageContext }) {
+function Bubble({
+  turn,
+  speaking,
+  ctx,
+  focusType,
+}: {
+  turn: VoiceTurn;
+  speaking: boolean;
+  ctx: PageContext;
+  focusType: () => void;
+}) {
+  const runFix = useRunFix(focusType);
   if (turn.role === "user") return <UserBubble text={turn.text} />;
+  const fix = turn.fix?.fixCopy ? turn.fix : null;
   return (
     <div
       className={cn(
@@ -459,14 +482,31 @@ function Bubble({ turn, speaking, ctx }: { turn: VoiceTurn; speaking: boolean; c
           {V.retry}
         </Button>
       ) : null}
+      {fix ? (
+        <Button
+          size="xsmall"
+          variant={fix.fix === "connect" ? "branded" : "default"}
+          emphasis={fix.fix === "connect" ? "primary" : "secondary"}
+          onClick={() => runFix(fix.fix)}
+        >
+          {fix.fixCopy}
+        </Button>
+      ) : null}
     </div>
   );
 }
 
+/** "How a round works" is written for BTC; on a series page it opens that page's own asset at the cadence asked. */
+function onScreenSeries(href: string, pathname: string): string {
+  const here = pathname.match(/^\/markets\/(btc|eth|hbar)\/(5m|15m)/);
+  return here ? href.replace(/^\/markets\/btc\//, `/markets/${here[1]}/`) : href;
+}
+
 function AnswerLink({ link }: { link: VoiceLink }) {
+  const pathname = usePathname();
   return (
     <Link
-      href={link.href}
+      href={onScreenSeries(link.href, pathname)}
       className="flex items-center gap-0.5 text-body-4 text-neutral2 transition-colors duration-100 hover:text-neutral1 [&_svg]:size-3.5"
     >
       {link.label}
@@ -613,7 +653,8 @@ function useRunFix(focusType: () => void) {
     if (fix === "connect") openPanel();
     else if (fix === "step:focus-chat") focusType();
     else if (fix.startsWith("place:")) router.push(fix.slice("place:".length));
-    voice.set({ fix: null });
+    // The day's limit keeps its fix until a connected wallet or a new day lifts it (the day is read again).
+    if (voice.get().phase !== "limit") voice.set({ fix: null });
   };
 }
 
@@ -639,11 +680,13 @@ function Composer({
   ctx,
   inputRef,
   disabled,
+  online,
   divided,
 }: {
   ctx: PageContext;
   inputRef: React.RefObject<HTMLInputElement | null>;
   disabled: boolean;
+  online: boolean;
   /** A rule above it when nothing (the chips row) sits between it and the list. */
   divided: boolean;
 }) {
@@ -651,7 +694,7 @@ function Composer({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const value = text.trim();
-    if (!value || disabled) return;
+    if (!value || disabled || !online) return;
     setText("");
     void sendText(value, ctx);
   };
@@ -665,11 +708,16 @@ function Composer({
         value={text}
         onChange={(e) => setText(e.target.value)}
         maxLength={400}
-        placeholder={V.typeHere}
+        placeholder={online ? V.typeHere : SYSTEM.offlineAction(V.typeHere)}
         aria-label={V.typeHere}
         className="h-10 min-w-0 flex-1 rounded-12 bg-surface2 px-3 text-body-3 text-neutral1 outline-none placeholder:text-neutral2 focus-visible:ring-2 focus-visible:ring-neutral3"
       />
-      <IconButton size="small" type="submit" label={V.send} disabled={!text.trim() || disabled}>
+      <IconButton
+        size="small"
+        type="submit"
+        label={online ? V.send : SYSTEM.offlineAction(V.send)}
+        disabled={!text.trim() || disabled || !online}
+      >
         <ArrowUp />
       </IconButton>
     </form>

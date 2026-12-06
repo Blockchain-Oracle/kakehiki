@@ -433,7 +433,8 @@ export function GuardianCard({
   const { guard, guardian, position } = view;
   const live = guard && (guard.untilS === 0 || nowMs === 0 || guard.untilS * 1000 > nowMs);
   return (
-    <section className="flex flex-col gap-3 rounded-20 border border-surface3 p-5">
+    // Voice's "Borrow and its guardian" answer links here.
+    <section id="guardian" className="flex scroll-mt-20 flex-col gap-3 rounded-20 border border-surface3 p-5">
       <h2 className="flex items-center gap-2 text-subheading-2 text-neutral1">
         <ShieldCheck className="size-4 text-neutral2" /> {C.guardian.title}
       </h2>

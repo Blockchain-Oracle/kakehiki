@@ -76,6 +76,11 @@ export const VOICE_COPY = {
     treasury: ["What's waiting for me to sign?", "What's my balance?", "What's HBAR doing?"],
     portfolio: ["What are my calls?", "What's my balance?", "How's my guardian?"],
   },
+  /** Under "Talk to {name}" the chips speak to the agent, the way its page's Ask box does. */
+  talkChips: {
+    owner: ["What did you do last?", "Why did you skip today?", "Pause for now"],
+    house: ["What did you do last?", "Why did you skip today?", "How do records work?"],
+  },
   visitorChips: {
     home: ["What's BTC doing?", "What is a 5-minute round?", "What is the House?"],
     markets: ["What's ETH doing?", "How does a round work?", "How do records work?"],
@@ -184,7 +189,7 @@ export const VOICE_COPY = {
           : cadence === "5m"
             ? "A 5-minute round runs from one five-minute mark on the clock to the next"
             : "A round runs 5 or 15 minutes on the clock"
-      } and asks one thing: does the price end at or above where it started? A right side pays $1 a share, Up wins a tie, and both prices come from the Supra oracle on chain.`,
+      } and asks one thing: does the price end at or above where it started? A right side pays $1 a share.`,
     guardian: BORROW_COPY.guardian.noneBody,
     treasury: `${TREASURY_COPY.sub} The ${KIND.treasury.name} ${KIND.treasury.line.toLowerCase()}.`,
     records:
