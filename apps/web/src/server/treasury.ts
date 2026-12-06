@@ -229,6 +229,13 @@ export async function refreshProposal(
     .set(patch)
     .where(eq(schema.treasuryProposals.id, row.id))
     .returning();
+  // An owner change that ran: the treasury's seats follow its new key, as the mirror will show it.
+  if (state === "executed" && row.move.kind === "owners" && row.move.accounts) {
+    await db()
+      .update(schema.treasuries)
+      .set({ owners: row.move.accounts, threshold: row.move.threshold, updatedAt: new Date() })
+      .where(eq(schema.treasuries.id, row.treasuryId));
+  }
   return updated ?? { ...row, ...patch };
 }
 
@@ -352,6 +359,24 @@ export async function listTreasuries(net: Network, account: EntityId): Promise<T
   );
 }
 
+/** The account behind each key of an owner change: a current owner's, or one of the accounts the proposer named. */
+async function ownersOfKeys(
+  net: Network,
+  keys: readonly string[],
+  current: readonly TreasuryOwner[],
+  named: readonly EntityId[],
+): Promise<TreasuryOwner[] | undefined> {
+  const checked = await Promise.all(named.slice(0, 8).map((a) => checkOwner(net, a)));
+  const pool = [...current, ...checked.flatMap((c) => (c.ok ? [c.owner] : []))];
+  const out: TreasuryOwner[] = [];
+  for (const key of keys) {
+    const owner = pool.find((o) => o.key.toLowerCase() === key.toLowerCase());
+    if (!owner) return undefined;
+    out.push(owner);
+  }
+  return out;
+}
+
 export type ProposeError = "no-treasury" | "not-mirrored" | "failed" | "wrong-payer" | "exists";
 
 /**
@@ -362,6 +387,8 @@ export async function registerProposal(
   net: Network,
   treasuryAccount: string,
   txId: string,
+  /** For an owner change: the accounts the new key list is made of (each checked against its key here). */
+  newOwners: readonly EntityId[] = [],
 ): Promise<{ ok: true; scheduleId: EntityId } | { ok: false; error: ProposeError; detail?: string }> {
   const treasury = await treasuryRow(net, treasuryAccount);
   if (!treasury) return { ok: false, error: "no-treasury" };
@@ -372,7 +399,9 @@ export async function registerProposal(
   const view = await mirrored(() => readSchedule(net, created.scheduleId as string));
   if (!view) return { ok: false, error: "not-mirrored" };
   if (view.payer !== treasury.accountId) return { ok: false, error: "wrong-payer" };
-  const move = decodeMove(net, treasury.accountId as EntityId, view.body);
+  let move = decodeMove(net, treasury.accountId as EntityId, view.body);
+  if (move.kind === "owners")
+    move = { ...move, accounts: await ownersOfKeys(net, move.keys, treasury.owners, newOwners) };
   const jobs = jobsOf(net);
   const prices = move.kind === "swap" && jobs ? await jobPrices(net, jobs).catch(() => null) : null;
   const inserted = await db()

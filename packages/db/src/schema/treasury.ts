@@ -61,7 +61,7 @@ export const treasuryProposals = pgTable(
     memo: text().notNull().default(""),
     /** The account that paid for and signed the `ScheduleCreate`. */
     proposedBy: text("proposed_by").notNull(),
-    /** When an agent proposed it: the agent and its decision's number on its topic. */
+    /** When an agent proposed it: the agent and its decision's number (`/agents/<id>/decisions/<n>`). */
     agentId: uuid("agent_id"),
     decisionSeq: integer("decision_seq"),
     createTx: text("create_tx").notNull(),

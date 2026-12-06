@@ -29,6 +29,8 @@ export const TREASURY = {
   swapGas: 1_900_000,
   /** The least out a swap accepts: the oracle's price less this, fixed when it is proposed. */
   slippageBps: 100,
+  /** HBAR a proposal by hand leaves in the treasury, for the fee of the move it schedules (≈ 0.8 HBAR for a swap). */
+  keepHbar: 1,
   /** A USDC → HBAR swap needs the treasury's allowance to the router: proposed at this, in dollars, when short. */
   defaultAllowanceUsd: 50,
 } as const;
@@ -84,7 +86,13 @@ export type ProposalMove =
       deadlineS: number;
     }
   | { kind: "allowance"; spender: EntityId; units: string }
-  | { kind: "owners"; keys: string[]; threshold: number }
+  | {
+      kind: "owners";
+      keys: string[];
+      threshold: number;
+      /** The accounts behind those keys, each checked on the mirror when the proposal was listed. */
+      accounts?: TreasuryOwner[];
+    }
   | { kind: "unknown"; why: string };
 
 /** An owner's signature on a proposal: natively (`ScheduleSign` or the create) or from an EVM wallet (HIP-755). */

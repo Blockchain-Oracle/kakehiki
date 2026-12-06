@@ -61,6 +61,7 @@ export async function treasuryKey(
   account: EntityId,
 ): Promise<{ threshold: number; keys: string[]; autoAssociations: number } | null> {
   const found = await mirrorGet(network, `/accounts/${account}`, accountKeySchema);
+  // biome-ignore lint/complexity/useOptionalChain: the explicit check narrows `found.key` for the decode below
   if (!found?.key || found.key._type !== "ProtobufEncoded") return null;
   const t = thresholdOf(proto.Key.decode(Buffer.from(found.key.key, "hex")));
   return t ? { ...t, autoAssociations: found.max_automatic_token_associations ?? 0 } : null;

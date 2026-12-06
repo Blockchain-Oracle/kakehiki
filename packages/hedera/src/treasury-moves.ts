@@ -21,6 +21,11 @@ import { saucerRouterAbi } from "./saucerswap";
 
 type Sdk = typeof Hiero;
 
+/** `signSchedule()` (HIP-755): sent to a schedule's own address, it adds the caller's ECDSA key to its signatures. */
+export const SIGN_SCHEDULE_DATA: Hex = "0x06d15889";
+/** Measured 36,348 gas on testnet (S06 evidence); used when the relay can't estimate for this account. */
+export const SIGN_SCHEDULE_GAS = 60_000;
+
 const USDC_UNITS = 1_000_000;
 const TINYBARS = 100_000_000;
 

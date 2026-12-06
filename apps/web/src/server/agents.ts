@@ -57,6 +57,8 @@ export interface AgentView {
   orders: AgentDraft["orders"] | null;
   /** A Liquidation guardian's terms as its owner set them (its guard on Hedera comes with its budget). */
   guardian: AgentDraft["guardian"] | null;
+  /** A Treasury agent's treasury and terms as its owner set them. */
+  treasury: AgentDraft["treasury"] | null;
   copiedFrom: string | null;
   createdAtMs: number;
   deletedAtMs: number | null;
@@ -99,6 +101,7 @@ export function toView(row: AgentRow): AgentView {
     dca: (s.dca as AgentDraft["dca"] | undefined) ?? null,
     orders: (s.orders as AgentDraft["orders"] | undefined) ?? null,
     guardian: (s.guardian as AgentDraft["guardian"] | undefined) ?? null,
+    treasury: (s.treasury as AgentDraft["treasury"] | undefined) ?? null,
     copiedFrom: row.copiedFrom,
     createdAtMs: row.createdAt.getTime(),
     deletedAtMs: row.deletedAt?.getTime() ?? null,
