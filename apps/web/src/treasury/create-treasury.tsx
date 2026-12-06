@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { TREASURY_COPY as T } from "@/copy/treasury";
+import { PORTFOLIO } from "@/copy/web";
 import { FlowStatus } from "@/flow/flow-status";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { formatHbar, toUnits } from "@/format";
@@ -116,9 +117,12 @@ export function CreateTreasury() {
     return (
       <Shell step={0}>
         <div className="flex flex-col items-start gap-3 rounded-20 border border-surface3 p-6">
-          <p className="text-subheading-1 text-neutral1">{T.visitor.title}</p>
+          <span className="flex flex-col gap-1">
+            <p className="text-subheading-1 text-neutral1">{N.visitor}</p>
+            <p className="text-body-3 text-neutral2">{N.visitorBody}</p>
+          </span>
           <Button variant="branded" onClick={() => openPanel()}>
-            {T.create}
+            {PORTFOLIO.getStarted}
           </Button>
         </div>
       </Shell>

@@ -43,6 +43,8 @@ export const TREASURY_COPY = {
   /** Create stepper (`/treasury/new`). */
   new: {
     title: "Create a treasury",
+    visitor: "Connect to create a treasury",
+    visitorBody: "You hold the first seat and pay the fee to make it; a test account works too.",
     steps: ["Name", "Owners", "Threshold", "Cancel key", "Review"] as const,
     back: "Back",
     next: "Continue",
