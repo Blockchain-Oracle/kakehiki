@@ -114,6 +114,13 @@ export const DCA_COPY = {
       "Each period's backstop run keeps only the gas it used; the rest comes back when the plan stops.",
     stopTitle: "Stop the plan",
     history: "This week",
+    overview: {
+      cost: (p: string) => `Its average cost ${p}`,
+      average: (p: string) => `7-day average ${p}`,
+      none: "No buys yet: its measure starts with its first",
+      hbar: "HBAR bought",
+      decisions: "Decisions",
+    },
   },
 } as const;
 
@@ -204,6 +211,14 @@ export const ORDERS_COPY = {
     withdrawTitle: "Take your HBAR back",
     withdrawBody: (hbar: string) =>
       `${hbar} HBAR comes back to your wallet. Its sell orders already placed keep theirs; it can't place new sells until you leave more.`,
+    overview: {
+      fill: (p: string) => `Its average fill ${p}`,
+      placed: (p: string) => `price when placed ${p}`,
+      none: "No fills yet: its measure starts with its first",
+      volume: "Filled",
+      hbar: "HBAR moved",
+      filled: "Orders filled",
+    },
     cancelTitle: "Cancel this order",
     cancelBody:
       "What's left of it comes straight back to your wallet. The agent may place a new one on its next wake.",

@@ -78,6 +78,19 @@ export const AGENTS = {
     active: "Last active",
   },
   measureHint: "Season result on its budget, after every call it made",
+  /** Each DeFi job kind's own measure, its column and the line under each value. */
+  kindMeasure: {
+    smart_dca: {
+      column: "vs average",
+      hint: "How far its average cost is under the 7-day average HBAR price: more is better",
+      sub: (cost: string) => `avg cost ${cost}`,
+    },
+    order_manager: {
+      column: "Fill vs placed",
+      hint: "Its average fill against HBAR's price when each order was first placed: more is better",
+      sub: (n: number) => `${n} filled`,
+    },
+  },
   brierHint: "Brier score of its stated chances: lower is better calibrated",
   unranked: (min: number, n: number) => `Ranked after ${min} decisions · ${n} so far`,
   unrankedHeading: (min: number) => `Not ranked yet · ranked after ${min} decisions`,

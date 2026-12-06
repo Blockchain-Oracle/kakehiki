@@ -43,7 +43,7 @@ import {
   useMemoryEdit,
 } from "./api";
 import { AgentSideLimits } from "./create-agent";
-import { BuysTab, JobRules, OrdersTab } from "./job-tabs";
+import { BuysTab, JobOverview, JobRules, OrdersTab } from "./job-tabs";
 import { prepareRevokePolicy, prepareSetPolicy } from "./policy";
 import { isJobAgent } from "./publish-jobs";
 import { PUBLISH_STEPS_COUNT, PublishProgress } from "./publish-progress";
@@ -555,7 +555,13 @@ function Overview({
   };
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3 rounded-20 border border-surface3 p-5">
+      {isJobAgent(agent) ? <JobOverview agent={agent} stats={s ?? null} /> : null}
+      <div
+        className={cn(
+          "flex flex-col gap-3 rounded-20 border border-surface3 p-5",
+          isJobAgent(agent) && "hidden",
+        )}
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
             <span className="text-body-3 text-neutral2">{HOME.stats.result}</span>
@@ -574,7 +580,7 @@ function Overview({
           <Sparkline points={s?.spark ?? [0, 0]} className="h-16 w-48" />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4", isJobAgent(agent) && "hidden")}>
         <Stat
           label={HOME.stats.brier}
           value={s?.brier === null || !s ? "–" : s.brier.toFixed(3)}

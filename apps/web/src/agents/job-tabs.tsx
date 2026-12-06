@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { Mark } from "@/components/brand/Logo";
-import { AUTONOMY_COPY, ENFORCER, HOME } from "@/copy/agents";
+import { AGENTS, AUTONOMY_COPY, ENFORCER, HOME } from "@/copy/agents";
 import { DCA_COPY, fmt, ORDERS_COPY } from "@/copy/jobs";
 import { FlowStatus } from "@/flow/flow-status";
 import { useMoneyAction } from "@/flow/use-money-action";
@@ -23,7 +23,7 @@ import type { JobView } from "@/server/jobs";
 import { useConnections } from "@/wallet/active-account";
 import { hashscanContract, hashscanTx, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
-import { type AgentView, agentKeys, pictureUrl, useBudget, useJob } from "./api";
+import { type AgentStats, type AgentView, agentKeys, pictureUrl, useBudget, useJob } from "./api";
 import { prepareAddGas, prepareCancelOrder, prepareStopDca, prepareWithdrawHbar } from "./jobs-sign";
 
 type DcaJob = Extract<JobView, { kind: "smart_dca" }>;
@@ -893,5 +893,55 @@ export function JobRules({ agent }: { agent: AgentView }) {
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * The Overview's headline for a Smart DCA or Order manager agent: its own measure (D12) in place of a trader's return,
+ * then what it bought or filled, its decisions and what its thinking cost.
+ */
+export function JobOverview({ agent, stats }: { agent: AgentView; stats: AgentStats | null }) {
+  const m = stats?.measure ?? null;
+  const dca = agent.kind === "smart_dca";
+  const words = dca ? AGENTS.kindMeasure.smart_dca : AGENTS.kindMeasure.order_manager;
+  const value = m?.value ?? null;
+  return (
+    <>
+      <div className="flex flex-col gap-1 rounded-20 border border-surface3 p-5">
+        <span className="text-body-3 text-neutral2">{words.hint}</span>
+        <span
+          className={cn(
+            "text-heading-2 tabular-nums",
+            value === null ? "text-neutral2" : value >= 0 ? "text-success" : "text-critical",
+          )}
+        >
+          {value === null ? "–" : `${value >= 0 ? "+" : "−"}${(Math.abs(value) * 100).toFixed(2)}%`}
+        </span>
+        <span className="text-body-3 text-neutral2">
+          {m?.mine && m.benchmark
+            ? dca
+              ? `${DCA_COPY.home.overview.cost(price(m.mine))} · ${DCA_COPY.home.overview.average(price(m.benchmark))}`
+              : `${ORDERS_COPY.home.overview.fill(price(m.mine))} · ${ORDERS_COPY.home.overview.placed(price(m.benchmark))}`
+            : dca
+              ? DCA_COPY.home.overview.none
+              : ORDERS_COPY.home.overview.none}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <MiniStat
+          label={dca ? DCA_COPY.home.stats.spent : ORDERS_COPY.home.overview.volume}
+          value={formatUsd(m?.volumeUsd ?? 0)}
+        />
+        <MiniStat
+          label={dca ? DCA_COPY.home.overview.hbar : ORDERS_COPY.home.overview.hbar}
+          value={`${hbar(m?.hbar ?? 0)} HBAR`}
+        />
+        <MiniStat
+          label={dca ? DCA_COPY.home.stats.buys : ORDERS_COPY.home.overview.filled}
+          value={String(m?.samples ?? 0)}
+        />
+        <MiniStat label={DCA_COPY.home.overview.decisions} value={String(stats?.decisions ?? 0)} />
+      </div>
+    </>
   );
 }

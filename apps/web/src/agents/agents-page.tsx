@@ -277,8 +277,24 @@ function Leaderboard({
   );
 }
 
+/** The number a row is ranked by: a News trader's return, a DeFi job's own measure (D12), with the line under it. */
+function measureOf(row: BoardRow): { value: number | null; sub: string } {
+  const s = row.stats;
+  if (row.agent.kind === "smart_dca")
+    return {
+      value: s.measure?.value ?? null,
+      sub: s.measure?.mine ? AGENTS.kindMeasure.smart_dca.sub(`$${s.measure.mine.toFixed(5)}`) : "–",
+    };
+  if (row.agent.kind === "order_manager")
+    return {
+      value: s.measure?.value ?? null,
+      sub: AGENTS.kindMeasure.order_manager.sub(s.measure?.samples ?? 0),
+    };
+  return { value: s.returnPct, sub: signedUsd(s.pnlUsd) };
+}
+
 function PodiumCard({ row, place }: { row: BoardRow; place: 1 | 2 | 3 }) {
-  const ret = row.stats.returnPct;
+  const ret = measureOf(row).value;
   return (
     <li className={cn("flex", place === 1 ? "sm:-translate-y-0" : "")}>
       <Link
@@ -318,6 +334,11 @@ function PodiumCard({ row, place }: { row: BoardRow; place: 1 | 2 | 3 }) {
 }
 
 function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
+  const kind = rows[0]?.agent.kind;
+  const head =
+    kind === "smart_dca" || kind === "order_manager"
+      ? { label: AGENTS.kindMeasure[kind].column, hint: AGENTS.kindMeasure[kind].hint }
+      : { label: AGENTS.columns.measure, hint: AGENTS.measureHint };
   const [now, setNow] = useState(0);
   useEffect(() => setNow(Date.now()), []);
   return (
@@ -331,8 +352,8 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
             <th scope="col" className="font-normal">
               {AGENTS.columns.agent}
             </th>
-            <th scope="col" className="w-24 text-right font-normal" title={AGENTS.measureHint}>
-              {AGENTS.columns.measure}
+            <th scope="col" className="w-24 text-right font-normal" title={head.hint}>
+              {head.label}
             </th>
             <th
               scope="col"
@@ -355,6 +376,7 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
         <tbody>
           {rows.map((row) => {
             const s = row.stats;
+            const m = measureOf(row);
             return (
               <tr
                 key={row.agent.id}
@@ -400,15 +422,15 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
                 <td
                   className={cn(
                     "text-right text-body-2 tabular-nums",
-                    (s.returnPct ?? 0) > 0
+                    (m.value ?? 0) > 0
                       ? "text-success"
-                      : (s.returnPct ?? 0) < 0
+                      : (m.value ?? 0) < 0
                         ? "text-critical"
                         : "text-neutral1",
                   )}
                 >
-                  {s.returnPct === null ? "–" : `${s.returnPct >= 0 ? "+" : ""}${pct(s.returnPct)}`}
-                  <span className="block text-body-4 text-neutral2">{signedUsd(s.pnlUsd)}</span>
+                  {m.value === null ? "–" : `${m.value >= 0 ? "+" : ""}${pct(m.value)}`}
+                  <span className="block text-body-4 text-neutral2">{m.sub}</span>
                 </td>
                 <td className="hidden text-right text-body-3 text-neutral1 tabular-nums md:table-cell">
                   {s.brier === null ? "–" : s.brier.toFixed(3)}
