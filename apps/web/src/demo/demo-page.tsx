@@ -19,6 +19,7 @@ import { useNetworkSwitch } from "@/shell/network-switch";
 import { useShell } from "@/shell/shell-state";
 import { useConnections } from "@/wallet/active-account";
 import { chooseTestAccount } from "@/wallet/connect";
+import { useTestOffer } from "@/wallet/test-offer";
 
 /**
  * /demo: what to try first, then every feature as a section with its newest real transactions on Hedera, each
@@ -126,10 +127,11 @@ function TryIt() {
   const { all } = useConnections();
   const hasTest = all.some((a) => a.source === "test");
   const testnet = network === "testnet";
+  const testOffer = useTestOffer(testnet && !hasTest);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        {testnet && !hasTest ? <StartTestAccount /> : null}
+        {testnet && !hasTest ? <StartTestAccount closed={testOffer.closed} /> : null}
         {testnet ? null : <ToTestnet />}
         <ButtonLink
           href="/markets"
@@ -141,7 +143,7 @@ function TryIt() {
       </div>
       {testnet ? (
         hasTest ? null : (
-          <p className="text-body-4 text-neutral2">{DEMO.tryHint}</p>
+          <p className="text-body-4 text-neutral2">{testOffer.closed ? testOffer.why : DEMO.tryHint}</p>
         )
       ) : (
         <p className="text-body-4 text-neutral2">{DEMO.tryTestnetOnly}</p>
@@ -150,7 +152,7 @@ function TryIt() {
   );
 }
 
-function StartTestAccount() {
+function StartTestAccount({ closed }: { closed: boolean }) {
   const { setTestAccountOpen } = useShell();
   const start = () => {
     if (chooseTestAccount()) {
@@ -160,7 +162,7 @@ function StartTestAccount() {
     setTestAccountOpen(true);
   };
   return (
-    <Button variant="branded" onClick={start}>
+    <Button variant="branded" disabled={closed} onClick={start}>
       {DEMO.try}
     </Button>
   );
@@ -253,10 +255,11 @@ function NoAccounts() {
   const { network } = useDeviceSettings();
   const { all } = useConnections();
   const canStart = network === "testnet" && !all.some((a) => a.source === "test");
+  const testOffer = useTestOffer(canStart);
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-      <p className="text-body-3 text-neutral2">{DEMO.noneAccounts}</p>
-      {canStart ? <StartTestAccount /> : null}
+      <p className="text-body-3 text-neutral2">{testOffer.closed ? testOffer.why : DEMO.noneAccounts}</p>
+      {canStart ? <StartTestAccount closed={testOffer.closed} /> : null}
     </div>
   );
 }

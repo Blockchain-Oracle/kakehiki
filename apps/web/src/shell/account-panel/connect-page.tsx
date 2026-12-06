@@ -20,6 +20,7 @@ import {
   useWalletOptions,
   type WalletOption,
 } from "@/wallet/connect";
+import { useTestOffer } from "@/wallet/test-offer";
 import { useShell } from "../shell-state";
 import { LegalLine } from "./legal-line";
 
@@ -43,6 +44,7 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
       : option.kind === "install" || !sessionLive,
   );
   const offerTest = network === "testnet" && !all.some((account) => account.source === "test");
+  const testOffer = useTestOffer(offerTest);
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<WalletOption | null>(null);
 
@@ -138,12 +140,21 @@ export function ConnectPage({ embedded = false }: { embedded?: boolean } = {}) {
             {CONNECT.or}
             <span className="h-px flex-1 bg-surface3" />
           </div>
-          <Button variant="branded" emphasis="secondary" fill disabled={!online} onClick={chooseTest}>
+          <Button
+            variant="branded"
+            emphasis="secondary"
+            fill
+            disabled={!online || testOffer.closed}
+            onClick={chooseTest}
+          >
             {CONNECT.testAccount}
             <span className="font-normal opacity-80">
               · {online ? CONNECT.testAccountHint : SYSTEM.offline}
             </span>
           </Button>
+          {testOffer.closed ? (
+            <p className="mt-2 text-center text-body-4 text-neutral2">{testOffer.why}</p>
+          ) : null}
         </>
       ) : null}
       {embedded ? null : (
