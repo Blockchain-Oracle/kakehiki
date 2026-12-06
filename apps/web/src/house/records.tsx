@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { HOUSE, MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
+import { CheckFigures } from "@/kit/check-figures";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
@@ -422,9 +423,7 @@ function DecisionRow({ net, d }: { net: Network; d: TopicDecision }) {
             {d.checks.map((c) => (
               <li key={c.name} className="flex flex-wrap justify-between gap-x-3 tabular-nums">
                 <span className="text-neutral2">{c.name}</span>
-                <span className={c.pass ? "text-neutral1" : "text-critical"}>
-                  {c.value} <span className="text-neutral2">({c.limit})</span>
-                </span>
+                <CheckFigures value={c.value} limit={c.limit} pass={c.pass} />
               </li>
             ))}
           </ul>

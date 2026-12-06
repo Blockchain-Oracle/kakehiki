@@ -22,6 +22,7 @@ import { Mark } from "@/components/brand/Logo";
 import { CREATE, ENFORCER } from "@/copy/agents";
 import { DCA_COPY, fmt, ORDERS_COPY } from "@/copy/jobs";
 import { formatUsd } from "@/format";
+import { CheckFigures } from "@/kit/check-figures";
 import { cn } from "@/kit/cn";
 import { useLive } from "@/live/stream";
 import { readUsdcAllowance } from "@/wallet/mirror";
@@ -800,9 +801,7 @@ export function JobTestResult({ result, costUsd }: { result: JobTestRead; costUs
                 <span className="text-neutral2">
                   {c.name} · {ENFORCER.gate}
                 </span>
-                <span className={c.pass ? "text-neutral1" : "text-critical"}>
-                  {c.value} <span className="text-neutral2">({c.limit})</span>
-                </span>
+                <CheckFigures value={c.value} limit={c.limit} pass={c.pass} />
               </li>
             ))}
           </ul>

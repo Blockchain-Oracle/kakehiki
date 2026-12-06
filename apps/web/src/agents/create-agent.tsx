@@ -18,6 +18,7 @@ import { AGENTS, AUTONOMY_COPY, CREATE, ENFORCER, KIND, PERSONA_COPY, personaCop
 import { DCA_COPY, fmt, GUARDIAN_COPY, ORDERS_COPY } from "@/copy/jobs";
 import { formatUsd } from "@/format";
 import { Button } from "@/kit/button";
+import { CheckFigures } from "@/kit/check-figures";
 import { cn } from "@/kit/cn";
 import { Modal } from "@/kit/sheet";
 import { useLive } from "@/live/stream";
@@ -1262,9 +1263,7 @@ export function TestResult({ result, costUsd }: { result: TestReadResult; costUs
               <span className="text-neutral2">
                 {c.name} · {ENFORCER[c.enforcer]}
               </span>
-              <span className={c.pass ? "text-neutral1" : "text-critical"}>
-                {c.value} <span className="text-neutral2">({c.limit})</span>
-              </span>
+              <CheckFigures value={c.value} limit={c.limit} pass={c.pass} />
             </li>
           ))}
         </ul>

@@ -21,6 +21,7 @@ import { TREASURY_AGENT_COPY as T } from "@/copy/jobs";
 import { formatUsd, formatUsdRounded } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { ButtonLink } from "@/kit/button";
+import { CheckFigures } from "@/kit/check-figures";
 import { cn } from "@/kit/cn";
 import { RetryNote } from "@/kit/states";
 import { type TreasuryCard, useTreasuries } from "@/treasury/api";
@@ -451,9 +452,7 @@ export function TreasuryTestResult({
             {plan.checks.map((c) => (
               <li key={c.name} className="flex flex-wrap justify-between gap-x-3">
                 <span className="text-neutral1">{c.name}</span>
-                <span className={c.pass ? "text-neutral2" : "text-warning-ink"}>
-                  {c.value} · {c.limit}
-                </span>
+                <CheckFigures value={c.value} limit={c.limit} pass={c.pass} />
               </li>
             ))}
           </ul>

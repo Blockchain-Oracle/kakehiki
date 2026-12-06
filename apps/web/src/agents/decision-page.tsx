@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { DECISION, ENFORCER, HOME } from "@/copy/agents";
 import { Button, ButtonLink } from "@/kit/button";
+import { CheckFigures } from "@/kit/check-figures";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { RetryNote, RowsSkeleton } from "@/kit/states";
@@ -35,7 +36,7 @@ type Saw = {
     | { kind: "owner" }
     | { kind: "schedule" }
   )[];
-  verdict?: { why: string; chance: number; rejected?: string[]; headlines?: string[]; action: string };
+  verdict?: { why: string; chance?: number; rejected?: string[]; headlines?: string[]; action: string };
   enforcers?: (keyof typeof ENFORCER)[];
   condition?: string | null;
 };
@@ -92,14 +93,15 @@ export function DecisionPage({
       <Header agent={agent} d={d} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <SawCard agent={agent} saw={saw} />
+          <SawCard saw={saw} />
           <WeighedCard d={d} saw={saw} />
           <ChecksCard d={d} saw={saw} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <DidCard agent={agent} d={d} />
           <ThinkingCard d={d} />
-          <GradeCard d={d} />
+          {/* Only a call on a round has a next-day grade; a DeFi job's result is its transaction above. */}
+          {d.grade || d.roundKey ? <GradeCard d={d} /> : null}
           <ProofCard agent={agent} d={d} />
         </div>
       </div>
@@ -156,11 +158,119 @@ function Card({ title, children, aside }: { title: string; children: ReactNode; 
   );
 }
 
-function SawCard({ agent, saw }: { agent: AgentView; saw: Saw }) {
+/** The inputs a DeFi job records (worker `agents/jobs.ts`, `treasury-job.ts`); every field is optional across kinds. */
+type JobInputs = {
+  intent?: { why?: string };
+  prices?: { oraclePrice?: number; poolPrice?: number; gapBps?: number };
+  stats?: {
+    lastClose?: number;
+    average?: number;
+    averageDays?: number;
+    move1hBps?: number;
+    move24hBps?: number;
+    vol24h?: number;
+  };
+  position?: {
+    health?: number | null;
+    debtUsd?: number;
+    collateralHbar?: number;
+    liquidationPrice?: number | null;
+  };
+  guard?: { trigger?: number; target?: number; perActionUsd?: number; budgetLeftUsd?: number };
+  holdings?: {
+    usdcHeld?: number;
+    usdcAllowed?: number;
+    whbarHeld?: number;
+    whbarAllowed?: number;
+    hbar?: number;
+    usdc?: number;
+  };
+  plan?: {
+    sharePct?: number | null;
+    driftPts?: number;
+    totalUsd?: number;
+    pick?: { kind?: string; usd?: number; hbar?: number; healthAfter?: number } | null;
+  };
+  proposal?: { offAveragePct?: number; volatility?: string; mul?: number; usd?: number };
+};
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const usd = (v: number) => `$${v.toFixed(2)}`;
+const hbarPrice = (v: number) => `$${v.toFixed(5)}`;
+
+/** A DeFi job's inputs as labelled figures and its plan in one line; empty for a round call. */
+function jobSaw(i: JobInputs): { plan: string | null; facts: { label: string; value: string }[] } {
+  const J = DECISION.job;
+  const facts: { label: string; value: string }[] = [];
+  const add = (label: string, value: string | null) => {
+    if (value !== null) facts.push({ label, value });
+  };
+  const { prices: p, stats: st, position: pos, guard: g, holdings: h, plan, proposal: pr } = i;
+  if (pos) {
+    add(J.health, isNum(pos.health) ? pos.health.toFixed(2) : null);
+    add(J.debt, isNum(pos.debtUsd) ? usd(pos.debtUsd) : null);
+    add(J.collateral, isNum(pos.collateralHbar) ? `${pos.collateralHbar} HBAR` : null);
+    add(J.liquidation, isNum(pos.liquidationPrice) ? hbarPrice(pos.liquidationPrice) : null);
+  }
+  if (g) {
+    add(J.trigger, isNum(g.trigger) ? g.trigger.toFixed(2) : null);
+    add(J.target, isNum(g.target) ? g.target.toFixed(2) : null);
+    add(J.perAction, isNum(g.perActionUsd) ? usd(g.perActionUsd) : null);
+    add(J.budgetLeft, isNum(g.budgetLeftUsd) ? usd(g.budgetLeftUsd) : null);
+  }
+  if (h) {
+    if (isNum(h.usdcHeld))
+      add(J.usdc, `${usd(h.usdcHeld)}${isNum(h.usdcAllowed) ? ` · ${J.allowed(usd(h.usdcAllowed))}` : ""}`);
+    if (isNum(h.whbarHeld) && (h.whbarHeld > 0 || (h.whbarAllowed ?? 0) > 0))
+      add(
+        J.whbar,
+        `${h.whbarHeld.toFixed(2)}${isNum(h.whbarAllowed) ? ` · ${J.allowed(h.whbarAllowed.toFixed(2))}` : ""}`,
+      );
+    add(J.treasuryHbar, isNum(h.hbar) ? `${h.hbar.toFixed(2)} HBAR` : null);
+    add(J.treasuryUsdc, isNum(h.usdc) ? usd(h.usdc) : null);
+  }
+  if (plan) {
+    add(J.total, isNum(plan.totalUsd) ? usd(plan.totalUsd) : null);
+    add(J.share, isNum(plan.sharePct) ? `${plan.sharePct.toFixed(1)}%` : null);
+    add(J.drift, isNum(plan.driftPts) && isNum(plan.sharePct) ? `${plan.driftPts.toFixed(1)} pts` : null);
+  }
+  if (pr) {
+    add(
+      J.offAverage,
+      isNum(pr.offAveragePct) ? `${pr.offAveragePct > 0 ? "+" : ""}${pr.offAveragePct.toFixed(1)}%` : null,
+    );
+    add(J.volatility, pr.volatility ?? null);
+    add(J.size, isNum(pr.usd) ? `${usd(pr.usd)}${isNum(pr.mul) ? ` (${pr.mul}×)` : ""}` : null);
+  }
+  if (p) {
+    add(J.oracle, isNum(p.oraclePrice) ? hbarPrice(p.oraclePrice) : null);
+    add(J.pool, isNum(p.poolPrice) ? hbarPrice(p.poolPrice) : null);
+    add(J.gap, isNum(p.gapBps) ? `${(p.gapBps / 100).toFixed(2)}%` : null);
+  }
+  if (st) {
+    add(J.lastClose, isNum(st.lastClose) ? hbarPrice(st.lastClose) : null);
+    add(J.average(st.averageDays ?? 7), isNum(st.average) ? hbarPrice(st.average) : null);
+    add(J.move1h, isNum(st.move1hBps) ? bps(st.move1hBps) : null);
+    add(J.move24h, isNum(st.move24hBps) ? bps(st.move24hBps) : null);
+    add(J.vol, isNum(st.vol24h) ? `${(st.vol24h * 100).toFixed(1)}%` : null);
+  }
+  const pick = plan?.pick;
+  const planLine = i.intent?.why
+    ? i.intent.why
+    : pick && isNum(pick.healthAfter)
+      ? pick.kind === "top_up"
+        ? J.topUp((pick.hbar ?? 0).toFixed(2), pick.healthAfter.toFixed(2))
+        : J.repay(usd(pick.usd ?? 0), pick.healthAfter.toFixed(2))
+      : null;
+  return { plan: planLine, facts };
+}
+
+function SawCard({ saw }: { saw: Saw }) {
   const clock = useClock();
   const assets = saw.ctx?.assets ?? [];
   const headlines = saw.ctx?.headlines ?? [];
   const used = new Set(saw.verdict?.headlines ?? []);
+  const job = jobSaw(saw as JobInputs);
   const triggerLine = (saw.triggers ?? [])
     .map((t) =>
       t.kind === "move"
@@ -227,10 +337,25 @@ function SawCard({ agent, saw }: { agent: AgentView; saw: Saw }) {
           ))}
         </ul>
       ) : null}
-      {assets.length === 0 && headlines.length === 0 ? (
+      {job.plan ? (
+        <p className="text-body-2 text-neutral1">
+          <span className="text-neutral2">{DECISION.job.plan}: </span>
+          {job.plan}
+        </p>
+      ) : null}
+      {job.facts.length > 0 ? (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-body-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+          {job.facts.map((f) => (
+            <div key={f.label} className="contents">
+              <dt className="text-neutral2">{f.label}</dt>
+              <dd className="text-neutral1 tabular-nums">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {assets.length === 0 && headlines.length === 0 && job.facts.length === 0 && !job.plan ? (
         <p className="text-body-3 text-neutral2">{DECISION.none}</p>
       ) : null}
-      {agent.isHouse ? null : null}
     </Card>
   );
 }
@@ -242,7 +367,9 @@ function WeighedCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
       {saw.verdict ? (
         <p className="text-body-2 text-neutral1">
           {saw.verdict.why}
-          <span className="text-neutral2"> · {pct(saw.verdict.chance, 0)} chance</span>
+          {Number.isFinite(saw.verdict.chance) ? (
+            <span className="text-neutral2"> · {pct(saw.verdict.chance ?? 0, 0)} chance</span>
+          ) : null}
         </p>
       ) : (
         <p className="text-body-3 text-neutral2">{d.model ? DECISION.none : DECISION.noModel}</p>
@@ -290,8 +417,8 @@ function ChecksCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
                   )}
                 </span>
                 <span className="text-body-2 text-neutral1">{c.name}</span>
-                <span className="text-body-3 text-neutral2 tabular-nums">
-                  {c.value} of {c.limit}
+                <span className="text-body-3">
+                  <CheckFigures value={c.value} limit={c.limit} pass={c.pass} />
                 </span>
                 {who ? (
                   <span className="ml-auto rounded-8 bg-surface2 px-1.5 py-0.5 text-button-4 text-neutral2">

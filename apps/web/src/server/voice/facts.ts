@@ -15,6 +15,7 @@ import {
 import { latestPrices, myPositions } from "@kakehiki/db";
 import { walletBalances } from "@kakehiki/hedera";
 import type { Hex } from "viem";
+import { decisionTitle } from "@/agents/format";
 import { BORROW_FMT } from "@/copy/borrow";
 import { VOICE_COPY } from "@/copy/voice";
 import { formatHbar, formatUsdRounded } from "@/format";
@@ -232,7 +233,7 @@ export async function answerFact(
           return answer(`${row.name} hasn't decided anything yet.`, { fact: "agent-last", agentId: row.id });
         const why = d.why.length > 220 ? `${d.why.slice(0, 217).replace(/\s+\S*$/, "")}…` : d.why;
         return answer(
-          `${row.name}'s last decision, ${ago(d.atMs, nowMs)}: ${d.action}. ${why}`,
+          `${row.name}'s last decision, ${ago(d.atMs, nowMs)}: ${decisionTitle(d)}. ${why}`,
           { fact: "agent-last", agentId: row.id, n: d.n },
           { href: `/agents/${row.id}?tab=decisions`, label: L.agent(row.name) },
         );
