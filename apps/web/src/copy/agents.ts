@@ -330,6 +330,8 @@ export const HOME = {
     memory: "Memory",
     rules: "Rules",
     calls: "Calls",
+    buys: "Buys",
+    orders: "Orders",
     identity: "Identity",
   },
   owner: "Owner",

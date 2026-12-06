@@ -43,11 +43,19 @@ import {
   useMemoryEdit,
 } from "./api";
 import { AgentSideLimits } from "./create-agent";
+import { BuysTab, JobRules, OrdersTab } from "./job-tabs";
 import { prepareRevokePolicy, prepareSetPolicy } from "./policy";
+import { isJobAgent } from "./publish-jobs";
 import { PUBLISH_STEPS_COUNT, PublishProgress } from "./publish-progress";
 
-const TABS = ["overview", "decisions", "memory", "rules", "calls", "identity"] as const;
+const TABS = ["overview", "buys", "orders", "decisions", "memory", "rules", "calls", "identity"] as const;
 type Tab = (typeof TABS)[number];
+
+/** A News trader's calls, a Smart DCA agent's buys, an Order manager's orders: each kind's own work tab. */
+function tabsFor(kind: AgentView["kind"]): readonly Tab[] {
+  const work: Tab = kind === "smart_dca" ? "buys" : kind === "order_manager" ? "orders" : "calls";
+  return ["overview", work, "decisions", "memory", "rules", "identity"];
+}
 const UNIT = 10 ** USDC_DECIMALS;
 
 export function ago(ms: number | null, nowMs = Date.now()): string {
@@ -75,7 +83,9 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const tab = (TABS as readonly string[]).includes(params.get("tab") ?? "")
+  const kind = query.data?.agent.kind ?? "news_trader";
+  const tabs = tabsFor(kind);
+  const tab = (tabs as readonly string[]).includes(params.get("tab") ?? "")
     ? (params.get("tab") as Tab)
     : "overview";
   const setTab = (next: Tab) =>
@@ -122,7 +132,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
         aria-label={agent.name}
         className="-mx-1 flex gap-1 overflow-x-auto border-b border-surface3 px-1"
       >
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             role="tab"
@@ -146,8 +156,16 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
         ) : null}
         {tab === "decisions" ? <Decisions agent={agent} stats={stats} /> : null}
         {tab === "memory" ? <Memory agent={agent} isOwner={isOwner} /> : null}
-        {tab === "rules" ? <Rules agent={agent} isOwner={isOwner} /> : null}
+        {tab === "rules" ? (
+          isJobAgent(agent) ? (
+            <JobRules agent={agent} />
+          ) : (
+            <Rules agent={agent} isOwner={isOwner} />
+          )
+        ) : null}
         {tab === "calls" ? <Calls agent={agent} /> : null}
+        {tab === "buys" ? <BuysTab agent={agent} isOwner={isOwner} /> : null}
+        {tab === "orders" ? <OrdersTab agent={agent} isOwner={isOwner} /> : null}
         {tab === "identity" ? <Identity agent={agent} /> : null}
       </div>
     </div>
