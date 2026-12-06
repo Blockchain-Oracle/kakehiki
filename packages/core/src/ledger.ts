@@ -57,8 +57,9 @@ export interface LedgerCallRow {
 
 /** How a finished call ended, or null while its round has no result (the row waits for the next read). */
 export function callEnd(call: LedgerCallIn): CallEnd | null {
-  if (call.roundStatus === "voided" || call.status === "refunded") return "refunded";
+  // A call sold back before its round was voided keeps its sale: the void refunds only calls still open.
   if (call.status === "sold") return "sold";
+  if (call.roundStatus === "voided" || call.status === "refunded") return "refunded";
   if (call.status === "lost") return "lost";
   if (call.status === "paid" || call.status === "claimable") return "won";
   if (call.roundStatus === "settled" && call.upWon !== null)
