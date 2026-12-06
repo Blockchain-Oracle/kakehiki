@@ -55,6 +55,10 @@ export interface GuardianPlan {
 }
 
 const usd2 = (x: number) => `$${x.toFixed(2)}`;
+// A repay is whole cents, so the record, the history and the budget read the same amount: the need rounds up to the
+// cent (it still restores the target), a cap rounds down to it (it never asks for more than allowed).
+const ceilCent = (x: number) => Math.ceil(x * 100 - 1e-9) / 100;
+const floorCent = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
 const h2 = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : "∞");
 
 function capOf(
@@ -82,13 +86,13 @@ function capOf(
 export function planGuardian(terms: GuardianTerms, s: GuardianState): GuardianPlan {
   const room = Math.min(terms.perActionUsd, terms.budgetLeftUsd);
   const needRepay = repayToTarget(s.collateralHbar, s.debtUsd, s.usdPerHbar, terms.target);
-  const repay = capOf(needRepay, {
+  const repay = capOf(ceilCent(needRepay), {
     perAction: terms.perActionUsd,
     budget: terms.budgetLeftUsd,
     funds: s.usdcHeld,
     allowance: s.usdcAllowed,
   });
-  const repayUsd = Math.floor(repay.value * 1e6) / 1e6;
+  const repayUsd = floorCent(repay.value);
   const needHbar = collateralToTarget(s.collateralHbar, s.debtUsd, s.usdPerHbar, terms.target);
   const topUp = capOf(needHbar * s.usdPerHbar, {
     perAction: terms.perActionUsd,

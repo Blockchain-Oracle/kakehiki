@@ -20,8 +20,9 @@ test("under the trigger, both options reach the target and repaying wins the tie
   assert.equal(p.options.length, 2);
   for (const o of p.options) assert.ok(Math.abs(o.healthAfter - 1.5) < 0.01, `${o.kind} ${o.healthAfter}`);
   assert.equal(p.pick?.kind, "repay");
-  // Debt at the target: 20 × 0.05 × 0.77 ÷ 1.5 = 0.51333; repay 0.18667.
-  assert.ok(Math.abs((p.pick?.usd ?? 0) - 0.186666) < 1e-5);
+  // Debt at the target: 20 × 0.05 × 0.77 ÷ 1.5 = 0.51333; the 0.18667 need repays as whole cents, rounded up.
+  assert.equal(p.pick?.usd, 0.19);
+  assert.ok((p.pick?.healthAfter ?? 0) >= 1.5);
   assert.equal(p.condition, null);
 });
 

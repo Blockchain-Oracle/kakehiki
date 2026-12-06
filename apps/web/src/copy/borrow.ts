@@ -24,7 +24,7 @@ export const BORROW_COPY = {
     max: "Borrow up to",
     maxValue: (lltv: number) => `${Math.round(lltv * 100)}% of value`,
     price: "HBAR price",
-    priceHint: "The market's oracle: SaucerSwap's WHBAR/USDC pool",
+    priceHint: "The market's oracle: Chainlink's HBAR/USD feed",
     lent: (supply: number, used: number) => `${usd(supply)} lent · ${pct(used)} used`,
     perYear: "a year",
   },
