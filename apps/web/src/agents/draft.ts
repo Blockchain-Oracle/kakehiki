@@ -9,6 +9,7 @@ import {
   type AgentDraft,
   agentDraftSchema,
   BORROW_RULES,
+  CONDITIONS,
   GUARDIAN,
   NEWS_SOURCES,
   NEWS_TRADER,
@@ -107,6 +108,12 @@ export function jobLimits(d: AgentDraft): AgentDraft["limits"] {
   }
   // A guardian's size per action and budget are its guard's; it has no day cap of its own beyond the budget.
   if (d.kind === "liquidation_guardian") return { ...d.limits, perDayUsd: d.limits.budgetUsd };
+  // A Treasury agent's size per action is its most per proposal; its day cap and total are at least that.
+  if (d.kind === "treasury" && d.treasury) {
+    const per = d.treasury.maxMoveUsd;
+    const perDayUsd = Math.max(d.limits.perDayUsd, per);
+    return { ...d.limits, perTradeUsd: per, perDayUsd, budgetUsd: Math.max(d.limits.budgetUsd, perDayUsd) };
+  }
   return d.limits;
 }
 
@@ -199,14 +206,19 @@ export function stepProblem(step: Step, draft: AgentDraft): string | null {
       "guardian.trigger",
       "guardian.target",
       "guardian.source",
+      "treasury",
+      "treasury.account",
+      "treasury.targetUsdcPct",
+      "treasury.driftPct",
     ],
-    limits: ["limits", "dca.minMul", "dca.maxMul", "dca.floorUsd", "orders.sizeUsd"],
+    limits: ["limits", "dca.minMul", "dca.maxMul", "dca.floorUsd", "orders.sizeUsd", "treasury.maxMoveUsd"],
     budget: ["limits", "orders.hbarForSells", "guardian.hbarForTopUps"],
     test: [],
     publish: ["autonomy"],
   };
   const keyOf = (path: PropertyKey[]) =>
-    path.length > 1 && (path[0] === "dca" || path[0] === "orders" || path[0] === "guardian")
+    path.length > 1 &&
+    (path[0] === "dca" || path[0] === "orders" || path[0] === "guardian" || path[0] === "treasury")
       ? `${String(path[0])}.${String(path[1])}`
       : String(path[0]);
   const issue = parsed.error.issues.find((i) => fields[step].includes(keyOf(i.path)));
@@ -215,6 +227,8 @@ export function stepProblem(step: Step, draft: AgentDraft): string | null {
     return `Names are ${AGENT_RULES.nameMin}–${AGENT_RULES.nameMax} letters or digits`;
   if (issue.message === "guardian-target-low")
     return `Lift it back to at least ${GUARDIAN.minGap.toFixed(2)} above the trigger`;
+  if (issue.path[0] === "treasury" && issue.path.length === 1) return "Pick the treasury it proposes for";
+  if (issue.message === "kind-treasury-autonomy") return CONDITIONS["kind-treasury-autonomy"].copy;
   if (issue.message === "orderbook-testnet")
     return "SaucerSwap has no order book on testnet: use the order vault";
   return issue.message;

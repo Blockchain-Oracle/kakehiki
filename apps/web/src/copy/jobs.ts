@@ -386,4 +386,79 @@ export const JOB_PUBLISH = {
   connectOwner: (owner: string) => `Connect ${owner} to sign its plan`,
 } as const;
 
+/** Every word for the Treasury agent's Create steps (acceptance/S06.md row 9) and its test read. */
+export const TREASURY_AGENT_COPY = {
+  inputs: {
+    treasury: "The treasury it proposes for",
+    treasuryHint: "One you hold a seat in · it never signs: the owners sign every move it proposes",
+    connect: "Connect a wallet that holds a seat in a treasury to pick it here",
+    loading: "Reading your treasuries…",
+    readFailed: "Couldn't read your treasuries just now",
+    none: "You don't hold a seat in a treasury yet",
+    noneHint: "Make one with the people you share money with; then give it an agent",
+    noneFix: "Make a treasury",
+    hasAgent: (name: string) => `Has ${name}`,
+    row: (owners: string, value: string) => `${owners} · ${value}`,
+    mixNow: (share: string) => `USDC is ${share} of it now`,
+    target: "Target USDC share",
+    targetHint: (hbar: number) => `The rest stays in HBAR · ${hbar}% HBAR at this target`,
+    drift: "Propose when it drifts by",
+    driftHint: (lo: number, hi: number) => `It proposes a swap once USDC is under ${lo}% or over ${hi}%`,
+    points: "points",
+    sources: "News it reads",
+    sourcesHint: "HBAR headlines from these sources go into each decision to propose",
+  },
+  limits: {
+    maxMove: "Most per proposal",
+    maxMoveHint: "One swap it proposes never moves more than this, at Chainlink's price",
+    perDay: "Most it proposes in a day",
+    perDayHint: "Its swaps waiting or executed in the last 24 hours, together",
+    rule: "What it would do",
+    ruleLines: (target: number, drift: number, max: string) => [
+      `Every 5 minutes it reads the treasury's HBAR and USDC and Chainlink's HBAR price`,
+      `USDC within ${drift} points of ${target}%: nothing`,
+      `Past that: it proposes a swap toward ${target}%, up to ${max}, keeping 3 HBAR for fees`,
+      "One proposal of its own waits at a time; each expires after 24 hours unsigned",
+      "It writes why on Hedera before every proposal",
+    ],
+  },
+  budget: {
+    total: "Total it may propose",
+    totalHint: "The most its swaps add up to, waiting or executed · it stops proposing past it",
+    treasury: "Treasury",
+    treasuryValue: (name: string, account: string, threshold: number, owners: number) =>
+      `${name} · ${account} · ${threshold} of ${owners} owners sign`,
+    proposes: "It proposes",
+    proposesValue: (max: string, day: string) =>
+      `Swaps between HBAR and USDC on SaucerSwap · ${max} each, ${day} a day`,
+    fees: (hbar: number) =>
+      `${hbar} HBAR from Kakehiki · about 2 swap proposals (2.15 HBAR each); it can't propose under 2.3`,
+    canItems: [
+      "Propose a swap between the treasury's HBAR and USDC when the mix drifts past your trigger",
+      "Propose the swap router's USDC allowance when a USDC → HBAR swap needs it",
+      "Write why on Hedera before each proposal, and what became of it after",
+    ],
+    neverItems: [
+      "Move anything without the owners' signatures: the treasury's key is theirs",
+      "Sign a proposal, or have more than one of its own waiting",
+      "Send the treasury's money anywhere but back into the treasury",
+    ],
+    stop: "Pause or delete it on its home any time; any owner can let its proposals expire or cancel them.",
+  },
+  test: {
+    now: (share: string, total: string, price: string) =>
+      `Now: USDC is ${share} of ${total} at HBAR ${price}`,
+    would: "It would",
+    swapHbar: (hbar: string, usd: string, after: string) =>
+      `Propose swapping ${hbar} HBAR (${usd}) for USDC · to ${after} USDC`,
+    swapUsdc: (usd: string, hbar: string, after: string) =>
+      `Propose swapping ${usd} of USDC for about ${hbar} HBAR · to ${after} USDC`,
+    allowance: (usd: string) => `Propose the swap router's USDC allowance of ${usd} first`,
+    nothing: "Propose nothing",
+    outcome: { propose: "Would propose", hold: "Would hold", none: "Nothing to do" },
+    notOwner: "You don't hold a seat in this treasury: pick one you do",
+    checks: "What it checked",
+  },
+} as const;
+
 export const fmt = { pct, mul };

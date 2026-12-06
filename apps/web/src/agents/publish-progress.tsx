@@ -12,6 +12,7 @@ import {
   Radio,
   ShieldCheck,
   UserRound,
+  Vault,
   Wallet,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
@@ -52,7 +53,9 @@ export function PublishProgress({ agent, onLive }: { agent: AgentView; onLive?: 
   const live = agent.state === "active" || agent.state === "paused";
   // A Smart DCA or Order manager agent signs on its own contract: its USDC limit, HBAR for sells, its plan or grant.
   const needs = isJobAgent(agent) ? jobNeeds(agent, budget.data ?? null) : null;
-  const allowanceNeeded = needs ? needs.allowanceUsd : (agent.limits?.budgetUsd ?? 0);
+  // A Treasury agent's owner signs nothing at publish: it only proposes, and the owners sign each proposal.
+  const treasury = agent.kind === "treasury" ? (agent.treasury?.account ?? null) : null;
+  const allowanceNeeded = treasury ? 0 : needs ? needs.allowanceUsd : (agent.limits?.budgetUsd ?? 0);
   const allowanceOk = (budget.data?.allowanceUsd ?? 0) >= allowanceNeeded - 1e-9;
   const policyOk = budget.data?.live === true || live;
   const hbarOk = !needs || (budget.data !== undefined && needs.hbarShort <= 1e-8);
@@ -114,7 +117,7 @@ export function PublishProgress({ agent, onLive }: { agent: AgentView; onLive?: 
       done: step >= 7,
       link: agent.erc8004Id ? { href: `/api/agents/${agent.id}/erc8004`, text: `#${agent.erc8004Id}` } : null,
     },
-    ...(allowanceNeeded > 0 || !needs
+    ...(!treasury && (allowanceNeeded > 0 || !needs)
       ? [
           {
             id: "allowance",
@@ -128,13 +131,22 @@ export function PublishProgress({ agent, onLive }: { agent: AgentView; onLive?: 
     ...(needs?.sells
       ? [{ id: "hbar", label: labels?.hbar ?? "", icon: <Coins />, by: "you" as const, done: hbarOk || live }]
       : []),
-    {
-      id: "policy",
-      label: labels?.policy ?? PUBLISHING.steps.policy,
-      icon: <ShieldCheck />,
-      by: "you",
-      done: policyOk,
-    },
+    treasury
+      ? {
+          id: "policy",
+          label: PUBLISHING.steps.treasury(treasury),
+          icon: <Vault />,
+          by: "us",
+          done: live,
+          link: { href: hashscanAccount(net, treasury), text: treasury },
+        }
+      : {
+          id: "policy",
+          label: labels?.policy ?? PUBLISHING.steps.policy,
+          icon: <ShieldCheck />,
+          by: "you",
+          done: policyOk,
+        },
     { id: "live", label: PUBLISHING.steps.live, icon: <Check />, by: "us", done: live },
   ];
   const ours = rows.filter((r) => r.by === "us" && r.id !== "live");
@@ -203,7 +215,7 @@ export function PublishProgress({ agent, onLive }: { agent: AgentView; onLive?: 
           ready={agent.evmAddress !== null && ours.slice(0, 2).every((r) => r.done)}
         />
       ) : null}
-      {!live && !needs && (!allowanceOk || !policyOk) ? (
+      {!live && !needs && !treasury && (!allowanceOk || !policyOk) ? (
         <OwnerSignatures
           agent={agent}
           budget={budget.data ?? null}

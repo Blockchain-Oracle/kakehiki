@@ -57,6 +57,14 @@ import {
   OrdersInputsStep,
   OrdersLimitsStep,
 } from "./create-jobs";
+import {
+  TreasuryAutonomy,
+  TreasuryBudgetStep,
+  TreasuryInputsStep,
+  TreasuryLimitsStep,
+  type TreasuryTestRead,
+  TreasuryTestResult,
+} from "./create-treasury";
 import { cutPicture, faceUrl, STEPS, type Step, stepProblem, useDraft } from "./draft";
 import { Enforcer, Field, INPUT, MoneyInput, Toggle } from "./form";
 import { utcDay } from "./policy";
@@ -86,7 +94,8 @@ export function CreateAgent({
     if (!state || chose.current || !startKind || copy) return;
     chose.current = true;
     // A link that names the kind (the Borrow page's Protect it) opens on step 2 with it chosen.
-    if (state.draft.kind !== startKind) update({ kind: startKind });
+    if (state.draft.kind !== startKind)
+      update(startKind === "treasury" ? { kind: startKind, autonomy: "ask" } : { kind: startKind });
     if (state.at === 0) go(1);
   }, [state, startKind, copy, update, go]);
 
@@ -281,12 +290,16 @@ function summaryOf(step: Step, d: AgentDraft): string {
         return `${d.orders.sides.map((x) => ORDERS_COPY.inputs.side[x]).join(", ")} · ${d.inputs.sources.length} sources`;
       if (d.kind === "liquidation_guardian" && d.guardian)
         return `Under ${d.guardian.trigger.toFixed(2)} → ${d.guardian.target.toFixed(2)} · ${GUARDIAN_COPY.inputs.sources[d.guardian.source]}`;
+      if (d.kind === "treasury" && d.treasury)
+        return `${d.treasury.account} · ${d.treasury.targetUsdcPct}% USDC ± ${d.treasury.driftPct}`;
       return `${d.inputs.assets.join(", ")} · ${d.inputs.cadences.join(", ")} · ${d.inputs.sources.length} sources`;
     case "limits":
       if (d.kind === "smart_dca" && d.dca)
         return `${fmt.mul(d.dca.minMul)}–${fmt.mul(d.dca.maxMul)} · skips under ${formatUsd(d.dca.floorUsd)}`;
       if (d.kind === "order_manager" && d.orders) return `${formatUsd(d.orders.sizeUsd)} an order`;
       if (d.kind === "liquidation_guardian") return `${formatUsd(d.limits.perTradeUsd)} an action`;
+      if (d.kind === "treasury" && d.treasury)
+        return `${formatUsd(d.treasury.maxMoveUsd)} a proposal · ${formatUsd(d.limits.perDayUsd)} a day`;
       return `${formatUsd(d.limits.perTradeUsd)} a call · ${formatUsd(d.limits.perDayUsd)} a day`;
     case "budget":
       return formatUsd(d.limits.budgetUsd);
@@ -407,6 +420,8 @@ function StepBody({
             <OrdersInputsStep net={net} draft={draft} update={update} />
           ) : draft.kind === "liquidation_guardian" ? (
             <GuardianInputsStep net={net} draft={draft} update={update} />
+          ) : draft.kind === "treasury" ? (
+            <TreasuryInputsStep net={net} draft={draft} update={update} />
           ) : (
             <InputsStep draft={draft} update={update} />
           )}
@@ -422,6 +437,8 @@ function StepBody({
             <OrdersLimitsStep draft={draft} update={update} />
           ) : draft.kind === "liquidation_guardian" ? (
             <GuardianLimitsStep net={net} draft={draft} update={update} />
+          ) : draft.kind === "treasury" ? (
+            <TreasuryLimitsStep draft={draft} update={update} />
           ) : (
             <LimitsStep net={net} draft={draft} update={update} />
           )}
@@ -437,6 +454,8 @@ function StepBody({
             <OrdersBudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
           ) : draft.kind === "liquidation_guardian" ? (
             <GuardianBudgetStep net={net} draft={draft} update={update} />
+          ) : draft.kind === "treasury" ? (
+            <TreasuryBudgetStep net={net} draft={draft} update={update} />
           ) : (
             <BudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
           )}
@@ -477,7 +496,8 @@ function KindStep({ draft, update }: { draft: AgentDraft; update: (patch: Partia
             type="button"
             aria-pressed={chosen}
             disabled={!built}
-            onClick={() => update({ kind })}
+            // A Treasury agent only proposes: its autonomy is fixed at asking (the owners' signatures).
+            onClick={() => update(kind === "treasury" ? { kind, autonomy: "ask" } : { kind })}
             className={cn(
               "flex flex-col gap-1 rounded-16 border p-4 text-left transition-colors",
               chosen ? "border-accent1 bg-accent2" : "border-surface3 hover:bg-surface1-hovered",
@@ -1152,7 +1172,12 @@ function TestStep({ net, draft, ownerId }: { net: Network; draft: AgentDraft; ow
         </p>
       ) : null}
       {state === "done" && read.data?.result ? (
-        (read.data.result as { job?: string }).job === "liquidation_guardian" ? (
+        (read.data.result as { job?: string }).job === "treasury" ? (
+          <TreasuryTestResult
+            result={read.data.result as unknown as TreasuryTestRead}
+            costUsd={read.data.costUsd}
+          />
+        ) : (read.data.result as { job?: string }).job === "liquidation_guardian" ? (
           <GuardianTestResult
             result={read.data.result as unknown as GuardianTestRead}
             costUsd={read.data.costUsd}
@@ -1291,7 +1316,8 @@ function PublishStep({
     <div className="flex flex-col gap-5">
       <fieldset className="flex flex-col gap-2">
         <legend className="pb-2 text-body-2 text-neutral1">{CREATE.publish.autonomy}</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        {draft.kind === "treasury" ? <TreasuryAutonomy /> : null}
+        <div className={cn("grid gap-2 sm:grid-cols-3", draft.kind === "treasury" && "hidden")}>
           {(["watch", "ask", "auto"] as const).map((a) => {
             const disabled = a === "auto";
             return (

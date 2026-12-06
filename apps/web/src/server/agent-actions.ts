@@ -80,6 +80,26 @@ export async function createAgent(input: unknown): Promise<{ id: string } | Refu
   if ((await countMine(net, owner.accountId)) >= MAX_PER_OWNER)
     return refuse("agent-max-count", 409, { n: MAX_PER_OWNER, network: net });
   if (await nameTaken(net, draft.name)) return refuse("agent-name-taken", 409, { network: net });
+  // A Treasury agent proposes for one treasury its owner holds a seat in, and a treasury has one agent at a time.
+  let treasuryId: string | null = null;
+  if (draft.kind === "treasury" && draft.treasury) {
+    const [treasury] = await db()
+      .select()
+      .from(schema.treasuries)
+      .where(and(eq(schema.treasuries.net, net), eq(schema.treasuries.accountId, draft.treasury.account)));
+    if (!treasury) return refuse("treasury-not-found", 404);
+    if (!treasury.owners.some((o) => o.accountId === owner.accountId))
+      return refuse("treasury-not-owner", 403);
+    if (treasury.agentId) {
+      const [current] = await db()
+        .select({ state: schema.agents.state, deletedAt: schema.agents.deletedAt })
+        .from(schema.agents)
+        .where(eq(schema.agents.id, treasury.agentId));
+      if (current && !current.deletedAt && current.state !== "stopped")
+        return refuse("treasury-has-agent", 409);
+    }
+    treasuryId = treasury.id;
+  }
   let copiedFrom: string | null = null;
   if (draft.copiedFrom) {
     const [source] = await db()
@@ -111,10 +131,17 @@ export async function createAgent(input: unknown): Promise<{ id: string } | Refu
         ...(draft.kind === "smart_dca" && draft.dca ? { dca: draft.dca } : {}),
         ...(draft.kind === "order_manager" && draft.orders ? { orders: draft.orders } : {}),
         ...(draft.kind === "liquidation_guardian" && draft.guardian ? { guardian: draft.guardian } : {}),
+        ...(draft.kind === "treasury" && draft.treasury ? { treasury: draft.treasury } : {}),
       },
     })
     .returning({ id: schema.agents.id });
   if (!row) return refuse("unavailable", 503);
+  // Publishing attaches it: the treasury's page shows it, and it goes live once its account and topic are made.
+  if (treasuryId)
+    await db()
+      .update(schema.treasuries)
+      .set({ agentId: row.id, updatedAt: new Date() })
+      .where(eq(schema.treasuries.id, treasuryId));
   return { id: row.id };
 }
 
@@ -125,6 +152,7 @@ export function draftOf(row: AgentRow): Partial<AgentDraft> {
     dca?: AgentDraft["dca"];
     orders?: AgentDraft["orders"];
     guardian?: AgentDraft["guardian"];
+    treasury?: AgentDraft["treasury"];
   };
   const inputs = s.inputs ?? {};
   const limits = row.limits as Partial<AgentDraft["limits"]>;
@@ -141,6 +169,7 @@ export function draftOf(row: AgentRow): Partial<AgentDraft> {
     ...(s.dca ? { dca: s.dca } : {}),
     ...(s.orders ? { orders: s.orders } : {}),
     ...(s.guardian ? { guardian: s.guardian } : {}),
+    ...(s.treasury ? { treasury: s.treasury } : {}),
     autonomy: row.autonomy === "auto" ? "ask" : (row.autonomy as Autonomy),
     limits: {
       perTradeUsd: Number(limits.perTradeUsd ?? 1),
