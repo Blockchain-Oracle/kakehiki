@@ -300,7 +300,7 @@ Each stage starts with checkpoint 1 (`context/acceptance/<stage>.md`, then a Cod
 
 ### S10 · Landing, docs, legal, judge access
 - [x] Landing with a live round card and footer; `/demo` listing real transactions; Terms, Privacy, Status; share previews — Terms and Privacy re-checked against what shipped on 6 Dec (D66)
-- [x] Docs site (`project-docs`) with `llms.txt` and `llms-full.txt`, architecture diagrams light and dark — live at `docs.kakehiki.84.46.247.92.sslip.io`, fact-checked, captures current
+- [x] Docs site (`project-docs`) with `llms.txt` and `llms-full.txt`, architecture diagrams light and dark — live at `docs.kakehiki.xyz`, fact-checked, captures current
 - [x] `judge-access`: one click to a funded test account on testnet; README link — built (`?judge=ethglobal-48fa35`, `context/judge-access.md`), linked from the README's banner, link row and At a glance (6 Dec). Funder refilled 6 Dec 15:13 UTC from Abu's faucet sends (151 HBAR, 18 USDC: 5 grants; `top-up.ts --usdc`, `fa6e8cd`) and walked live to a real call (15:20). **Get test funds** now serves every Testnet wallet with an account, not only ours; the faucet link stays for an address with no account (`4f93904`)
 - [x] Cover image and 3–6 screenshots of the deployed app for the submission form, beside the logo (R14) — `.github/assets/cover.png` (source `.github/cover/cover.html`), six in `.github/assets/submission/`
 - [x] Add-on: `/pitch`, the deck for judges with live numbers (D65)

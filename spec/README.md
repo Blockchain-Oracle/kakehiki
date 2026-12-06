@@ -18,7 +18,7 @@ The builder agent was Claude Code; Codex (a second model) wrote the pre-mortems 
 
 | Path | What it is |
 |---|---|
-| [`10-build/PLAN.md`](10-build/PLAN.md) | The staged plan (S00–S11), its to-dos, the decision log (D1–D66) and the add-ons (A1–A8) |
+| [`10-build/PLAN.md`](10-build/PLAN.md) | The staged plan (S00–S12), its to-dos, the decision log (D1–D71) and the add-ons (A1–A10) |
 | [`10-build/research/`](10-build/research) | Build research: market mechanism, prices and news, Hedera DeFi actions, agent identity, voice and wallets, the interface values, past projects, architecture |
 | [`10-build/spike.md`](10-build/spike.md) | What the first day's spikes proved on testnet |
 | [`requirements.md`](requirements.md) | Every requirement from the rules, prizes and judges, with its pass check |
