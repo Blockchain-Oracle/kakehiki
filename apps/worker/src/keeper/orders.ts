@@ -63,6 +63,21 @@ export class OrderKeeper {
       const ids = await openOrderIds(this.network);
       this.open = ids.length;
       if (ids.length === 0) return;
+      const nowMs = Date.now();
+      const nowS = BigInt(Math.floor(nowMs / 1000));
+      const live: { id: number; o: Awaited<ReturnType<typeof readOrder>> }[] = [];
+      for (const id of ids) {
+        if ((this.waitUntil.get(id) ?? 0) > nowMs) continue;
+        const o = await readOrder(this.network, id);
+        if (o.status !== 1) continue;
+        // An expired order is refunded whatever the pool is doing: a refund swaps nothing.
+        if (o.expiresAt !== 0n && nowS >= o.expiresAt) {
+          await this.send(id, "cancel", [BigInt(id), 0n]);
+          continue;
+        }
+        live.push({ id, o });
+      }
+      if (live.length === 0) return;
       const [prices, pool] = await Promise.all([
         jobPrices(this.network, jobs),
         readWhbarUsdcPool(this.network),
@@ -74,16 +89,8 @@ export class OrderKeeper {
       }
       this.held = null;
       if (!pool || pool.liquidity === 0n) return;
-      const nowMs = Date.now();
       const poolE8 = BigInt(Math.round(prices.poolPrice * 1e8));
-      for (const id of ids) {
-        if ((this.waitUntil.get(id) ?? 0) > nowMs) continue;
-        const o = await readOrder(this.network, id);
-        if (o.status !== 1) continue;
-        if (o.expiresAt !== 0n && BigInt(Math.floor(nowMs / 1000)) >= o.expiresAt) {
-          await this.send(id, "cancel", [BigInt(id), 0n]);
-          continue;
-        }
+      for (const { id, o } of live) {
         const atPrice = o.buyHbar ? poolE8 <= o.limitE8 : poolE8 >= o.limitE8;
         if (!atPrice) continue;
         const target = usdPerHbarToSqrtPriceX96(o.limitE8, 8, pool.whbarIsToken0);
