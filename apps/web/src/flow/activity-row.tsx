@@ -9,14 +9,17 @@ import {
   Check,
   CircleAlert,
   CircleStop,
+  FilePen,
   Fuel,
   Gauge,
   HandCoins,
   Landmark,
   ListOrdered,
   type LucideIcon,
+  PenLine,
   Repeat,
   ShieldCheck,
+  Vault,
   X,
 } from "lucide-react";
 import { useClock } from "@/clock/use-clock";
@@ -60,6 +63,10 @@ const ICONS: Record<string, LucideIcon> = {
   repay: HandCoins,
   "guardian-set": ShieldCheck,
   "guardian-revoke": X,
+  "treasury-create": Vault,
+  "treasury-propose": FilePen,
+  "treasury-sign": PenLine,
+  "treasury-cancel": X,
 };
 
 /** Actions on a round: their line names the round and side ("BTC 12:05–12:10 · Up"), not a recipient. */
