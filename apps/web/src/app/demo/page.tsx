@@ -30,10 +30,10 @@ async function DemoLoader() {
   const net = parseNetwork(jar.get(NETWORK_COOKIE)?.value);
   // The newest transactions are this second's: never prerendered.
   await connection();
-  const sections = await readDemo(net);
+  const demo = await readDemo(net);
   return (
     <ClockZoneProvider zone={parseZone(jar.get(CLOCK_COOKIE)?.value)}>
-      <DemoPage net={net} sections={sections} nowMs={Date.now()} />
+      <DemoPage net={net} demo={demo} nowMs={Date.now()} />
     </ClockZoneProvider>
   );
 }

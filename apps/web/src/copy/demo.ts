@@ -1,72 +1,82 @@
-/** The /demo page: every feature with its newest real transactions on Hedera, and a way in. */
+/** The /demo page: what to try first, then every feature with its newest real transactions on Hedera. */
 export const DEMO = {
   metaTitle: "Demo: every feature and its transactions on Hedera",
   metaDescription:
-    "Every Kakehiki feature with its newest real transactions on Hedera: rounds, calls, prices, agents' decisions and DeFi jobs, each one open on HashScan.",
+    "Every Kakehiki feature with its newest real transactions on Hedera: agents' decisions and DeFi jobs, the House, rounds, calls and prices, each one open on HashScan.",
   eyebrow: "Demo",
   title: "Every feature, with its transactions on Hedera",
-  lead: "Rounds, calls, prices, the House, agents' decisions and their DeFi jobs. Each section lists the newest real transactions, read from our index of Hedera; every one opens on HashScan.",
-  network: (name: string) => `Hedera ${name}, read now`,
+  lead: "The newest real transactions behind each feature, each one opening on HashScan.",
+  network: (name: string) => `Hedera ${name} · read just now`,
   try: "Try it yourself",
   tryHint: "Makes a test account in this browser, with test HBAR and USDC to call a round or make an agent.",
-  tryTestnetOnly: "Test accounts are on Testnet: switch the network in the account panel to try it.",
+  tryTestnetOnly: "Test accounts are on Testnet.",
+  toTestnet: "Switch to Testnet",
   open: "Open app",
+  first: {
+    label: "Try first",
+    call: "Call Up or Down on BTC 5 min",
+    make: "Make an agent",
+    decision: "See an agent's newest decision and its record on Hedera",
+  },
   film: { title: "The film", transcript: "Read the transcript" },
   jump: "Sections",
   total: (n: number) => (n === 1 ? "1 so far" : `${n.toLocaleString("en-US")} so far`),
+  older: "Older rows ran on the previous contracts",
   none: "None yet",
+  noneAccounts: "None yet: Try it yourself makes the first one.",
   cols: { what: "What happened", when: "When", hedera: "On Hedera" },
   notDeployed: (name: string) =>
-    `Kakehiki isn't deployed on ${name} yet, so there's nothing to list. Switch to Testnet in the account panel to see every feature running.`,
+    `Kakehiki isn't deployed on ${name} yet, so there's nothing to list. Every feature is running on Testnet.`,
   failed: "This section couldn't be read just now. Reload to try again.",
+  houseTopic: "The House's topic",
   sections: {
-    rounds: {
-      title: "Rounds open and settle",
-      sub: "RoundBook opens each 5- and 15-minute round and settles it from the oracle's prices at its two ends.",
-    },
-    calls: {
-      title: "Calls and payouts",
-      sub: "A call is entered on RoundBook with its stake; a win is paid by the House vault in the settle transaction.",
-    },
-    requests: {
-      title: "Live entries and sell-backs",
-      sub: "During a round, a call or sell-back is requested on chain, then filled at a signed live price, or refused with the reason.",
-    },
-    prices: {
-      title: "Prices on Hedera",
-      sub: "PriceGate records the oracle's signed price at each boundary with a call on it; every boundary's proof goes to a Hedera topic.",
-    },
-    vault: {
-      title: "The House vault",
-      sub: "HouseVault holds the House's USDC, pays winners and refunds, and takes the House fee from a round's surplus.",
-    },
-    house: {
-      title: "The House sets its prices",
-      sub: "The House agent tunes volatility, spread, tilt and skew on RoundBook; each change is logged on its topic before it's sent.",
-    },
     decisions: {
       title: "Every agent decision on a Hedera topic",
       sub: "Before it acts, each agent writes what it read, what it chose and why to its own topic.",
     },
     jobs: {
       title: "DeFi jobs acting on chain",
-      sub: "Liquidation guardian repays, Order manager places and moves orders, Smart DCA buys, the House swaps on SaucerSwap: each after its record.",
+      sub: "Each kind of job an agent has run on chain, sent only after its record.",
+    },
+    house: {
+      title: "The House sets its prices",
+      sub: "The House tunes each series' prices on RoundBook, logging every change on its topic first.",
+    },
+    rounds: {
+      title: "Rounds open and settle",
+      sub: "A round opens on RoundBook with its first call and settles from the oracle's two prices.",
+    },
+    calls: {
+      title: "Calls and payouts",
+      sub: "Each caller's newest call: entered on RoundBook, a win paid by the House vault.",
+    },
+    requests: {
+      title: "Live entries and sell-backs",
+      sub: "Mid-round calls and sell-backs, filled at a signed live price or refused with a reason.",
+    },
+    prices: {
+      title: "Prices on Hedera",
+      sub: "The oracle's signed price at each called boundary, on PriceGate and on a Hedera topic.",
+    },
+    vault: {
+      title: "The House vault",
+      sub: "HouseVault holds the House's USDC, pays winners and takes its fee from a round's surplus.",
     },
     limits: {
       title: "Limits an agent can't cross",
-      sub: "AgentPolicy holds each agent's per-call and per-day limits; RoundBook checks them on every call the agent makes.",
+      sub: "AgentPolicy holds each agent's per-call and per-day limits; RoundBook checks every call.",
     },
     schedules: {
       title: "Hedera schedules as a backstop",
-      sub: "Each hour with rounds books a Hedera schedule that sweeps any round left unpaid, with no server needed.",
+      sub: "Each hour with rounds books a Hedera schedule that pays out any round left unpaid.",
     },
     treasury: {
       title: "Treasuries and their moves",
-      sub: "A shared account with a threshold key; moves are Hedera schedules that run once enough owners sign.",
+      sub: "Shared accounts with a threshold key; each move is a schedule that runs once enough sign.",
     },
     accounts: {
       title: "Test accounts",
-      sub: "Made in a visitor's browser: the funder creates the account, and the new key associates USDC as its first signature.",
+      sub: "Made in a visitor's browser: the funder creates it, then its own key adds USDC.",
     },
   },
   row: {
@@ -77,8 +87,7 @@ export const DEMO = {
     roundOpen: "Open",
     paid: (winners: string) => `${winners} to winners`,
     call: (side: string, stake: string, round: string) => `${side} ${stake} on ${round}`,
-    by: (who: string) => `by ${who}`,
-    aPerson: "a person",
+    aPerson: "A person",
     won: (amount: string) => `Won ${amount}`,
     refunded: (amount: string) => `Refunded ${amount}`,
     lost: "Lost",
@@ -107,9 +116,9 @@ export const DEMO = {
     limitsSet: (perCall: string, perDay: string) => `Limits set: ${perCall} a call, ${perDay} a day`,
     spent: (amount: string, today: string) => `Spent ${amount} of its budget (${today} today)`,
     revoked: "Agent's limits revoked",
-    someAgent: "an agent",
-    sweep: (hour: string) => `Sweep booked for the ${hour} hour`,
-    swept: (filled: number, tried: number) => `Swept ${filled} of ${tried} rounds`,
+    someAgent: "an earlier agent",
+    sweep: (hour: string) => `Sweep booked for the ${hour} UTC hour`,
+    swept: (walked: number, of: number) => `Checked ${walked} of its ${of} round${of === 1 ? "" : "s"}`,
     attempt: (n: number) => `attempt ${n}`,
     treasury: (name: string, threshold: number, owners: number) =>
       `Treasury "${name}" made · ${threshold} of ${owners} to sign`,
@@ -122,7 +131,19 @@ export const DEMO = {
       cancelled: "Cancelled",
     } as Record<string, string>,
     testAccount: (id: string) => `Test account ${id} made`,
-    olderContracts: (version: string) => `on contracts ${version}`,
+  },
+  /** The House's changes in plain words, from the numbers its record carries. */
+  house: {
+    sigma: (market: string, raised: boolean, to: string) =>
+      `${market} volatility ${raised ? "raised" : "lowered"} to ${to}`,
+    spread: (market: string, raised: boolean, to: string) =>
+      `${market} spread ${raised ? "raised" : "lowered"} to ${to}`,
+    skew: (market: string, raised: boolean, to: string) =>
+      `${market}: how far prices lean with demand, ${raised ? "raised" : "cut"} to ${to}`,
+    tilt: (market: string, to: string) => `${market}: Up's edge from ties priced at ${to}`,
+    tiltWhy: (from: string) => `Was ${from}; re-measured from the live price step and volatility`,
+    hold: "Paused new calls",
+    resume: "Took new calls again",
   },
   link: {
     opened: "Opened",
@@ -136,14 +157,45 @@ export const DEMO = {
     notFilled: "Not filled",
     expired: "Expired",
     recorded: "On PriceGate",
-    proof: (seq: number) => `Proof #${seq}`,
+    proof: (asset: string, seq: number) => `${asset} proof #${seq}`,
     record: (seq: number) => `Record #${seq}`,
-    sent: (i: number, of: number) => (of === 1 ? "Sent" : `Sent ${i} of ${of}`),
-    tx: "Transaction",
+    /** What a decision sent, in its own word; "Swap 1 of 2" when it sent more than one. */
+    sent: (word: string, i: number, of: number) => (of === 1 ? word : `${word} ${i} of ${of}`),
+    sentWord: {
+      guardian_repay: "Repay",
+      guardian_top_up: "Top-up",
+      order_place: "Order placed",
+      order_move: "Order moved",
+      order_cancel: "Order cancelled",
+      dca_buy: "Buy",
+      treasury_swap: "Swap",
+      treasury_allowance: "Allowance",
+      swap: "Swap",
+      pool_trade: "Pool trade",
+      move_range: "Range moved",
+      set_sigma: "Volatility set",
+      set_spread: "Spread set",
+      set_tilt: "Tie price set",
+      set_skew: "Lean cap set",
+      hold_new_risk: "Paused",
+      resume_new_risk: "Resumed",
+    } as Record<string, string>,
+    sentDefault: "Sent",
+    vault: { Payment: "Payment", HouseFee: "Fee", Deposited: "Deposit", Withdrawn: "Withdrawal" } as Record<
+      string,
+      string
+    >,
+    limits: { AgentSet: "Limits set", BudgetUsed: "Budget used", AgentRevoked: "Revoked" } as Record<
+      string,
+      string
+    >,
     schedule: "Schedule",
     booked: "Booked",
+    swept: "Ran",
     made: "Made",
+    account: "Account",
     proposed: "Proposed",
+    ran: "Ran",
     cancelled: "Cancelled",
     created: "Created",
     associated: "USDC added",
