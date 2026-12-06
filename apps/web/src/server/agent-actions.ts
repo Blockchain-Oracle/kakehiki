@@ -120,6 +120,8 @@ export function draftOf(row: AgentRow): Partial<AgentDraft> {
       perDayUsd: Number(limits.perDayUsd ?? 5),
       budgetUsd: Number(limits.budgetUsd ?? 10),
       expiresDay: Number(limits.expiresDay ?? 0),
+      askAboveUsd: limits.askAboveUsd ?? null,
+      stopAfterLosses: limits.stopAfterLosses ?? null,
     },
     copiedFrom: row.id,
   };
@@ -141,6 +143,11 @@ const controlSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check") }),
   z.object({ action: z.literal("autonomy"), autonomy: z.enum(AUTONOMY) }),
   z.object({ action: z.literal("sync-limits") }),
+  z.object({
+    action: z.literal("agent-limits"),
+    askAboveUsd: z.number().positive().max(100).nullable(),
+    stopAfterLosses: z.number().int().min(1).max(50).nullable(),
+  }),
   z.object({
     action: z.literal("profile"),
     bio: z.string().trim().max(AGENT_RULES.bioMax).optional(),
@@ -169,7 +176,7 @@ export async function controlAgent(row: AgentRow, input: unknown): Promise<{ ok:
       if (row.state === "stopped" && !(await policyLive(row))) return refuse("agent-policy-off", 409);
       await db()
         .update(schema.agents)
-        .set({ state: "active", settings: { ...settings, stoppedWhy: null } })
+        .set({ state: "active", settings: { ...settings, stoppedWhy: null, streakResetAt: Date.now() } })
         .where(where);
       return { ok: true };
     case "check":
@@ -188,6 +195,18 @@ export async function controlAgent(row: AgentRow, input: unknown): Promise<{ ok:
       await db().update(schema.agents).set({ autonomy: body.autonomy }).where(where);
       return { ok: true };
     }
+    case "agent-limits":
+      await db()
+        .update(schema.agents)
+        .set({
+          limits: {
+            ...(row.limits as object),
+            askAboveUsd: body.askAboveUsd,
+            stopAfterLosses: body.stopAfterLosses,
+          },
+        })
+        .where(where);
+      return { ok: true };
     case "sync-limits": {
       const budget = await readBudget(row);
       if (!budget) return refuse("unavailable", 503);

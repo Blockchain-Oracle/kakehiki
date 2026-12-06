@@ -214,6 +214,10 @@ export const agentDraftSchema = z.object({
     budgetUsd: z.number().positive().max(10_000),
     /** The UTC day number (days since 1970) its policy stops; 0 for no end. */
     expiresDay: z.number().int().min(0),
+    /** On its own, a call above this stake still asks the owner first (enforced by the agent's gate). */
+    askAboveUsd: z.number().positive().max(100).nullish(),
+    /** It stops after this many lost calls in a row, until its owner resumes it (enforced by the agent's gate). */
+    stopAfterLosses: z.number().int().min(1).max(50).nullish(),
   }),
   copiedFrom: z.string().uuid().nullish(),
 });

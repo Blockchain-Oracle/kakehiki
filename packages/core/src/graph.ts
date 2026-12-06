@@ -229,6 +229,11 @@ export const CONDITIONS = {
     fixCopy: "Add {hbar} HBAR",
   }, // spender pays fees (R04 §4.3)
   "agent-paused": { copy: "{agent} is paused", fix: "step:resume", fixCopy: "Resume" },
+  "agent-loss-streak": {
+    copy: "{agent} stopped after {limit} lost calls in a row · resume it to start counting again",
+    fix: "step:resume",
+    fixCopy: "Resume",
+  },
   "agent-watch-only": {
     copy: "{agent} only watches · let it ask you first to act",
     fix: "place:/agents/{id}#autonomy",

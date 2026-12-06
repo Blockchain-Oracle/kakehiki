@@ -24,6 +24,12 @@ export interface LimitsView {
   /** The owner's USDC and their allowance to the vault, as the mirror shows them. */
   ownerUsdc: number;
   ownerAllowance: number;
+  /** On its own, a call above this stake still asks first; null when not set. */
+  askAboveUsd: number | null;
+  /** Lost calls in a row that stop it; null when not set. */
+  stopAfterLosses: number | null;
+  /** Its lost calls in a row since its owner last resumed it (voided rounds don't count either way). */
+  lossStreak: number;
 }
 
 /** An asset as the oracle shows it now, with its recent moves. */

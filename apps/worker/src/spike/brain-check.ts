@@ -84,6 +84,9 @@ const ctx: DecisionContext = {
   limits: {
     perTradeUsd: 0.5,
     perDayUsd: 2,
+    askAboveUsd: null,
+    stopAfterLosses: null,
+    lossStreak: 0,
     spentTodayUsd: 0,
     minStakeUsd: 0.3,
     houseTradeCapUsd: 0.56,

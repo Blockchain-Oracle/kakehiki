@@ -71,6 +71,8 @@ export interface AgentSettings {
   quietChecks?: number;
   checkNowAt?: number;
   lastBlocked?: Record<string, string>;
+  /** Set when its owner resumes it: lost calls in a row are counted from here. */
+  streakResetAt?: number;
   /** Set by the owner's Forget all; the runner writes "Memory cleared by owner" once for each. */
   memoryClearedAt?: number;
   memoryClearedLogged?: number;
@@ -88,6 +90,8 @@ export interface AgentLimits {
   assets: Asset[];
   cadences: ("5m" | "15m")[];
   expiresDay: number;
+  askAboveUsd?: number | null;
+  stopAfterLosses?: number | null;
 }
 
 /** Notified when an agent asks its owner (web push, the bell). */
@@ -467,7 +471,7 @@ export class AgentRunner {
     const ownerEvm = row.ownerEvm as Hex;
     const agentEvm = row.evmAddress as Hex;
     const vaultId = this.market.contracts.HouseVault.id as EntityId;
-    const [policy, allowance, usdcRel, called] = await Promise.all([
+    const [policy, allowance, usdcRel, called, lossStreak] = await Promise.all([
       publicClient(this.network).readContract({
         address: this.market.contracts.AgentPolicy.address as Hex,
         abi: agentPolicyAbi,
@@ -486,6 +490,7 @@ export class AgentRunner {
             gte(schema.decisions.createdAt, new Date(nowMs - 3_600_000)),
           ),
         ),
+      this.lossStreak(row),
     ]);
     const [perTrade, perDay, spentToday, day] = policy;
     const today = Math.floor(nowMs / 86_400_000);
@@ -513,6 +518,9 @@ export class AgentRunner {
         houseTradeCapUsd: vaultLimits ? Number(vaultLimits.perTrade) / USDC : 0,
         ownerUsdc: (usdcRel?.balance ?? 0) / USDC,
         ownerAllowance: allowance / USDC,
+        askAboveUsd: limits.askAboveUsd ?? null,
+        stopAfterLosses: limits.stopAfterLosses ?? null,
+        lossStreak,
       },
       memory,
       triggers,
@@ -522,6 +530,32 @@ export class AgentRunner {
       floatHbar: (account?.tinybars ?? 0) / 1e8,
       houseHolding: Boolean(status?.vault?.houseHold || status?.vault?.paused),
     };
+  }
+
+  /** Its graded calls, newest first, since its owner last resumed it: how many lost before the last win. */
+  private async lossStreak(row: AgentRow): Promise<number> {
+    const s = row.settings as AgentSettings;
+    const graded = await this.db
+      .select({ grade: schema.decisions.grade })
+      .from(schema.decisions)
+      .where(
+        and(
+          eq(schema.decisions.agentId, row.id),
+          eq(schema.decisions.outcome, "act"),
+          sql`${schema.decisions.grade} is not null`,
+          gte(schema.decisions.createdAt, new Date(s.streakResetAt ?? 0)),
+        ),
+      )
+      .orderBy(desc(schema.decisions.createdAt))
+      .limit(60);
+    let streak = 0;
+    for (const g of graded) {
+      const grade = g.grade as { won?: boolean; voided?: boolean };
+      if (grade.voided) continue;
+      if (grade.won) break;
+      streak += 1;
+    }
+    return streak;
   }
 
   /** One wake: quiet, or a decision written before anything is sent. */
@@ -670,6 +704,15 @@ export class AgentRunner {
       ),
     );
 
+    // Its owner's "stop after N losses in a row": stopped until they resume it, so it stops spending on thinking too.
+    if (ruling.condition === "agent-loss-streak")
+      await this.db
+        .update(schema.agents)
+        .set({
+          state: "stopped",
+          settings: sql`${schema.agents.settings} || ${JSON.stringify({ stoppedWhy: "agent-loss-streak" })}::jsonb`,
+        })
+        .where(eq(schema.agents.id, row.id));
     if (ruling.outcome === "act" && call) await this.execute(live, decided, call);
     if (ruling.outcome === "asked" && call) {
       const summary = `call ${call.asset} ${call.cadence} ${call.side === "up" ? "Up" : "Down"} · $${call.stakeUsd.toFixed(2)} at ${call.price.toFixed(3)}`;

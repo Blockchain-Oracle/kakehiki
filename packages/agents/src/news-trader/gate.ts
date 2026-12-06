@@ -138,6 +138,18 @@ export function rule(
     )
   )
     block("agent-no-hbar");
+  if (ctx.limits.stopAfterLosses !== null) {
+    if (
+      !add(
+        "losses in a row",
+        `stop at ${ctx.limits.stopAfterLosses}`,
+        String(ctx.limits.lossStreak),
+        ctx.limits.lossStreak < ctx.limits.stopAfterLosses,
+        "gate",
+      )
+    )
+      block("agent-loss-streak");
+  }
   const edge = verdict.chance - price;
   const edgeOk = add(
     "edge over the price",
@@ -160,5 +172,17 @@ export function rule(
     return { outcome: "hold", condition: "agent-watch-only", checks, call, why: verdict.why };
   if (ctx.agent.autonomy === "ask")
     return { outcome: "asked", condition: null, checks, call, why: verdict.why };
+  // On its own, but above the owner's "ask me first above" line: this one call waits for the owner.
+  if (
+    ctx.limits.askAboveUsd !== null &&
+    !add(
+      "ask me first above",
+      money(ctx.limits.askAboveUsd),
+      money(stake),
+      stake <= ctx.limits.askAboveUsd,
+      "gate",
+    )
+  )
+    return { outcome: "asked", condition: "agent-ask-above", checks, call, why: verdict.why };
   return { outcome: "act", condition: null, checks, call, why: verdict.why };
 }
