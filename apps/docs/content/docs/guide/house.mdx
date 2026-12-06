@@ -18,10 +18,13 @@ enforce.
 ## It keeps Kakehiki's pool on the oracle price
 
 On Testnet, DCA buys and treasury swaps go through Kakehiki's own WHBAR/USDC pool on SaucerSwap V2. Every 30
-seconds the House compares the pool's price with the oracle's. When they drift 0.3% apart it trades the pool
-back, and when the price nears an edge of its liquidity range it moves the range to ±15% around the oracle.
-Smart DCA and the order vault refuse to swap while the pool is 2% off Chainlink, so the House keeps it within 1%.
-Each trade is a decision on its topic first, with the pool and oracle prices it read.
+seconds the House compares the pool's price with the oracle's. When they drift 0.3% apart and the trade back is
+worth its gas (at least $0.40) it trades the pool back, and when the price nears an edge of its liquidity range it
+moves the range to ±15% around the oracle. Other traders route swaps through the pool too, and trading each of
+their small moves back would cost more in gas than it moves. So a smaller gap waits until a job needs the pool:
+Smart DCA and the order vault refuse to swap while the pool is 2% off Chainlink, and when one does, the House
+trades the pool back within 30 seconds, whatever the trade is worth. Each trade is a decision on its topic first,
+with the pool and oracle prices it read.
 
 ## What the page shows
 

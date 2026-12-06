@@ -9,6 +9,7 @@ import {
   tradeToPrice,
   usdPerHbarToSqrtPriceX96,
 } from "@kakehiki/hedera";
+import { wantPool } from "../house/pool-demand";
 
 /** A fill sized to stop this far short of the order's price, so the fee and rounding still leave it at its limit. */
 const FILL_SHARE = 90n;
@@ -85,6 +86,10 @@ export class OrderKeeper {
       // Past the vault's guard every fill reverts; the House pool keeper brings the pool back first.
       if (prices.gapBps > jobs.maxGapBps) {
         this.held = { gapBps: prices.gapBps, atMs: Date.now() };
+        // Ask for the pool back only when an order would fill at the oracle's price, not for every open order.
+        const oracleE8 = BigInt(Math.round(prices.oraclePrice * 1e8));
+        if (live.some(({ o }) => (o.buyHbar ? oracleE8 <= o.limitE8 : oracleE8 >= o.limitE8)))
+          wantPool(this.network);
         return;
       }
       this.held = null;

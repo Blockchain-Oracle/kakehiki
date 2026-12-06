@@ -11,6 +11,8 @@ export interface PoolView {
   spare: { tinybars: bigint; usdc: bigint };
   /** What trading the pool back to the oracle would move, in dollars, within that spare. */
   tradeUsd: number;
+  /** Whether Smart DCA or the order vault found the pool too far off to swap in the last `jobsWaitS` seconds. */
+  jobsWaiting: boolean;
 }
 
 export type PoolIntent =
@@ -28,7 +30,8 @@ const usd = (v: number) => `$${v.toFixed(6)}`;
 /**
  * Nobody else arbitrages our pool, so the House keeps it at the oracle: it moves its position first when the oracle
  * nears an edge of the range (a trade there would find little liquidity), then trades the pool back when it has
- * drifted. Waits on a stale oracle.
+ * drifted and the trade is worth its gas. Outside traders route swaps through the pool too, so a smaller gap is
+ * traded back only while a job is waiting to swap. Waits on a stale oracle.
  */
 export function decidePool(view: PoolView): PoolIntent | null {
   const rules = HOUSE_RULES.pool;
@@ -96,14 +99,15 @@ export function decidePool(view: PoolView): PoolIntent | null {
   }
   const sized: Check = {
     name: "trade size",
-    limit: `≥ $${HOUSE_RULES.minTradeUsd.toFixed(2)}, or the pool ≥ ${rules.jobsGuardBps / 100}% off`,
-    value: `$${view.tradeUsd.toFixed(2)}`,
-    pass: view.tradeUsd >= HOUSE_RULES.minTradeUsd || Math.abs(drift) >= rules.jobsGuardBps,
+    limit: `≥ $${HOUSE_RULES.minTradeUsd.toFixed(2)}, or the pool ≥ ${rules.jobsGuardBps / 100}% off while a job waits to swap`,
+    value: `$${view.tradeUsd.toFixed(2)}${view.jobsWaiting ? " · a job is waiting" : ""}`,
+    pass:
+      view.tradeUsd >= HOUSE_RULES.minTradeUsd || (view.jobsWaiting && Math.abs(drift) >= rules.jobsGuardBps),
   };
   if (!sized.pass) {
     return {
       kind: "blocked",
-      why: "The pool is off the oracle, but by less than a trade's gas would cost: it leaves the pool until the gap is worth a trade",
+      why: "The pool is off the oracle, but by less than a trade's gas would cost: it leaves the pool until the gap is worth a trade or a job needs to swap",
       checks: [freshness, drifted, sized],
     };
   }

@@ -115,6 +115,7 @@ for (const serial of serials) {
     range: { lowUsd: low, highUsd: high, liquidity: p.liquidity },
     spare: { tinybars: spareTinybars, usdc: balances.usdc },
     tradeUsd: worthUsd,
+    jobsWaiting: false,
   });
   console.log(`pool rules: ${verdict ? `${verdict.kind} · ${verdict.why}` : "nothing to do"}`);
 }

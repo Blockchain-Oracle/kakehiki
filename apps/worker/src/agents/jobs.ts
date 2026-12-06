@@ -79,6 +79,7 @@ import {
   hexToBytes,
   stringToHex,
 } from "viem";
+import { wantPool } from "../house/pool-demand";
 import type { Decided, DecisionLog } from "./decisions";
 import { agentClient } from "./identity";
 
@@ -438,6 +439,8 @@ export async function runDca(kit: JobKit, live: JobLive, ownerAsked: boolean): P
     condition = "agent-out-of-hbar";
     why = `Out of HBAR for fees (${float.hbar.toFixed(2)} HBAR): the Hedera schedule buys the base size instead`;
   } else if (action === "dca_buy" && prices.gapBps > jobs.maxGapBps) {
+    // The House trades the pool back for a waiting job whatever the trade is worth; the buy retries until the grace.
+    wantPool(kit.network);
     outcome = "blocked";
     condition = "pool-oracle-gap";
     why = `Held for safety · the pool is ${(prices.gapBps / 100).toFixed(2)}% off Chainlink's price; tries again until ${new Date((due + DCA_RULES.graceS) * 1000).toISOString().slice(11, 16)} UTC`;

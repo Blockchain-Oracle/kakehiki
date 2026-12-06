@@ -32,6 +32,7 @@ import type { Decided, DecisionInput, DecisionLog } from "../agents/decisions";
 import type { Market, Role } from "../market";
 import { assetIndex } from "../market";
 import type { ProofStore } from "../prices/proof-store";
+import { poolWanted } from "./pool-demand";
 import { houseNftSerials } from "./positions";
 import {
   balancesOf,
@@ -145,6 +146,7 @@ export class HouseAgent {
         range: position ? { lowUsd, highUsd, liquidity: position.liquidity } : null,
         spare,
         tradeUsd,
+        jobsWaiting: poolWanted(this.market.network, HOUSE_RULES.pool.jobsWaitS * 1000),
       });
       if (intent)
         await this.runPool(intent, { pool, through, position, oracleUsd, hbar: hbar.observation, spare });
