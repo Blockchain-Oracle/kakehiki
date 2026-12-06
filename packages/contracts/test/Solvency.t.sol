@@ -385,7 +385,7 @@ contract BookHandler is CommonBase, StdUtils {
     }
 }
 
-/// @dev One stateful run (context/acceptance/S01.md): after any sequence of entries, requests, fills, expiries,
+/// @dev One stateful run (spec/acceptance/S01.md): after any sequence of entries, requests, fills, expiries,
 /// sell-backs, settlements, voids, partial payouts, claims, withdrawals and wallets that can't receive, the vault is
 /// solvent, its ledger equals what the book's own rounds and positions add up to, and no position is paid twice.
 /// Afterwards everything can still finish: nothing stays reserved, escrowed or owed except claimable balances.

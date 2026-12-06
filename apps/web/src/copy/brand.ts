@@ -1,6 +1,6 @@
 /**
  * The product's lines, one home for every surface that says what Kakehiki is: the landing hero, share cards,
- * metadata, the manifest and the wallet's app description (`context/brand/lines.md` keeps why they were chosen).
+ * metadata, the manifest and the wallet's app description (`spec/brand/lines.md` keeps why they were chosen).
  */
 export const BRAND = {
   name: "Kakehiki",

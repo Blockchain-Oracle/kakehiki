@@ -9,7 +9,7 @@ import {LivePricing} from "../src/libraries/LivePricing.sol";
 import {QuoteMath} from "../src/libraries/QuoteMath.sol";
 import {KakehikiTest} from "./Base.t.sol";
 
-/// @dev Both lanes, sell-backs, settlement, payouts, voids, the sweep and agents, against context/acceptance/S01.md.
+/// @dev Both lanes, sell-backs, settlement, payouts, voids, the sweep and agents, against spec/acceptance/S01.md.
 /// Prices the book quotes are recomputed here from the library, so the wiring (τ, strike, decimals, σ, the half
 /// step) is checked, not only the math.
 contract RoundBookTest is KakehikiTest {

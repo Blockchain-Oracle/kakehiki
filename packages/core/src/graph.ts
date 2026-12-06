@@ -1,5 +1,5 @@
 /**
- * The availability graph's conditions (PLAN §UX, `context/product-fidelity/capability-graph.yaml`): every reason
+ * The availability graph's conditions (PLAN §UX, `spec/product-fidelity/capability-graph.yaml`): every reason
  * something can't be done, in one line of copy that reads the same on every surface, with the fix that resolves it.
  * Screens never write their own refusal text; they render `condition(id, vars)`, and the server refuses with the same
  * id. Placeholders (`{amount}`) are filled from live state; a `{testnet: A | mainnet: B}` choice by the network.

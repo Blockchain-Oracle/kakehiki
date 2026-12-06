@@ -1,5 +1,5 @@
 /**
- * S00 spike helpers for the payout measurements (context/10-build/spike.md): the two ways a USDC payout
+ * S00 spike helpers for the payout measurements (spec/10-build/spike.md): the two ways a USDC payout
  * can fail on Hedera, set up with the stand-in dollar token from stand-in-token.ts.
  *
  * Usage: tsx src/spike/token-admin.ts closed-account

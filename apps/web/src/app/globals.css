@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* The look (context/product-fidelity/look.md): one ink at a few alphas for text and borders, one accent,
+/* The look (spec/product-fidelity/look.md): one ink at a few alphas for text and borders, one accent,
    Up and Down as success and critical. Light is :root; dark is the `dark` class on <html>, set before
    first paint by the theme script in the layout. */
 @custom-variant dark (&:where(.dark, .dark *));
