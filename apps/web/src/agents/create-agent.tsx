@@ -398,7 +398,7 @@ function StepBody({
 
 function KindStep({ draft, update }: { draft: AgentDraft; update: (patch: Partial<AgentDraft>) => void }) {
   return (
-    <div role="group" aria-label={CREATE.steps.kind} className="grid gap-3 sm:grid-cols-2">
+    <div aria-label={CREATE.steps.kind} className="grid gap-3 sm:grid-cols-2">
       {AGENT_KINDS.map((kind) => {
         const built = BUILT_KINDS.includes(kind);
         const chosen = draft.kind === kind;
