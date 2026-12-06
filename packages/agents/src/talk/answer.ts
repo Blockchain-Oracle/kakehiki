@@ -1,5 +1,5 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { AGENT_MODELS, modelCostUsd, PERSONAS, type Persona } from "@kakehiki/core";
+import { AGENT_MODELS, modelCostUsd, type Persona, personaLine } from "@kakehiki/core";
 import { generateText } from "ai";
 import type { Usage } from "../news-trader/context";
 
@@ -68,7 +68,7 @@ function factsText(f: AgentFacts, nowMs: number): string {
     `Now: ${t(nowMs)} UTC. Network: ${f.network}.`,
     `You: ${f.name}, a ${f.kind.replace("_", " ")}; state ${f.state}; autonomy ${f.autonomy}.`,
   ];
-  if (f.persona) lines.push(`Your style: ${PERSONAS[f.persona]}`);
+  if (f.persona) lines.push(`Your style: ${personaLine(f.kind, f.persona)}`);
   if (f.instructions) lines.push(`Your owner's words to you: ${f.instructions}`);
   if (f.limits)
     lines.push(

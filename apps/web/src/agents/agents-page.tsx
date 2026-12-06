@@ -15,6 +15,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { AGENTS, HOME, KIND } from "@/copy/agents";
+import { formatUsdRounded } from "@/format";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { ButtonLink } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -252,7 +253,7 @@ function Leaderboard({
               ))}
             </ol>
           ) : null}
-          <BoardTable rows={ranked} mine={mine} />
+          {ranked.length > 0 ? <BoardTable rows={ranked} mine={mine} /> : null}
           {unranked.length > 0 ? (
             <section className="flex flex-col gap-2">
               <h2 className="text-body-3 text-neutral2">
@@ -293,7 +294,7 @@ function measureOf(row: BoardRow): { value: number | null; sub: string } {
   if (row.agent.kind === "liquidation_guardian")
     return {
       value: s.measure?.value ?? null,
-      sub: AGENTS.kindMeasure.liquidation_guardian.sub(s.measure?.samples ?? 0, s.measure?.liquidations ?? 0),
+      sub: AGENTS.kindMeasure.liquidation_guardian.sub(s.measure?.samples ?? 0),
     };
   return { value: s.returnPct, sub: signedUsd(s.pnlUsd) };
 }
@@ -340,6 +341,10 @@ function PodiumCard({ row, place }: { row: BoardRow; place: 1 | 2 | 3 }) {
 
 function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
   const kind = rows[0]?.agent.kind;
+  // Calibration and the 7-day line measure a trader's calls; a DeFi job is ranked by its own measure alone, and a
+  // guardian also by what it spent and the liquidations its loan suffered (D12).
+  const trader = kind === "news_trader";
+  const guardian = kind === "liquidation_guardian";
   const head =
     kind === "smart_dca" || kind === "order_manager" || kind === "liquidation_guardian"
       ? { label: AGENTS.kindMeasure[kind].column, hint: AGENTS.kindMeasure[kind].hint }
@@ -360,16 +365,30 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
             <th scope="col" className="w-24 text-right font-normal" title={head.hint}>
               {head.label}
             </th>
-            <th
-              scope="col"
-              className="hidden w-28 text-right font-normal md:table-cell"
-              title={AGENTS.brierHint}
-            >
-              {AGENTS.columns.calibration}
-            </th>
-            <th scope="col" className="hidden w-32 pl-6 font-normal lg:table-cell">
-              {AGENTS.columns.week}
-            </th>
+            {trader ? (
+              <th
+                scope="col"
+                className="hidden w-28 text-right font-normal md:table-cell"
+                title={AGENTS.brierHint}
+              >
+                {AGENTS.columns.calibration}
+              </th>
+            ) : null}
+            {guardian ? (
+              <>
+                <th scope="col" className="hidden w-24 text-right font-normal sm:table-cell">
+                  {AGENTS.columns.spent}
+                </th>
+                <th scope="col" className="hidden w-28 text-right font-normal md:table-cell">
+                  {AGENTS.columns.liquidated}
+                </th>
+              </>
+            ) : null}
+            {trader ? (
+              <th scope="col" className="hidden w-32 pl-6 font-normal lg:table-cell">
+                {AGENTS.columns.week}
+              </th>
+            ) : null}
             <th scope="col" className="hidden w-24 text-right font-normal sm:table-cell">
               {AGENTS.columns.decisions}
             </th>
@@ -427,22 +446,42 @@ function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
                 <td
                   className={cn(
                     "text-right text-body-2 tabular-nums",
-                    (m.value ?? 0) > 0
-                      ? "text-success"
-                      : (m.value ?? 0) < 0
-                        ? "text-critical"
-                        : "text-neutral1",
+                    guardian
+                      ? "text-neutral1"
+                      : (m.value ?? 0) > 0
+                        ? "text-success"
+                        : (m.value ?? 0) < 0
+                          ? "text-critical"
+                          : "text-neutral1",
                   )}
                 >
-                  {m.value === null ? "–" : `${m.value >= 0 ? "+" : ""}${pct(m.value)}`}
-                  <span className="block text-body-4 text-neutral2">{m.sub}</span>
+                  {m.value === null
+                    ? "–"
+                    : guardian
+                      ? `${Math.round(m.value * 100)}%`
+                      : `${m.value >= 0 ? "+" : ""}${pct(m.value)}`}
+                  <span className="block whitespace-nowrap text-body-4 text-neutral2">{m.sub}</span>
                 </td>
-                <td className="hidden text-right text-body-3 text-neutral1 tabular-nums md:table-cell">
-                  {s.brier === null ? "–" : s.brier.toFixed(3)}
-                </td>
-                <td className="hidden pl-6 lg:table-cell">
-                  <Sparkline points={s.spark} />
-                </td>
+                {trader ? (
+                  <td className="hidden text-right text-body-3 text-neutral1 tabular-nums md:table-cell">
+                    {s.brier === null ? "–" : s.brier.toFixed(3)}
+                  </td>
+                ) : null}
+                {guardian ? (
+                  <>
+                    <td className="hidden text-right text-body-3 text-neutral1 tabular-nums sm:table-cell">
+                      {formatUsdRounded(s.measure?.volumeUsd ?? 0)}
+                    </td>
+                    <td className="hidden text-right text-body-3 text-neutral1 tabular-nums md:table-cell">
+                      {s.measure?.liquidations ?? 0}
+                    </td>
+                  </>
+                ) : null}
+                {trader ? (
+                  <td className="hidden pl-6 lg:table-cell">
+                    <Sparkline points={s.spark} />
+                  </td>
+                ) : null}
                 <td className="hidden text-right text-body-3 text-neutral1 tabular-nums sm:table-cell">
                   {s.decisions}
                 </td>

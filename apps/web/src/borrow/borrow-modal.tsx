@@ -391,7 +391,7 @@ export function BorrowModal({
             ) : !empty ? (
               <p className="text-body-3 text-neutral1">{readBack}</p>
             ) : null}
-            <p className="text-body-4 text-neutral3">{M.estimate}</p>
+            <p className="text-body-4 text-neutral2">{M.estimate}</p>
           </>
         )}
 

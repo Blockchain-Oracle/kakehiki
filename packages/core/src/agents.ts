@@ -216,6 +216,40 @@ export const PERSONAS = {
 } as const;
 export type Persona = keyof typeof PERSONAS;
 
+/**
+ * The same three styles in each DeFi job's own terms: a guardian's style is about when and how it rescues, a
+ * treasury agent's about how it proposes, not about calling rounds on headlines.
+ */
+export const JOB_PERSONAS: Partial<Record<AgentKind, Record<Persona, string>>> = {
+  smart_dca: {
+    careful: "Careful. Keeps each buy near its base size; buys more only on a clear dip with calm news.",
+    contrarian: "Contrarian. Buys more into fear and less into euphoria.",
+    momentum: "Momentum. Buys more when the trend and the news turn up, less when they turn down.",
+  },
+  order_manager: {
+    careful: "Careful. Moves an order only when the price has clearly left it behind.",
+    contrarian: "Contrarian. Sets buys deeper when the news is euphoric and closer when it is fearful.",
+    momentum: "Momentum. Follows the price: moves orders after it as the trend runs.",
+  },
+  liquidation_guardian: {
+    careful: "Early. Acts as soon as health is under the trigger and restores the full target in one action.",
+    contrarian:
+      "Thrifty. Spends the least that restores the target; prefers the source that leaves the owner more.",
+    momentum:
+      "Trend-aware. Treats a falling HBAR with bad news as urgent and repays rather than adding more HBAR.",
+  },
+  treasury: {
+    careful: "Careful. Proposes small moves toward the target, only when the drift is clear.",
+    contrarian: "Contrarian. Rebalances into what the news is selling, within the owners' target.",
+    momentum: "Momentum. Leans each move with HBAR's trend and the news.",
+  },
+};
+
+/** The style line the model reads for this kind and persona. */
+export function personaLine(kind: string, persona: Persona): string {
+  return JOB_PERSONAS[kind as AgentKind]?.[persona] ?? PERSONAS[persona];
+}
+
 /** Seasons (S03 decision 5): 7 days from Monday 00:00 UTC; Season 1 started with S03's first deploy. */
 export const SEASON = {
   firstStartMs: Date.UTC(2026, 11, 5, 0, 0, 0),

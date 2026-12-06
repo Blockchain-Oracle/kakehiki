@@ -4,8 +4,8 @@ import {
   type AgentModelId,
   MAX_WHY_CHARS,
   modelCostUsd,
-  PERSONAS,
   type Persona,
+  personaLine,
 } from "@kakehiki/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
@@ -46,6 +46,8 @@ function usageOf(model: AgentModelId, effort: string, usage: unknown, ms: number
 
 export interface JobFacts {
   name: string;
+  /** Its kind, for its style in its own job's terms. */
+  kind: string;
   persona: Persona | null;
   instructions: string;
   /** dollars per HBAR, Chainlink's (the contracts' floor). */
@@ -65,7 +67,7 @@ function factsText(f: JobFacts): string {
   const t = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
   const lines = [
     `Now: ${t(f.nowMs)} UTC. You are ${f.name}.`,
-    f.persona ? `Your style: ${PERSONAS[f.persona]}` : "",
+    f.persona ? `Your style: ${personaLine(f.kind, f.persona)}` : "",
     f.instructions ? `Your owner says: ${f.instructions}` : "",
     `HBAR: $${f.oraclePrice.toFixed(5)} by Chainlink; the SaucerSwap pool at $${f.poolPrice.toFixed(5)} (${(f.gapBps / 100).toFixed(2)}% apart).`,
     `${f.stats.averageDays}-day average $${f.stats.average.toFixed(5)}; last hour ${(f.stats.move1hBps / 100).toFixed(2)}%, last 24 h ${(f.stats.move24hBps / 100).toFixed(2)}%; hourly volatility ${(f.stats.vol24h * 100).toFixed(2)}% today vs ${(f.stats.volWindow * 100).toFixed(2)}% over the week (Coinbase hourly candles).`,

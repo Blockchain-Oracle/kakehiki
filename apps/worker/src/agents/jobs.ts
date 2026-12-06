@@ -285,6 +285,7 @@ async function facts(
   const [headlines, memory] = await Promise.all([hbarHeadlines(kit.db, nowMs, sources), kit.memory(row.id)]);
   return {
     name: row.name,
+    kind: row.kind,
     persona: s.inputs?.persona ?? null,
     instructions: s.inputs?.instructions ?? "",
     oraclePrice: prices.oraclePrice,
@@ -1283,6 +1284,7 @@ export async function testJobRead(
     const made = await decideGuardian(
       {
         name: draft.name,
+        kind: draft.kind,
         persona: draft.persona,
         instructions: draft.instructions,
         oraclePrice: scenarioPrice,
@@ -1316,6 +1318,7 @@ export async function testJobRead(
   ]);
   const facts: JobFacts = {
     name: draft.name,
+    kind: draft.kind,
     persona: draft.persona,
     instructions: draft.instructions,
     oraclePrice: prices.oraclePrice,

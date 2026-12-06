@@ -219,7 +219,7 @@ function SawCard({ agent, saw }: { agent: AgentView; saw: Saw }) {
                 {h.title}
                 <ExternalLink aria-hidden className="ml-1 inline size-3" />
               </a>
-              <span className="text-body-4 text-neutral3">
+              <span className="text-body-4 text-neutral2">
                 {sourceName(h.source)} · {clock.ago(h.publishedMs)}
                 {used.has(h.id) ? <span className="text-accent1-ink"> · it relied on this</span> : null}
               </span>
@@ -346,7 +346,7 @@ function DidCard({ agent, d }: { agent: AgentView; d: DecisionDetail }) {
             {t}
           </HashscanLink>
         ))}
-      {d.roundKey ? <p className="text-body-4 text-neutral3">Round {d.roundKey}</p> : null}
+      {d.roundKey ? <p className="text-body-4 text-neutral2">Round {d.roundKey}</p> : null}
     </Card>
   );
 }

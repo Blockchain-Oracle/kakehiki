@@ -10,6 +10,7 @@ import type { Hex } from "viem";
 import { pictureUrl } from "@/agents/api";
 import { useClock } from "@/clock/use-clock";
 import { BORROW_COPY, BORROW_FMT } from "@/copy/borrow";
+import { GUARDIAN_COPY as G } from "@/copy/jobs";
 import { shortAddress } from "@/format";
 import { Amount } from "@/kit/amount";
 import { Button, ButtonLink } from "@/kit/button";
@@ -91,13 +92,17 @@ export function BorrowPlace() {
                 {C.viewing.line(viewed?.house ? C.positions.house : shortAddress(viewing))}
               </span>
               <Link href="/borrow" className="text-accent1-ink hover:underline">
-                {C.viewing.back}
+                {mine ? C.viewing.back : C.viewing.openOwn}
               </Link>
             </div>
           ) : null}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             {position ? (
-              <PositionCard view={data} onAction={viewing ? null : setMode} />
+              <PositionCard
+                view={data}
+                onAction={viewing ? null : setMode}
+                who={viewing ? (viewed?.house ? C.positions.house : shortAddress(viewing)) : null}
+              />
             ) : viewing ? (
               <section className="rounded-20 border border-surface3 p-5 text-body-2 text-neutral2">
                 {C.viewing.none}
@@ -146,9 +151,9 @@ function MarketFacts({ view }: { view: BorrowView }) {
     {
       label: C.facts.available,
       value: F.usd(m.liquidityUsd),
-      hint: C.facts.lent(m.supplyUsd, m.utilization),
+      hint: C.facts.lent(m.supplyUsd, Math.max(0, m.supplyUsd - m.liquidityUsd)),
     },
-    { label: C.facts.rate, value: F.pct(m.borrowApr), hint: C.facts.perYear },
+    { label: C.facts.rate, value: F.pct(m.borrowApr), hint: C.facts.supplyApr(F.pct(m.supplyApr)) },
     { label: C.facts.max, value: C.facts.maxValue(m.lltv), hint: "LLTV" },
     { label: C.facts.price, value: F.price(m.usdPerHbar), hint: C.facts.priceHint },
   ];
@@ -158,7 +163,7 @@ function MarketFacts({ view }: { view: BorrowView }) {
         <div key={fact.label} className="flex flex-col gap-1 bg-surface1 p-4">
           <dt className="text-body-3 text-neutral2">{fact.label}</dt>
           <dd className="text-subheading-1 text-neutral1 tabular-nums">{fact.value}</dd>
-          <dd className="truncate text-body-4 text-neutral3">{fact.hint}</dd>
+          <dd className="truncate text-body-4 text-neutral2">{fact.hint}</dd>
         </div>
       ))}
     </dl>
@@ -208,15 +213,22 @@ export function HealthBar({
       />
       {marks.length ? (
         <div className="relative mt-1 h-4">
-          {marks.map((m) => (
-            <span
-              key={m.label}
-              className="absolute top-0 -translate-x-1/2 whitespace-nowrap border-l border-neutral2 pl-1 text-body-4 text-neutral2 tabular-nums"
-              style={{ left: `${barPosition(m.at) * 100}%` }}
-            >
-              {m.label}
-            </span>
-          ))}
+          {[...marks]
+            .sort((a, b) => a.at - b.at)
+            .map((m, i, all) => (
+              <span
+                key={m.label}
+                className={cn(
+                  "absolute top-0 whitespace-nowrap text-body-4 text-neutral2 tabular-nums",
+                  all.length > 1 && i === 0
+                    ? "-translate-x-full border-r border-neutral2 pr-1"
+                    : "border-l border-neutral2 pl-1",
+                )}
+                style={{ left: `${barPosition(m.at) * 100}%` }}
+              >
+                {m.label}
+              </span>
+            ))}
         </div>
       ) : null}
     </div>
@@ -226,9 +238,12 @@ export function HealthBar({
 export function PositionCard({
   view,
   onAction,
+  who = null,
 }: {
   view: BorrowView;
   onAction: ((mode: BorrowMode) => void) | null;
+  /** Whose loan this is when it isn't the viewer's ("House"); null reads "You owe". */
+  who?: string | null;
 }) {
   const position = view.position;
   const market = view.market;
@@ -236,15 +251,19 @@ export function PositionCard({
   const band = bandOf(position.health);
   const worth = position.collateralHbar * position.usdPerHbar;
   const drop = position.liquidationPrice ? 1 - position.liquidationPrice / position.usdPerHbar : 0;
-  const room = Math.max(0, (worth * market.lltv) / BORROW_RULES.minOpenHealth - position.debtUsd);
+  // With a live guard, the room to borrow stops at its trigger: borrowing past it would spend the guard's budget at once.
+  const guard = view.guard;
+  const guarded = guard !== null && (guard.untilS === 0 || guard.untilS * 1000 > Date.now());
+  const floorHealth = guarded
+    ? Math.max(guard.trigger, BORROW_RULES.minOpenHealth)
+    : BORROW_RULES.minOpenHealth;
+  const room = Math.max(0, (worth * market.lltv) / floorHealth - position.debtUsd);
+  const owe = who ? C.position.owes(who) : C.position.owe;
   return (
-    <section
-      className="flex flex-col gap-5 rounded-20 border border-surface3 p-5"
-      aria-label={C.position.owe}
-    >
+    <section className="flex flex-col gap-5 rounded-20 border border-surface3 p-5" aria-label={owe}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <span className="text-body-3 text-neutral2">{C.position.owe}</span>
+          <span className="text-body-3 text-neutral2">{owe}</span>
           <span className="flex items-center gap-2 text-heading-2 text-neutral1">
             <TokenLogo symbol="USDC" className="size-7" />
             <Amount value={position.debtUsd > 0 ? F.usd(position.debtUsd) : "$0.00"} />
@@ -283,7 +302,17 @@ export function PositionCard({
             <span className={cn("text-body-3", BAND_TONE[band])}>{C.position.bands[band]}</span>
           ) : null}
         </div>
-        <HealthBar health={position.health} />
+        <HealthBar
+          health={position.health}
+          marks={
+            guarded
+              ? [
+                  { at: guard.trigger, label: G.inputs.markTrigger(guard.trigger.toFixed(2)) },
+                  { at: guard.target, label: G.inputs.markTarget(guard.target.toFixed(2)) },
+                ]
+              : []
+          }
+        />
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-body-4 text-neutral2">
           <LegendDot className="bg-critical" label={C.position.legend.liquidation} />
           <LegendDot className="bg-critical/55" label={C.position.legend.risk} />
@@ -299,21 +328,23 @@ export function PositionCard({
           <dd className="flex items-center gap-1.5 text-body-1 text-neutral1 tabular-nums">
             <TokenLogo symbol="HBAR" className="size-4" /> {F.hbar(position.collateralHbar)}
           </dd>
-          <dd className="text-body-4 text-neutral3">{C.position.worth(worth)}</dd>
+          <dd className="text-body-4 text-neutral2">{C.position.worth(worth)}</dd>
         </div>
         <div className="flex flex-col gap-0.5">
           <dt className="text-body-3 text-neutral2">{C.position.liquidation}</dt>
           <dd className="text-body-1 text-neutral1 tabular-nums">
             {position.liquidationPrice ? C.position.liquidationAt(position.liquidationPrice, drop) : "—"}
           </dd>
-          <dd className="text-body-4 text-neutral3">{F.price(position.usdPerHbar)} now</dd>
+          <dd className="text-body-4 text-neutral2">{F.price(position.usdPerHbar)} now</dd>
         </div>
         <div className="flex flex-col gap-0.5">
-          <dt className="text-body-3 text-neutral2">{C.facts.available}</dt>
+          <dt className="text-body-3 text-neutral2">{C.position.canBorrowLabel}</dt>
           <dd className="text-body-1 text-neutral1 tabular-nums">
             {F.usd(Math.min(room, market.liquidityUsd))}
           </dd>
-          <dd className="text-body-4 text-neutral3">{C.position.atFloor}</dd>
+          <dd className="text-body-4 text-neutral2">
+            {guarded ? C.position.atTrigger(guard.trigger.toFixed(2)) : C.position.atFloor}
+          </dd>
         </div>
       </dl>
 
@@ -443,7 +474,7 @@ export function GuardianCard({
               <ShieldCheck /> {C.guardian.protect}
             </ButtonLink>
           ) : (
-            <p className="text-body-4 text-neutral3">{C.guardian.noDebt}</p>
+            <p className="text-body-4 text-neutral2">{C.guardian.noDebt}</p>
           )}
         </>
       )}
@@ -553,7 +584,7 @@ export function History({
                   <td className="px-4 py-3 text-neutral1">
                     {C.history.kinds[row.kind] ?? row.kind}
                     {"healthBefore" in row ? (
-                      <span className="block text-body-4 text-neutral3">
+                      <span className="block text-body-4 text-neutral2">
                         {C.history.healthMove(row.healthBefore, row.healthAfter)}
                       </span>
                     ) : null}

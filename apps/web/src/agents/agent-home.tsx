@@ -148,7 +148,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
       <div
         role="tablist"
         aria-label={agent.name}
-        className="-mx-1 flex gap-1 overflow-x-auto border-b border-surface3 px-1"
+        className="-mx-1 flex gap-1 overflow-x-auto border-b border-surface3 px-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_82%,transparent)] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((t) => (
           <button
@@ -255,32 +255,40 @@ function Header({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
           {agent.name}
         </span>
       </nav>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        {/* biome-ignore lint/performance/noImgElement: its picture, served from its own route */}
-        <img
-          src={pictureUrl(agent)}
-          alt=""
-          className="size-14 shrink-0 rounded-full bg-surface2 object-cover md:size-16"
-        />
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="truncate text-subheading-1 text-neutral1 md:text-heading-3">{agent.name}</h1>
-            <StatePill state={agent.state} />
-            <KindChip agent={agent} />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-3 text-neutral2">
-            {agent.bio ? <span>{agent.bio}</span> : null}
-            {!agent.isHouse ? (
-              <span className="inline-flex items-center gap-1.5">
-                <AccountAvatar seed={agent.owner} className="size-4" />
-                {HOME.owner} {agent.owner}
-              </span>
-            ) : null}
-            {agent.accountId ? (
-              <HashscanLink href={hashscanAccount(agent.net, agent.accountId)} className="font-mono">
-                {agent.accountId}
-              </HashscanLink>
-            ) : null}
+      {/* Under 640 px the identity takes the whole width and Share, Copy and the menu sit on their own row. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
+          {/* biome-ignore lint/performance/noImgElement: its picture, served from its own route */}
+          <img
+            src={pictureUrl(agent)}
+            alt=""
+            className="size-14 shrink-0 rounded-full bg-surface2 object-cover md:size-16"
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="break-words text-subheading-1 text-neutral1 sm:truncate md:text-heading-3">
+                {agent.name}
+              </h1>
+              <StatePill state={agent.state} />
+              <KindChip agent={agent} />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-3 text-neutral2">
+              {agent.bio ? <span>{agent.bio}</span> : null}
+              {!agent.isHouse ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <AccountAvatar seed={agent.owner} className="size-4" />
+                  {HOME.owner} {agent.owner}
+                </span>
+              ) : null}
+              {agent.accountId ? (
+                <HashscanLink
+                  href={hashscanAccount(agent.net, agent.accountId)}
+                  className="shrink-0 whitespace-nowrap font-mono"
+                >
+                  {agent.accountId}
+                </HashscanLink>
+              ) : null}
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -767,7 +775,7 @@ function AskAgentCard({ agent }: { agent: AgentView }) {
             >
               {t.role === "assistant" ? withDecisionLinks(agent.id, t.text) : t.text}
               {t.costUsd !== undefined ? (
-                <span className="block pt-1 text-body-4 text-neutral3">
+                <span className="block pt-1 text-body-4 text-neutral2">
                   {HOME.askAgent.cost(`$${t.costUsd.toFixed(4)}`)}
                 </span>
               ) : null}
@@ -781,7 +789,7 @@ function AskAgentCard({ agent }: { agent: AgentView }) {
         </ol>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {HOME.askAgent.suggestions.map((s) => (
+          {(HOME.askAgent.kindSuggestions[agent.kind] ?? HOME.askAgent.suggestions).map((s) => (
             <button
               key={s}
               type="button"
@@ -834,7 +842,7 @@ function ThinkingPaidCard({ agent, rows }: { agent: AgentView; rows: AgentAnswer
         <p className="text-body-3 text-neutral2">{HOME.thinkingPaid.hint}</p>
       </div>
       {rows.length === 0 ? (
-        <p className="text-body-3 text-neutral3">{HOME.thinkingPaid.none}</p>
+        <p className="text-body-3 text-neutral2">{HOME.thinkingPaid.none}</p>
       ) : (
         <ul className="flex flex-col">
           {rows.map((r) => (
@@ -966,7 +974,7 @@ function DecisionRow({ agent, d }: { agent: AgentView; d: DecisionView }) {
         className="flex flex-col gap-1 rounded-12 px-1 py-3 hover:bg-surface1-hovered"
       >
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-body-4 text-neutral3 tabular-nums">#{d.n}</span>
+          <span className="text-body-4 text-neutral2 tabular-nums">#{d.n}</span>
           <span className="text-body-2 text-neutral1">{decisionTitle(d)}</span>
           <span className={cn("rounded-8 px-1.5 py-0.5 text-button-4", OUTCOME_TONE[d.outcome])}>
             {HOME.decisions[d.outcome]}
@@ -982,7 +990,7 @@ function DecisionRow({ agent, d }: { agent: AgentView; d: DecisionView }) {
           </time>
         </span>
         <span className="line-clamp-2 text-body-3 text-neutral2">{d.why}</span>
-        <span className="flex flex-wrap gap-x-3 text-body-4 text-neutral3">
+        <span className="flex flex-wrap gap-x-3 text-body-4 text-neutral2">
           {d.decisionSeq ? (
             <span>{HOME.decisions.record(d.decisionSeq)}</span>
           ) : (
@@ -1016,7 +1024,7 @@ function Memory({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
         </div>
         {actions}
         {list.length === 0 ? (
-          <p className="text-body-3 text-neutral3">{HOME.memory.empty}</p>
+          <p className="text-body-3 text-neutral2">{HOME.memory.empty}</p>
         ) : (
           <ul className="flex flex-col">
             {list.map((item) => (

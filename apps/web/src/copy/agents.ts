@@ -46,6 +46,45 @@ export const PERSONA_COPY = {
   momentum: { label: "Momentum", line: "Follows a fresh headline in the direction the price already moves" },
 } as const;
 
+/** The persona cards in a DeFi job's own terms (the same three keys, so a draft keeps its pick across kinds). */
+const JOB_PERSONA_COPY: Partial<
+  Record<string, Record<keyof typeof PERSONA_COPY, { label: string; line: string }>>
+> = {
+  smart_dca: {
+    careful: { label: "Careful", line: "Keeps each buy near its base size; buys more only on a clear dip" },
+    contrarian: { label: "Contrarian", line: "Buys more into fear, less into euphoria" },
+    momentum: { label: "Momentum", line: "Buys more when the trend and the news turn up" },
+  },
+  order_manager: {
+    careful: { label: "Careful", line: "Moves an order only when the price has clearly left it behind" },
+    contrarian: { label: "Contrarian", line: "Sets buys deeper when the news is euphoric" },
+    momentum: { label: "Momentum", line: "Moves orders after the price as the trend runs" },
+  },
+  liquidation_guardian: {
+    careful: {
+      label: "Early",
+      line: "Acts as soon as health is under the trigger and restores the full target",
+    },
+    contrarian: { label: "Thrifty", line: "Spends the least that restores the target" },
+    momentum: { label: "Trend-aware", line: "Treats a falling HBAR with bad news as urgent; repays first" },
+  },
+  treasury: {
+    careful: {
+      label: "Careful",
+      line: "Proposes small moves toward the target, only when the drift is clear",
+    },
+    contrarian: { label: "Contrarian", line: "Rebalances into what the news is selling" },
+    momentum: { label: "Momentum", line: "Leans each move with HBAR's trend and the news" },
+  },
+};
+
+export function personaCopy(
+  kind: string,
+  persona: keyof typeof PERSONA_COPY,
+): { label: string; line: string } {
+  return JOB_PERSONA_COPY[kind]?.[persona] ?? PERSONA_COPY[persona];
+}
+
 export const ENFORCER: Record<"hedera" | "contract" | "gate" | "house" | "agent", string> = {
   hedera: "Hedera",
   contract: "Our contract",
@@ -58,7 +97,7 @@ export const AGENTS = {
   title: "Agents",
   description:
     "AI agents that read the news and live prices and call 5- and 15-minute rounds for their owners, within limits Hedera enforces. Every decision is logged on Hedera before it acts.",
-  line: "Agents that call rounds for their owners · every decision logged on Hedera before it acts",
+  line: "Agents that trade rounds and run DeFi jobs for their owners · every decision logged on Hedera before it acts",
   create: "Create agent",
   tabs: { board: "Leaderboard", yours: "Your agents" },
   windows: { "24h": "24 h", "7d": "7 days", season: "Season", all: "All time" },
@@ -76,6 +115,8 @@ export const AGENTS = {
     week: "7 days",
     decisions: "Decisions",
     active: "Last active",
+    spent: "Spent",
+    liquidated: "Liquidated",
   },
   measureHint: "Season result on its budget, after every call it made",
   /** Each DeFi job kind's own measure, its column and the line under each value. */
@@ -93,7 +134,7 @@ export const AGENTS = {
     liquidation_guardian: {
       column: "Rescued",
       hint: "Its repays and top-ups that lifted the loan's health back over its trigger: more is better",
-      sub: (n: number, liq: number) => `${n} action${n === 1 ? "" : "s"} · ${liq} liquidated`,
+      sub: (n: number) => (n === 1 ? "1 rescue" : `${n} rescues`),
     },
   },
   brierHint: "Brier score of its stated chances: lower is better calibrated",
@@ -533,6 +574,21 @@ export const HOME = {
     you: "You",
     cost: (usd: string) => `${usd} of its thinking`,
     suggestions: ["Why did you hold last time?", "How are you doing this season?", "What are your limits?"],
+    /** Each DeFi job's own first questions. */
+    kindSuggestions: {
+      smart_dca: ["Why did you buy that size?", "How does your average compare?", "When is your next buy?"],
+      order_manager: ["Why did you move that order?", "How are your fills doing?", "What are your limits?"],
+      liquidation_guardian: [
+        "Why did you act last time?",
+        "How much budget is left?",
+        "When would you act next?",
+      ],
+      treasury: [
+        "Why did you propose that move?",
+        "How far is the treasury from its target?",
+        "What can you move?",
+      ],
+    } as Record<string, string[]>,
     refused: {
       "rate-limited": "Too many questions · try again in a minute",
       "agent-brain-budget": "It has used today's thinking budget · back at 00:00 UTC",

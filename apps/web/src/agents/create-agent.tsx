@@ -14,7 +14,7 @@ import { Check, ChevronRight, Dices, LogIn, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AGENTS, AUTONOMY_COPY, CREATE, ENFORCER, KIND, PERSONA_COPY } from "@/copy/agents";
+import { AGENTS, AUTONOMY_COPY, CREATE, ENFORCER, KIND, PERSONA_COPY, personaCopy } from "@/copy/agents";
 import { DCA_COPY, fmt, GUARDIAN_COPY, ORDERS_COPY } from "@/copy/jobs";
 import { formatUsd } from "@/format";
 import { Button } from "@/kit/button";
@@ -273,7 +273,7 @@ function summaryOf(step: Step, d: AgentDraft): string {
     case "kind":
       return KIND[d.kind].name;
     case "identity":
-      return [d.name, PERSONA_COPY[d.persona].label].filter(Boolean).join(" · ");
+      return [d.name, personaCopy(d.kind, d.persona).label].filter(Boolean).join(" · ");
     case "inputs":
       if (d.kind === "smart_dca" && d.dca)
         return `${formatUsd(d.dca.baseUsd)} · ${DCA_COPY.inputs.periods[d.dca.period]} · ${d.inputs.sources.length} sources`;
@@ -596,7 +596,7 @@ function IdentityStep({
               {pictureError}
             </p>
           ) : (
-            <p className="max-w-48 text-center text-body-4 text-neutral3">{CREATE.identity.uploadHint}</p>
+            <p className="max-w-48 text-center text-body-4 text-neutral2">{CREATE.identity.uploadHint}</p>
           )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-5">
@@ -653,8 +653,8 @@ function IdentityStep({
                 checked={draft.persona === p}
                 onChange={() => update({ persona: p })}
               />
-              <span className="text-body-2 text-neutral1">{PERSONA_COPY[p].label}</span>
-              <span className="text-body-4 text-neutral2">{PERSONA_COPY[p].line}</span>
+              <span className="text-body-2 text-neutral1">{personaCopy(draft.kind, p).label}</span>
+              <span className="text-body-4 text-neutral2">{personaCopy(draft.kind, p).line}</span>
             </label>
           ))}
         </div>

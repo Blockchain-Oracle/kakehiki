@@ -3,7 +3,8 @@
  * card, the actions with their health preview and read-back, and the position's history. Amounts in the owner's terms.
  */
 
-const usd = (n: number) => `$${(Math.trunc(n * 100) / 100).toFixed(2)}`;
+// Half-up to the cent, as the guardian's records write a repay: History, the guard card and the record agree.
+const usd = (n: number) => `$${(Math.round(n * 100 + 1e-9) / 100).toFixed(2)}`;
 const price = (n: number) => `$${n.toFixed(4)}`;
 const hbar = (n: number) =>
   `${(Math.trunc(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} HBAR`;
@@ -19,14 +20,15 @@ export const BORROW_COPY = {
   readFailed: "Couldn't read the borrow market",
   sub: "Post HBAR as collateral, borrow USDC against it, and let a Liquidation guardian keep the loan healthy.",
   facts: {
-    available: "Available to borrow",
+    available: "Liquidity",
     rate: "Borrow rate",
     max: "Borrow up to",
     maxValue: (lltv: number) => `${Math.round(lltv * 100)}% of value`,
     price: "HBAR price",
-    priceHint: "The market's oracle: Chainlink's HBAR/USD feed",
-    lent: (supply: number, used: number) => `${usd(supply)} lent · ${pct(used)} used`,
+    priceHint: "Chainlink HBAR/USD",
+    lent: (supply: number, borrowed: number) => `${usd(borrowed)} borrowed of ${usd(supply)} lent`,
     perYear: "a year",
+    supplyApr: (rate: string) => `lenders earn ${rate} a year`,
   },
   empty: {
     title: (lltv: number) => `Borrow up to ${Math.round(lltv * 100)}% of your HBAR's value`,
@@ -38,6 +40,7 @@ export const BORROW_COPY = {
   },
   position: {
     owe: "You owe",
+    owes: (who: string) => `${who} owes`,
     collateral: "Collateral",
     worth: (v: number) => `worth ${usd(v)}`,
     health: "Health",
@@ -46,7 +49,9 @@ export const BORROW_COPY = {
     noDebt: "Nothing borrowed",
     interest: (rate: string) => `Interest ${rate} a year`,
     canBorrow: (v: number) => `${usd(v)} more you can borrow`,
+    canBorrowLabel: "Available to borrow",
     atFloor: "more you can borrow, keeping health at 1.10",
+    atTrigger: (trigger: string) => `more you can borrow, keeping health at ${trigger}, the guard's trigger`,
     bands: { calm: "Calm", watch: "Watch", risk: "At risk", liquidatable: "Liquidatable" },
     bandLine: {
       calm: "Well above the line · nothing to do",
@@ -55,7 +60,7 @@ export const BORROW_COPY = {
       liquidatable: "Under 1.00 · anyone can liquidate it now",
     },
     legend: {
-      liquidation: "Liquidation 1.00",
+      liquidation: "Liquidatable < 1.00",
       risk: "At risk < 1.20",
       watch: "Watch < 1.50",
       calm: "Calm ≥ 1.50",
@@ -76,7 +81,7 @@ export const BORROW_COPY = {
       "A guardian agent watches every price change and repays or adds collateral before liquidation, within the budget you give it.",
     protect: "Protect it",
     noDebt: "Borrow first: a guardian protects a loan",
-    watching: (h: string) => `Watching · health ${h} · checks every price change`,
+    watching: (h: string) => `Watching · health ${h} · checks every 30 seconds`,
     terms: (trigger: string, target: string) => `Acts under ${trigger} · restores ${target}`,
     budget: (left: string, per: string) => `${left} budget left · ${per} per action`,
     until: (when: string) => `Guard ends ${when}`,
@@ -205,6 +210,7 @@ export const BORROW_COPY = {
   viewing: {
     line: (who: string) => `Viewing ${who}'s position · read only`,
     back: "Back to yours",
+    openOwn: "Open your own",
     none: "This address has no open position on this market",
   },
 } as const;
