@@ -16,6 +16,7 @@
       "!packages/contracts/test/fixtures",
       "!packages/contracts/config",
       "!packages/core/src/deployments",
+      "!spec",
       "!packages/core/src/abis.ts",
       "!packages/db/migrations/meta",
       "!apps/web/public",
