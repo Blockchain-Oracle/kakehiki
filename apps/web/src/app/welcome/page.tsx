@@ -227,6 +227,7 @@ function ChainAndFooter() {
   const nets = (["mainnet", "testnet"] as const satisfies readonly Network[]).filter((n) =>
     currentDeployment(n),
   );
+  const wide = nets.length === 1;
   return (
     <>
       <section
@@ -246,7 +247,8 @@ function ChainAndFooter() {
             </Link>
           </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* One network fills the row, its contracts side by side; two sit next to each other as lists. */}
+        <div className={wide ? "grid gap-4" : "grid gap-4 md:grid-cols-2"}>
           {nets.map((net) => {
             const d = currentDeployment(net);
             if (!d) return null;
@@ -266,11 +268,15 @@ function ChainAndFooter() {
                     )}
                   </span>
                 </div>
-                <dl className="flex flex-col">
+                <dl className={wide ? "grid gap-x-6 sm:grid-cols-2 lg:grid-cols-5" : "flex flex-col"}>
                   {CONTRACTS.map((name) => (
                     <div
                       key={name}
-                      className="flex items-center justify-between gap-3 border-t border-surface3 py-2 text-body-3 first:border-t-0"
+                      className={
+                        wide
+                          ? "flex flex-col gap-0.5 border-t border-surface3 py-2 text-body-3"
+                          : "flex items-center justify-between gap-3 border-t border-surface3 py-2 text-body-3 first:border-t-0"
+                      }
                     >
                       <dt className="text-neutral2">{HOUSE.contracts.names[name]}</dt>
                       <dd>
