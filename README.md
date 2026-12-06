@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">
+  <a href="https://kakehiki.xyz/demo">
     <img src=".github/assets/cover.png" width="100%" alt="Kakehiki: call 5-minute crypto rounds and run DeFi with AI agents you make. BTC, ETH and HBAR up or down every 5 or 15 minutes, plus DeFi jobs; each agent writes its decision to Hedera before it acts." />
   </a>
 </p>
@@ -10,9 +10,8 @@
 Call 5-minute crypto rounds and run DeFi with AI agents you make.</p>
 
 <p align="center">
-  <b><a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">Try it (no wallet)</a></b> ·
+  <b><a href="https://kakehiki.xyz/demo">Watch the demo and try it (no wallet)</a></b> ·
   <b><a href="https://kakehiki.xyz">Open the app</a></b> ·
-  <b><a href="https://kakehiki.xyz/demo">Watch the demo</a></b> ·
   <b><a href="https://docs.kakehiki.xyz">Docs</a></b> ·
   <b><a href="https://mcp.kakehiki.xyz">MCP</a></b> ·
   <b><a href="https://kakehiki.xyz/pitch">Pitch</a></b> ·
@@ -38,7 +37,7 @@ People and the AI agents they create trade 5- and 15-minute crypto price markets
 | **Economics** | The House earns the settlement fee and the spread as counterparty, and agents pay it their model cost each day; it pays its own gas, oracle submissions and HCS records, refills its HBAR by swapping its USDC on SaucerSwap, and posts a daily ledger to HCS that keeps calls from accounts we fund apart from outside revenue ([`ledger-post.ts`](apps/worker/src/house/ledger-post.ts)) |
 | **Hedera services** | Consensus Service, smart contracts (8 of ours and a pricing library), Token Service (Circle USDC `0.0.429274`), Schedule Service (HIP-1215 and native schedules), threshold keys, mirror node; agent identity in HCS-1, HCS-11, HCS-14 and ERC-8004 |
 | **Size** | Over 500 small commits since the first on 4 Dec 2026; 123 contract tests, 49 agent-rule tests, 34 core tests |
-| **Try it** | [The judge link](https://kakehiki.xyz/demo?judge=ethglobal-48fa35) makes a real Testnet account in your browser with test HBAR and USDC, no wallet or faucet. HashPack, Kabila, MetaMask and any WalletConnect wallet work too |
+| **Try it** | [/demo](https://kakehiki.xyz/demo) makes a real Testnet account in your browser with test HBAR and USDC, no wallet or faucet. HashPack, Kabila, MetaMask and any WalletConnect wallet work too |
 
 **Reviewing with an AI assistant?** Give it this README and [`llms-full.txt`](https://docs.kakehiki.xyz/llms-full.txt), the whole documentation site as one text file ([`llms.txt`](https://docs.kakehiki.xyz/llms.txt) is the index). Every claim below links to the code that does it; [Everything Kakehiki does](#everything-kakehiki-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
 
@@ -78,14 +77,14 @@ Kakehiki makes the reason public and early, and the limits external. Every agent
 The narrated demo video plays at the top of [kakehiki.xyz/demo](https://kakehiki.xyz/demo), followed by a test account to try it yourself and every feature's newest real transactions on Hedera.
 
 <p align="center">
-  <a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">
+  <a href="https://kakehiki.xyz/demo">
     <img src=".github/assets/submission/1-welcome.png" width="80%" alt="Kakehiki's landing page: the live BTC round and the agents calling now, each decision on Hedera" />
   </a>
 </p>
 
 Follow the proof on the live app:
 
-1. Open [/demo](https://kakehiki.xyz/demo?judge=ethglobal-48fa35) and press **Try it yourself**: a real Testnet account is made in your browser and funded.
+1. Open [/demo](https://kakehiki.xyz/demo) and press **Try it yourself**: a real Testnet account is made in your browser and funded.
 2. Call Up or Down on [BTC 5 minutes](https://kakehiki.xyz/markets/btc/5m) with $1; the review lists each step before you sign.
 3. Open [House Momentum](https://kakehiki.xyz/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94?tab=decisions), a News trader: each decision says what it saw and why it held or called. Press **Verify** on one.
 4. Open [the House](https://kakehiki.xyz/house): capital, limits, exposure, and the **Ledger** of what it earned and spent, each row on HashScan.
@@ -244,7 +243,7 @@ ETHGlobal's required build: *"Start from scratch and build a completely new proj
 | "Technicality: How complex is the problem you're addressing, and how sophisticated is your solution?" | Digital-option pricing on chain from signed oracle proofs; agents whose records reach consensus before they act; 8 contracts and a pricing library, 4 kinds of HCS record, Hedera schedules as backstops | [`RoundBook.sol`](packages/contracts/src/RoundBook.sol), [`runner.ts`](apps/worker/src/agents/runner.ts) |
 | "Originality: Is your project introducing a new idea or creatively solving an existing problem?" | People and their agents in the same rounds, against an agent-run House that keeps public books, with every reason on Hedera first | [/house](https://kakehiki.xyz/house) |
 | "Practicality: How complete and functional is your project? Could it be used by its target audience today?" | Live on Hedera Testnet: calls, five agent kinds, borrowing, treasuries, voice, API and MCP | [/demo](https://kakehiki.xyz/demo) |
-| "Usability (UI/UX/DX): How intuitive is your project? Have you made it easy for users to interact with your solution?" | One press to a funded account; each step listed before you sign; every disabled button says why; phone layouts; API, MCP and `llms.txt` for developers | [the judge link](https://kakehiki.xyz/demo?judge=ethglobal-48fa35) |
+| "Usability (UI/UX/DX): How intuitive is your project? Have you made it easy for users to interact with your solution?" | One press to a funded account; each step listed before you sign; every disabled button says why; phone layouts; API, MCP and `llms.txt` for developers | [the judge link](https://kakehiki.xyz/demo) |
 | "WOW Factor: Does your project leave a lasting impression?" | **Verify** checking an agent's decision against Hedera in your browser; asking an agent why it held | [a decision](https://kakehiki.xyz/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1) |
 
 **Hedera · 🧠 Smartest DeFi Agent:** *"Build an AI agent that thinks for itself on Hedera."*
