@@ -58,6 +58,7 @@ import {
   useMemoryEdit,
 } from "./api";
 import { AgentSideLimits } from "./create-agent";
+import { decisionTitle, pct } from "./format";
 import { GuardianOverview, GuardianTab } from "./guardian-tab";
 import { BuysTab, JobOverview, JobRules, OrdersTab } from "./job-tabs";
 import { prepareRevokePolicy, prepareSetPolicy } from "./policy";
@@ -110,8 +111,6 @@ export function ago(ms: number | null, nowMs = Date.now()): string {
 export function signedUsd(v: number): string {
   return `${v >= 0 ? "+" : "−"}${formatUsd(Math.abs(v))}`;
 }
-
-export const pct = (v: number | null, digits = 1) => (v === null ? "–" : `${(v * 100).toFixed(digits)}%`);
 
 /**
  * An agent's home (flows/agents.md §2–§8, S03 check 13): who it is and whether it is live, in words; its asks on top;
@@ -1009,12 +1008,6 @@ function Decisions({ agent, stats }: { agent: AgentView; stats: AgentAnswer["sta
       )}
     </div>
   );
-}
-
-export function decisionTitle(d: Pick<DecisionView, "action" | "market" | "size">): string {
-  if (d.action === "call_up" || d.action === "call_down")
-    return `${d.action === "call_up" ? "Up" : "Down"} · ${d.market ?? ""}${d.size ? ` · $${d.size}` : ""}`;
-  return HOME.actions[d.action] ?? d.action.replaceAll("_", " ");
 }
 
 function DecisionRow({ agent, d }: { agent: AgentView; d: DecisionView }) {

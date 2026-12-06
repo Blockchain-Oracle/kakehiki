@@ -12,8 +12,8 @@ import { HashscanLink } from "@/kit/hashscan-link";
 import { RetryNote, RowsSkeleton } from "@/kit/states";
 import type { Check } from "@/markets/verify-round";
 import { hashscanTopic, hashscanTx } from "@/wallet/sign";
-import { decisionTitle, pct } from "./agent-home";
 import { type AgentView, type DecisionDetail, pictureUrl, useDecision } from "./api";
+import { decisionTitle, pct } from "./format";
 import { verifyDecision } from "./verify-decision";
 
 type Saw = {

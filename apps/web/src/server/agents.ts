@@ -20,7 +20,7 @@ import { jobMeasures, type KindMeasure } from "./job-measures";
  * we wrote to HCS and the positions the indexer read from the chain, so each row links back to its proof.
  */
 
-type AgentRow = typeof schema.agents.$inferSelect;
+export type AgentRow = typeof schema.agents.$inferSelect;
 
 export const BOARD_WINDOWS = ["24h", "7d", "season", "all"] as const;
 export type BoardWindow = (typeof BOARD_WINDOWS)[number];

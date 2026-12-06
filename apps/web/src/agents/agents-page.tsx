@@ -25,7 +25,7 @@ import { useHydrated } from "@/kit/use-hydrated";
 import { useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
 import { useOwner } from "@/wallet/owner-session";
-import { AskCard, ago, KindChip, pct, Sparkline, StatePill, signedUsd } from "./agent-home";
+import { AskCard, ago, KindChip, Sparkline, StatePill, signedUsd } from "./agent-home";
 import {
   type BoardAnswer,
   type BoardRow,
@@ -36,6 +36,7 @@ import {
   useMyAgents,
 } from "./api";
 import { SignInCard } from "./create-agent";
+import { pct } from "./format";
 
 const WINDOWS: BoardWindow[] = ["24h", "7d", "season", "all"];
 
