@@ -137,6 +137,17 @@ contract SwapJobsTest is Test {
         dca.buy(planId, 5e6, 0, 3);
     }
 
+    function test_dca_update_keeps_the_four_times_ceiling() public {
+        uint256 planId = _open();
+        vm.startPrank(owner);
+        // 50,000 bps fits a uint16, so only the bound stops a 5x multiplier the plan's open would refuse.
+        vm.expectRevert(DcaScheduler.BadPlan.selector);
+        dca.update(planId, agent, 5e6, 5_000, 50_000, 100e6);
+        dca.update(planId, agent, 5e6, 5_000, 40_000, 100e6);
+        vm.stopPrank();
+        assertEq(dca.plans(planId).maxMulBps, 40_000);
+    }
+
     function test_dca_floor_and_gap_guard() public {
         uint256 planId = _open();
         vm.warp(T + 60);

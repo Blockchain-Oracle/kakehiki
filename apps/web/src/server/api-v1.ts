@@ -59,8 +59,8 @@ const HEADERS = {
   "Access-Control-Expose-Headers": "Retry-After",
 };
 
-export const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
-export const MCP_URL = process.env.KAKEHIKI_MCP_URL ?? "https://mcp.kakehiki.84.46.247.92.sslip.io/mcp";
+export const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.xyz";
+export const MCP_URL = process.env.KAKEHIKI_MCP_URL ?? "https://mcp.kakehiki.xyz/mcp";
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return Response.json(body, { status, headers: { ...HEADERS, ...headers } });

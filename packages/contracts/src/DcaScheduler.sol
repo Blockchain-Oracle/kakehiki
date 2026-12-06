@@ -127,7 +127,10 @@ contract DcaScheduler is SwapDesk, ReentrancyGuard {
         p.owner = msg.sender;
         p.agent = agent;
         p.base = base.toUint64();
+        // casting to 'uint16' is safe because both were checked above to be at most 4 * BPS (40,000)
+        // forge-lint: disable-next-line(unsafe-typecast)
         p.minMulBps = uint16(minMulBps);
+        // forge-lint: disable-next-line(unsafe-typecast)
         p.maxMulBps = uint16(maxMulBps);
         p.period = period.toUint32();
         p.nextDue = firstDue.toUint64();
@@ -184,6 +187,8 @@ contract DcaScheduler is SwapDesk, ReentrancyGuard {
             try this.backstopBuy{gas: buyGas}(planId) {}
             catch (bytes memory reason) {
                 emit BackstopFailed(planId, due, reason);
+                // casting to 'bytes4' is safe because only the selector is compared; shorter data never matches it
+                // forge-lint: disable-next-line(unsafe-typecast)
                 if (bytes4(reason) == PullFailed.selector) {
                     _stop(planId, p, StopReason.PullFailed);
                     _charge(planId, p);
@@ -226,10 +231,16 @@ contract DcaScheduler is SwapDesk, ReentrancyGuard {
         Plan storage p = _plans[planId];
         if (msg.sender != p.owner) revert NotOwner();
         if (!p.active) revert PlanNotActive();
-        if (agent == address(0) || base == 0 || minMulBps == 0 || minMulBps > BPS || maxMulBps < BPS) revert BadPlan();
+        if (
+            agent == address(0) || base == 0 || minMulBps == 0 || minMulBps > BPS || maxMulBps < BPS
+                || maxMulBps > 4 * BPS
+        ) revert BadPlan();
         p.agent = agent;
         p.base = base.toUint64();
+        // casting to 'uint16' is safe because both were checked above to be at most 4 * BPS (40,000)
+        // forge-lint: disable-next-line(unsafe-typecast)
         p.minMulBps = uint16(minMulBps);
+        // forge-lint: disable-next-line(unsafe-typecast)
         p.maxMulBps = uint16(maxMulBps);
         p.budgetLeft = budgetLeft.toUint64();
         emit PlanUpdated(planId, agent, base, minMulBps, maxMulBps, budgetLeft);

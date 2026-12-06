@@ -30,12 +30,12 @@ The other side of every call is the House: a vault run by its own agent, with it
 
 **One decision, end to end.** On 6 Dec HBAR fell 1.8% in an hour and the House's loan reached health 1.55, under its guardian's 1.60 trigger. The guardian decided to repay $0.06 of USDC, five limits passed, decision record #1 reached consensus on topic 0.0.11755525, and only then did it call `MorphoGuardian.repayFor` from its own account; execution record #2 names that transaction.
 
-**Try it with no wallet:** https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35 makes a real Testnet account in your browser, funded with test HBAR and USDC. HashPack, Kabila, MetaMask and any WalletConnect wallet work too.
+**Try it with no wallet:** https://kakehiki.xyz/demo?judge=ethglobal-48fa35 makes a real Testnet account in your browser, funded with test HBAR and USDC. HashPack, Kabila, MetaMask and any WalletConnect wallet work too.
 
-- App: https://kakehiki.84.46.247.92.sslip.io
-- Every feature with its newest transactions: https://kakehiki.84.46.247.92.sslip.io/demo
-- The House's books: https://kakehiki.84.46.247.92.sslip.io/house
-- Docs: https://docs.kakehiki.84.46.247.92.sslip.io (the whole site as one file for AI review: https://docs.kakehiki.84.46.247.92.sslip.io/llms-full.txt)
+- App: https://kakehiki.xyz
+- Every feature with its newest transactions: https://kakehiki.xyz/demo
+- The House's books: https://kakehiki.xyz/house
+- Docs: https://docs.kakehiki.xyz (the whole site as one file for AI review: https://docs.kakehiki.xyz/llms-full.txt)
 
 ## How it's made
 
@@ -56,8 +56,8 @@ The other side of every call is the House: a vault run by its own agent, with it
 | Field | Value |
 |---|---|
 | GitHub repository | https://github.com/Blockchain-Oracle/kakehiki (make it public before submitting) |
-| Live demo | https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35 |
-| Demo video | Abu's recording, 2–4 minutes, from `context/demo/2026-12-06-kakehiki-demo-script.md` |
+| Live demo | https://kakehiki.xyz/demo?judge=ethglobal-48fa35 |
+| Demo video | Abu's recording, 2–4 minutes, from `spec/demo/2026-12-06-kakehiki-demo-script.md` |
 
 ## Images
 
@@ -80,7 +80,7 @@ Cover: `.github/assets/cover.png`. Screenshots, in this order, from `.github/ass
 
 ### Hedera · 💰 Most Profitable Agent
 
-**How we used Hedera.** The House is an agent with its own account (0.0.11736076) that earns (the vault's result, a settlement fee per round, agents' model costs) and spends (gas, oracle submissions, HCS records, schedules), refills its HBAR by swapping its USDC on SaucerSwap, and posts a daily revenue and cost ledger to its HCS topic (0.0.11736078). The ledger on https://kakehiki.84.46.247.92.sslip.io/house lists every row with its HashScan link and keeps calls from accounts we fund apart from outside revenue. Outside revenue so far is $0: every call on the current contracts came from accounts we fund, so the ledger shows the House paying its way only once outside wallets call.
+**How we used Hedera.** The House is an agent with its own account (0.0.11736076) that earns (the vault's result, a settlement fee per round, agents' model costs) and spends (gas, oracle submissions, HCS records, schedules), refills its HBAR by swapping its USDC on SaucerSwap, and posts a daily revenue and cost ledger to its HCS topic (0.0.11736078). The ledger on https://kakehiki.xyz/house lists every row with its HashScan link and keeps calls from accounts we fund apart from outside revenue. Outside revenue so far is $0: every call on the current contracts came from accounts we fund, so the ledger shows the House paying its way only once outside wallets call.
 
 **Feedback.** HCS made a public, ordered ledger cheap to post: every price change, decision and daily ledger is a topic message. A contract that books its own next call (HIP-1215) has to hold back about 1.6M gas for it (`scheduleCall` took 1.41M on testnet); a fee preview for scheduled calls would help an agent budget its own HBAR.
 

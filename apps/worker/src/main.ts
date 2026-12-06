@@ -67,7 +67,7 @@ const POLICY_EVERY_MS = 10_000;
 const TREASURY_EVERY_MS = 10_000;
 /** How often the away job looks for events to push (asks also go the moment they are raised). */
 const AWAY_EVERY_MS = 15_000;
-const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
+const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.xyz";
 /** Each finished day of the House's books is posted to its topic on the first pass after it settles. */
 const TINYBARS_PER_HBAR = 100_000_000;
 

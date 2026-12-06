@@ -13,7 +13,7 @@ import { z } from "zod";
  * the API, and reads name their caller so each MCP client gets its own rate limit.
  */
 
-const APP_URL = (process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io").replace(/\/$/, "");
+const APP_URL = (process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.xyz").replace(/\/$/, "");
 const API = `${APP_URL}/api/v1`;
 const PORT = Number(process.env.PORT ?? 8080);
 const RELAY_SECRET = process.env.KAKEHIKI_RELAY_SECRET ?? "";

@@ -222,15 +222,32 @@ describe("House pool (testnet)", () => {
   const range = { lowUsd: 0.0381, highUsd: 0.0506, liquidity: 1n };
   const spare = { tinybars: 10n * 100_000_000n, usdc: 5n * USDC };
   const tradeUsd = 1;
+  const jobsWaiting = false;
   it("waits on an oracle older than 10 s", () => {
     assert.equal(
-      decidePool({ poolUsd: 0.05, oracleUsd: 0.04, oracleAgeMs: 10_001, range, spare, tradeUsd }),
+      decidePool({
+        poolUsd: 0.05,
+        oracleUsd: 0.04,
+        oracleAgeMs: 10_001,
+        range,
+        spare,
+        tradeUsd,
+        jobsWaiting,
+      }),
       null,
     );
   });
   it("trades back from 30 bps of drift, not before", () => {
     assert.equal(
-      decidePool({ poolUsd: 0.04343 * 1.0029, oracleUsd: 0.04343, oracleAgeMs: 500, range, spare, tradeUsd }),
+      decidePool({
+        poolUsd: 0.04343 * 1.0029,
+        oracleUsd: 0.04343,
+        oracleAgeMs: 500,
+        range,
+        spare,
+        tradeUsd,
+        jobsWaiting,
+      }),
       null,
     );
     const trade = decidePool({
@@ -240,6 +257,7 @@ describe("House pool (testnet)", () => {
       range,
       spare,
       tradeUsd,
+      jobsWaiting,
     });
     assert.equal(trade?.kind, "trade");
   });
@@ -252,6 +270,7 @@ describe("House pool (testnet)", () => {
         range,
         spare,
         tradeUsd: usd,
+        jobsWaiting,
       }),
     );
     assert.deepEqual(
@@ -267,8 +286,23 @@ describe("House pool (testnet)", () => {
       range,
       spare,
       tradeUsd: 0.4,
+      jobsWaiting,
     });
     assert.equal(worth?.kind, "trade");
+  });
+  it("trades a gap of 1% or more back whatever it is worth only while a job waits to swap", () => {
+    const at = (jobs: boolean) =>
+      decidePool({
+        poolUsd: 0.04343 * 0.988,
+        oracleUsd: 0.04343,
+        oracleAgeMs: 500,
+        range,
+        spare,
+        tradeUsd: 0.04,
+        jobsWaiting: jobs,
+      });
+    assert.equal(at(false)?.kind, "blocked");
+    assert.equal(at(true)?.kind, "trade");
   });
   it("sizes a trade back from our range's edge when the pool's price has left it (no liquidity there)", () => {
     const position = { tickLower: -32_400, tickUpper: -30_000, liquidity: 10n ** 12n };
@@ -292,7 +326,15 @@ describe("House pool (testnet)", () => {
   });
 
   it("moves the range before the oracle reaches an edge", () => {
-    const move = decidePool({ poolUsd: 0.0392, oracleUsd: 0.0392, oracleAgeMs: 500, range, spare, tradeUsd });
+    const move = decidePool({
+      poolUsd: 0.0392,
+      oracleUsd: 0.0392,
+      oracleAgeMs: 500,
+      range,
+      spare,
+      tradeUsd,
+      jobsWaiting,
+    });
     assert.equal(move?.kind, "move_range");
   });
   it("is blocked, with one reason whatever the prices, when it has nothing to sell the way the pool needs", () => {
@@ -305,6 +347,7 @@ describe("House pool (testnet)", () => {
         range,
         spare: noHbar,
         tradeUsd,
+        jobsWaiting,
       }),
     );
     assert.deepEqual(
@@ -320,6 +363,7 @@ describe("House pool (testnet)", () => {
       range,
       spare: noHbar,
       tradeUsd,
+      jobsWaiting,
     });
     assert.equal(cheap?.kind, "trade");
     const noUsdc = decidePool({
@@ -329,6 +373,7 @@ describe("House pool (testnet)", () => {
       range,
       spare: { tinybars: spare.tinybars, usdc: 0n },
       tradeUsd: 0,
+      jobsWaiting,
     });
     assert.equal(noUsdc?.kind, "blocked");
   });

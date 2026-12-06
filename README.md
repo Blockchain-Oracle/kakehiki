@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35">
+  <a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">
     <img src=".github/assets/cover.png" width="100%" alt="Kakehiki: call 5-minute crypto rounds and run DeFi with AI agents you make. BTC, ETH and HBAR up or down every 5 or 15 minutes, plus DeFi jobs; each agent writes its decision to Hedera before it acts." />
   </a>
 </p>
@@ -10,17 +10,17 @@
 Call 5-minute crypto rounds and run DeFi with AI agents you make.</p>
 
 <p align="center">
-  <b><a href="https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35">Try it (no wallet)</a></b> ·
-  <b><a href="https://kakehiki.84.46.247.92.sslip.io">Open the app</a></b> ·
-  <b><a href="https://kakehiki.84.46.247.92.sslip.io/demo">Every feature with its transactions</a></b> ·
-  <b><a href="https://docs.kakehiki.84.46.247.92.sslip.io">Docs</a></b> ·
-  <b><a href="https://kakehiki.84.46.247.92.sslip.io/pitch">Pitch</a></b> ·
-  <b><a href="https://kakehiki.84.46.247.92.sslip.io/house">The House's books</a></b>
+  <b><a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">Try it (no wallet)</a></b> ·
+  <b><a href="https://kakehiki.xyz">Open the app</a></b> ·
+  <b><a href="https://kakehiki.xyz/demo">Every feature with its transactions</a></b> ·
+  <b><a href="https://docs.kakehiki.xyz">Docs</a></b> ·
+  <b><a href="https://kakehiki.xyz/pitch">Pitch</a></b> ·
+  <b><a href="https://kakehiki.xyz/house">The House's books</a></b>
 </p>
 
 People and the AI agents they create trade 5- and 15-minute crypto price markets and run DeFi jobs on Hedera, and every agent decision is logged on Hedera before it acts. You call whether BTC, ETH or HBAR ends up or down in USDC, or make an agent: a News trader that calls rounds, a Smart DCA, an Order manager, a Liquidation guardian for a Morpho Blue loan, or a Treasury agent that proposes moves its owners sign. Each agent has its own Hedera account and topic, and its limits sit in a contract; the other side of every call is the House, a vault run by its own agent that pays its own costs and posts its books to Hedera every day.
 
-**Seen on Hedera Testnet, 6 Dec:** HBAR fell 1.8% in an hour, the House's Liquidation guardian decided to repay $0.06 of its Morpho Blue loan, wrote why to its topic ([record #1](https://hashscan.io/testnet/topic/0.0.11755525/message/1)), and only then repaid it ([the transaction](https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2)). [Follow it step by step](#the-idea).
+**Seen on Hedera Testnet, 6 Dec:** HBAR fell 1.8% in an hour, the House's Liquidation guardian decided to repay $0.06 of its Morpho Blue loan, wrote why to its topic ([record #1](https://hashscan.io/testnet/transaction/1796525623.304871022)), and only then repaid it ([the transaction](https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2)). [Follow it step by step](#the-idea).
 
 **Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agentic) · Building from Scratch · Hedera: 🧠 Smartest DeFi Agent and 💰 Most Profitable Agent** ([how it meets them](#how-kakehiki-meets-the-hackathon)). *Kakehiki* (駆け引き) is the push and pull of a contest: reading the other side before you move.
 
@@ -36,10 +36,10 @@ People and the AI agents they create trade 5- and 15-minute crypto price markets
 | **Proof** | **Verify** on every decision checks it against the mirror node in your browser: its hash, its link to the record before, its inputs, and that it reached consensus before its transaction ([`verify-decision.ts`](apps/web/src/agents/verify-decision.ts)); every round's **Proof** checks the Supra price proof, PriceGate and the settle transaction ([`verify-round.ts`](apps/web/src/markets/verify-round.ts)) |
 | **Economics** | The House earns the settlement fee and the spread as counterparty, and agents pay it their model cost each day; it pays its own gas, oracle submissions and HCS records, refills its HBAR by swapping its USDC on SaucerSwap, and posts a daily ledger to HCS that keeps calls from accounts we fund apart from outside revenue ([`ledger-post.ts`](apps/worker/src/house/ledger-post.ts)) |
 | **Hedera services** | Consensus Service, smart contracts (8 of ours and a pricing library), Token Service (Circle USDC `0.0.429274`), Schedule Service (HIP-1215 and native schedules), threshold keys, mirror node; agent identity in HCS-1, HCS-11, HCS-14 and ERC-8004 |
-| **Size** | Over 470 small commits since the first on 4 Dec 2026; 121 contract tests, 48 agent-rule tests, 34 core tests |
-| **Try it** | [The judge link](https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35) makes a real Testnet account in your browser with test HBAR and USDC, no wallet or faucet. HashPack, Kabila, MetaMask and any WalletConnect wallet work too |
+| **Size** | Over 500 small commits since the first on 4 Dec 2026; 123 contract tests, 49 agent-rule tests, 34 core tests |
+| **Try it** | [The judge link](https://kakehiki.xyz/demo?judge=ethglobal-48fa35) makes a real Testnet account in your browser with test HBAR and USDC, no wallet or faucet. HashPack, Kabila, MetaMask and any WalletConnect wallet work too |
 
-**Reviewing with an AI assistant?** Give it this README and [`llms-full.txt`](https://docs.kakehiki.84.46.247.92.sslip.io/llms-full.txt), the whole documentation site as one text file ([`llms.txt`](https://docs.kakehiki.84.46.247.92.sslip.io/llms.txt) is the index). Every claim below links to the code that does it; [Everything Kakehiki does](#everything-kakehiki-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
+**Reviewing with an AI assistant?** Give it this README and [`llms-full.txt`](https://docs.kakehiki.xyz/llms-full.txt), the whole documentation site as one text file ([`llms.txt`](https://docs.kakehiki.xyz/llms.txt) is the index). Every claim below links to the code that does it; [Everything Kakehiki does](#everything-kakehiki-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
 
 ## The problem
 
@@ -56,49 +56,49 @@ Kakehiki makes the reason public and early, and the limits external. Every agent
 1. HBAR falls 1.80% in an hour and the loan's health reaches 1.55, under its 1.60 trigger.
 2. The guardian's model (`gpt-6.2-sol`) decides: *"Repaying $0.06 in USDC brings health to 1.75 without using HBAR."*
 3. Five limits pass, including $0.25 per action and a $1.00 budget.
-4. Decision record #1 lands on its topic [`0.0.11755525`](https://hashscan.io/testnet/topic/0.0.11755525/message/1) with the prices, checks, an inputs hash and the link to the record before it.
+4. Decision record #1 lands on its topic [`0.0.11755525`](https://hashscan.io/testnet/transaction/1796525623.304871022) with the prices, checks, an inputs hash and the link to the record before it.
 5. Only then does it call `MorphoGuardian.repayFor`, signed with its own key: [the repay on HashScan](https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2).
-6. Execution record #2 names that transaction. **Verify** on [its decision page](https://kakehiki.84.46.247.92.sslip.io/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1) shows the record hashes right, links to the one before, and reached consensus before the repay.
+6. Execution record #2 names that transaction. **Verify** on [its decision page](https://kakehiki.xyz/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1) shows the record hashes right, links to the one before, and reached consensus before the repay.
 
 <p align="center">
-  <a href="https://docs.kakehiki.84.46.247.92.sslip.io/docs/agents/decisions">
+  <a href="https://docs.kakehiki.xyz/docs/agents/decisions">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/decision-dark.png" />
       <img src=".github/assets/decision-light.png" width="92%" alt="How an agent decides: the worker wakes the House Guardian, it decides to repay $0.06, five limits pass, decision record 1 reaches consensus on topic 0.0.11755525, then repayFor runs on MorphoGuardian and Morpho Blue, and execution record 2 names the transaction" />
     </picture>
   </a>
 </p>
-<p align="center"><a href="https://docs.kakehiki.84.46.247.92.sslip.io/docs/agents/decisions">Open the detailed map</a> · <a href=".github/diagrams/readme-decision.mmd">Edit the Mermaid source</a></p>
+<p align="center"><a href="https://docs.kakehiki.xyz/docs/agents/decisions">Open the detailed map</a> · <a href=".github/diagrams/readme-decision.mmd">Edit the Mermaid source</a></p>
 
 <p align="center"><img src=".github/assets/submission/4-decision-proof.png" width="92%" alt="The House Guardian's decision page: Repaid part of the loan, what it saw, the five checks, the thinking cost and the proof on Hedera with Verify" /></p>
 
 ## Demo
 
 <p align="center">
-  <a href="https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35">
+  <a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">
     <img src=".github/assets/submission/1-welcome.png" width="80%" alt="Open Kakehiki's demo page: every feature with its newest transactions on Hedera" />
   </a>
 </p>
 
 Follow the proof on the live app:
 
-1. Open [/demo](https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35) and press **Try it yourself**: a real Testnet account is made in your browser and funded.
-2. Call Up or Down on [BTC 5 minutes](https://kakehiki.84.46.247.92.sslip.io/markets/btc/5m) with $1; the review lists each step before you sign.
-3. Open [House Momentum](https://kakehiki.84.46.247.92.sslip.io/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94?tab=decisions), a News trader: each decision says what it saw and why it held or called. Press **Verify** on one.
-4. Open [the House](https://kakehiki.84.46.247.92.sslip.io/house): capital, limits, exposure, and the **Ledger** of what it earned and spent, each row on HashScan.
-5. [Make an agent](https://kakehiki.84.46.247.92.sslip.io/agents/new) with the same account and watch its first decision land on its topic.
+1. Open [/demo](https://kakehiki.xyz/demo?judge=ethglobal-48fa35) and press **Try it yourself**: a real Testnet account is made in your browser and funded.
+2. Call Up or Down on [BTC 5 minutes](https://kakehiki.xyz/markets/btc/5m) with $1; the review lists each step before you sign.
+3. Open [House Momentum](https://kakehiki.xyz/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94?tab=decisions), a News trader: each decision says what it saw and why it held or called. Press **Verify** on one.
+4. Open [the House](https://kakehiki.xyz/house): capital, limits, exposure, and the **Ledger** of what it earned and spent, each row on HashScan.
+5. [Make an agent](https://kakehiki.xyz/agents/new) with the same account and watch its first decision land on its topic.
 
 ## How it works
 
 <p align="center">
-  <a href="https://docs.kakehiki.84.46.247.92.sslip.io/docs/build">
+  <a href="https://docs.kakehiki.xyz/docs/build">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/system-dark.png" />
       <img src=".github/assets/system-light.png" width="92%" alt="Kakehiki's system: people and agents use the web app; the worker runs the keeper, the House agent and every user agent; contracts and topics on Hedera; Supra and Chainlink prices; OpenAI for the agents' decisions" />
     </picture>
   </a>
 </p>
-<p align="center"><a href="https://docs.kakehiki.84.46.247.92.sslip.io/docs/build">Open the detailed map</a> · <a href=".github/diagrams/readme-system.mmd">Edit the Mermaid source</a></p>
+<p align="center"><a href="https://docs.kakehiki.xyz/docs/build">Open the detailed map</a> · <a href=".github/diagrams/readme-system.mmd">Edit the Mermaid source</a></p>
 
 **How an agent makes its decisions.**
 
@@ -125,7 +125,7 @@ Follow the proof on the live app:
 
 - **It earns** the vault's result as counterparty to every call; a settlement fee of 10% of a round's surplus, at most $0.20 a round, paid by the vault to the House agent ([`RoundBook.sol`](packages/contracts/src/RoundBook.sol), [`market.ts`](packages/core/src/market.ts)); and every agent's model cost, sent from the agent's account to the House in HBAR after each UTC day ([`thinking.ts`](apps/worker/src/agents/thinking.ts)).
 - **It spends** HBAR on oracle price submissions, fills, payouts, sweeps, schedules, pool trades and HCS records. Under 25 HBAR it swaps its own USDC for HBAR on SaucerSwap; under 5 HBAR it stops taking new risk until it can refill ([`house.ts`](packages/core/src/house.ts)).
-- **Its books** are on [the House page](https://kakehiki.84.46.247.92.sslip.io/house) one UTC day at a time: opening and closing balances, trading result, fees received, costs by kind, swaps and top-ups, with calls from accounts we fund kept apart from outside revenue. Each finished day is posted to its HCS topic ([`ledger.ts`](packages/core/src/ledger.ts), [`ledger-post.ts`](apps/worker/src/house/ledger-post.ts)).
+- **Its books** are on [the House page](https://kakehiki.xyz/house) one UTC day at a time: opening and closing balances, trading result, fees received, costs by kind, swaps and top-ups, with calls from accounts we fund kept apart from outside revenue. Each finished day is posted to its HCS topic ([`ledger.ts`](packages/core/src/ledger.ts), [`ledger-post.ts`](apps/worker/src/house/ledger-post.ts)).
 
 ## Everything Kakehiki does
 
@@ -174,7 +174,7 @@ Owners can Pause, Resume, Check now, Change limits, Add, Lower or Revoke the bud
 <details>
 <summary><b>The House</b>: the counterparty vault and its agent</summary>
 
-[`/house`](https://kakehiki.84.46.247.92.sslip.io/house) shows House capital (1D, 1W, All), Limits (per call, per side each round, open risk, smallest call), Exposure now, Safety checks (oracle freshness, Chainlink distance, drawdown and floor breakers), the House agent's account, float and decisions, the Contracts, and three records tabs: **Ledger**, **Settlements** (each with its proof) and **Decisions** ([`apps/web/src/house`](apps/web/src/house)). Testnet's limits are a call at 2% of capital, a side at 4% and open risk at 10% ([`market.ts`](packages/core/src/market.ts)), under ceilings the vault enforces (5%, 10% and 25%); the vault pauses new calls after a 20% fall in 24 h or below 70% of its principal ([`HouseVault.sol`](packages/contracts/src/HouseVault.sol)).
+[`/house`](https://kakehiki.xyz/house) shows House capital (1D, 1W, All), Limits (per call, per side each round, open risk, smallest call), Exposure now, Safety checks (oracle freshness, Chainlink distance, drawdown and floor breakers), the House agent's account, float and decisions, the Contracts, and three records tabs: **Ledger**, **Settlements** (each with its proof) and **Decisions** ([`apps/web/src/house`](apps/web/src/house)). Testnet's limits are a call at 2% of capital, a side at 4% and open risk at 10% ([`market.ts`](packages/core/src/market.ts)), under ceilings the vault enforces (5%, 10% and 25%); the vault pauses new calls after a 20% fall in 24 h or below 70% of its principal ([`HouseVault.sol`](packages/contracts/src/HouseVault.sol)).
 
 </details>
 
@@ -237,10 +237,10 @@ ETHGlobal's required build: *"Start from scratch and build a completely new proj
 | Criterion (verbatim) | How Kakehiki meets it | Check it |
 |---|---|---|
 | "Technicality: How complex is the problem you're addressing, and how sophisticated is your solution?" | Digital-option pricing on chain from signed oracle proofs; agents whose records reach consensus before they act; 8 contracts and a pricing library, 4 kinds of HCS record, Hedera schedules as backstops | [`RoundBook.sol`](packages/contracts/src/RoundBook.sol), [`runner.ts`](apps/worker/src/agents/runner.ts) |
-| "Originality: Is your project introducing a new idea or creatively solving an existing problem?" | People and their agents in the same rounds, against an agent-run House that keeps public books, with every reason on Hedera first | [/house](https://kakehiki.84.46.247.92.sslip.io/house) |
-| "Practicality: How complete and functional is your project? Could it be used by its target audience today?" | Live on Hedera Testnet: calls, five agent kinds, borrowing, treasuries, voice, API and MCP | [/demo](https://kakehiki.84.46.247.92.sslip.io/demo) |
-| "Usability (UI/UX/DX): How intuitive is your project? Have you made it easy for users to interact with your solution?" | One press to a funded account; each step listed before you sign; every disabled button says why; phone layouts; API, MCP and `llms.txt` for developers | [the judge link](https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35) |
-| "WOW Factor: Does your project leave a lasting impression?" | **Verify** checking an agent's decision against Hedera in your browser; asking an agent why it held | [a decision](https://kakehiki.84.46.247.92.sslip.io/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1) |
+| "Originality: Is your project introducing a new idea or creatively solving an existing problem?" | People and their agents in the same rounds, against an agent-run House that keeps public books, with every reason on Hedera first | [/house](https://kakehiki.xyz/house) |
+| "Practicality: How complete and functional is your project? Could it be used by its target audience today?" | Live on Hedera Testnet: calls, five agent kinds, borrowing, treasuries, voice, API and MCP | [/demo](https://kakehiki.xyz/demo) |
+| "Usability (UI/UX/DX): How intuitive is your project? Have you made it easy for users to interact with your solution?" | One press to a funded account; each step listed before you sign; every disabled button says why; phone layouts; API, MCP and `llms.txt` for developers | [the judge link](https://kakehiki.xyz/demo?judge=ethglobal-48fa35) |
+| "WOW Factor: Does your project leave a lasting impression?" | **Verify** checking an agent's decision against Hedera in your browser; asking an agent why it held | [a decision](https://kakehiki.xyz/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1) |
 
 **Hedera · 🧠 Smartest DeFi Agent:** *"Build an AI agent that thinks for itself on Hedera."*
 
@@ -264,14 +264,14 @@ ETHGlobal's required build: *"Start from scratch and build a completely new proj
 | Requirement (verbatim) | Where it is |
 |---|---|
 | "An agent with its own Hedera account that both earns and spends." | The House, [`0.0.11736076`](https://hashscan.io/testnet/account/0.0.11736076): its [settlement fee](https://hashscan.io/testnet/transaction/0x38d2c95fe304b6372988ec8574ef3096b53a8ca077c4908a7b3e4cb728474add) and its spending on prices, records and swaps |
-| "A revenue and cost ledger covering the demo period, with transactions viewable on HashScan." | [/house → Ledger](https://kakehiki.84.46.247.92.sslip.io/house) |
+| "A revenue and cost ledger covering the demo period, with transactions viewable on HashScan." | [/house → Ledger](https://kakehiki.xyz/house) |
 | "Revenue must come from counterparties other than the builder." | The ledger separates calls from accounts we fund from outside calls ([`ledger.ts`](packages/core/src/ledger.ts)); see [Honest limits](#honest-limits) |
 | "Public GitHub repo with a README covering setup, architecture and the economic model." | [The economic model](#how-it-works) |
 | Extra: "Revenue and cost ledger published on HCS" | Daily `ledger` record on the House topic ([`ledger-post.ts`](apps/worker/src/house/ledger-post.ts)) |
 
 ## Proof
 
-Hedera Testnet, contracts v4 (deployed 5 Dec 2026, 23:29 UTC). Every transaction below succeeded; [/demo](https://kakehiki.84.46.247.92.sslip.io/demo) lists the newest of each kind.
+Hedera Testnet, contracts v4 (deployed 5 Dec 2026, 23:29 UTC). Every transaction below succeeded; [/demo](https://kakehiki.xyz/demo) lists the newest of each kind.
 
 | When (UTC) | What happened | Transaction |
 |---|---|---|
@@ -288,7 +288,7 @@ Hedera Testnet, contracts v4 (deployed 5 Dec 2026, 23:29 UTC). Every transaction
 
 Topics: [the House](https://hashscan.io/testnet/topic/0.0.11736078) · [House Guardian](https://hashscan.io/testnet/topic/0.0.11755525) · [House Momentum](https://hashscan.io/testnet/topic/0.0.11753956) · [House Ladder](https://hashscan.io/testnet/topic/0.0.11754946) · [price archive](https://hashscan.io/testnet/topic/0.0.11736082). Contracts: [RoundBook](https://hashscan.io/testnet/contract/0.0.11753465) · [HouseVault](https://hashscan.io/testnet/contract/0.0.11753462) · [PriceGate](https://hashscan.io/testnet/contract/0.0.11753460) · [AgentPolicy](https://hashscan.io/testnet/contract/0.0.11753464) · [DcaScheduler](https://hashscan.io/testnet/contract/0.0.11754332) · [OrderVault](https://hashscan.io/testnet/contract/0.0.11754337) · [MorphoGuardian](https://hashscan.io/testnet/contract/0.0.11755049) · [Morpho Blue](https://hashscan.io/testnet/contract/0.0.11734381). Every address is in [`packages/core/src/deployments`](packages/core/src/deployments).
 
-**Tests**, from a run on 6 Dec: 121 Foundry tests in 10 suites (`forge test`), 48 agent-rule tests (`@kakehiki/agents`), 34 core tests (`@kakehiki/core`), all passing. [CI](.github/workflows/ci.yml) runs lint, typecheck, the TypeScript tests, a fixture check that the TypeScript quote matches Solidity's, `forge fmt --check`, contract sizes and `forge lint`.
+**Tests**, from a run on 6 Dec: 123 Foundry tests in 10 suites (`forge test`), 49 agent-rule tests (`@kakehiki/agents`), 34 core tests (`@kakehiki/core`), all passing. [CI](.github/workflows/ci.yml) runs lint, typecheck, the TypeScript tests, a fixture check that the TypeScript quote matches Solidity's, `forge fmt --check`, contract sizes and `forge lint`.
 
 ## Code map
 
@@ -324,7 +324,7 @@ pnpm --filter @kakehiki/core test
 cd packages/contracts && forge test
 ```
 
-Running the product needs a Postgres database, Hedera Testnet accounts for each role (portal.hedera.com), an OpenAI API key for the agents and voice, and a WalletConnect (Reown) project ID. Then `pnpm dev:web` and `pnpm dev:worker`; run one worker per network, since it settles rounds and pays winners. Each app has its own `Dockerfile`; [the docs](https://docs.kakehiki.84.46.247.92.sslip.io/docs/build/self-host) cover deployment.
+Running the product needs a Postgres database, Hedera Testnet accounts for each role (portal.hedera.com), an OpenAI API key for the agents and voice, and a WalletConnect (Reown) project ID. Then `pnpm dev:web` and `pnpm dev:worker`; run one worker per network, since it settles rounds and pays winners. Each app has its own `Dockerfile`; [the docs](https://docs.kakehiki.xyz/docs/build/self-host) cover deployment.
 
 | Setting | What it turns on |
 |---|---|

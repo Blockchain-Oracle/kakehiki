@@ -1,5 +1,6 @@
 import { Check as CheckIcon, ExternalLink, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { SITE } from "@/lib/site";
 
 /*
  * One agent decision as the app's decision page shows it (apps/web/src/agents/decision-*): what it did and why,
@@ -41,7 +42,8 @@ export function Decision({
   links?: Link[];
   when?: string;
 }) {
-  const topicUrl = `https://hashscan.io/testnet/topic/${topic}`;
+  // HashScan opens a message only by its consensus timestamp; the app's /r route looks it up and redirects.
+  const record = (n: number) => `${SITE.app}/r/testnet/${topic}/${n}`;
   return (
     <div className="not-prose my-8 overflow-hidden rounded-[20px] border border-fd-border bg-fd-background">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-fd-border px-5 py-4">
@@ -53,7 +55,7 @@ export function Decision({
           </span>
         </div>
         <a
-          href={`${topicUrl}/message/${seq}`}
+          href={record(seq)}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1 text-[13px] text-fd-primary hover:underline"
@@ -115,12 +117,7 @@ export function Decision({
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13.5px]">
             <dt className="text-fd-muted-foreground">Decision record</dt>
             <dd className="min-w-0 truncate font-mono text-[12.5px]">
-              <a
-                href={`${topicUrl}/message/${seq}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-fd-primary"
-              >
+              <a href={record(seq)} target="_blank" rel="noreferrer" className="text-fd-primary">
                 {topic} #{seq}
               </a>
             </dd>
@@ -128,12 +125,7 @@ export function Decision({
               <>
                 <dt className="text-fd-muted-foreground">Execution record</dt>
                 <dd className="min-w-0 truncate font-mono text-[12.5px]">
-                  <a
-                    href={`${topicUrl}/message/${execution}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-fd-primary"
-                  >
+                  <a href={record(execution)} target="_blank" rel="noreferrer" className="text-fd-primary">
                     {topic} #{execution}
                   </a>
                 </dd>

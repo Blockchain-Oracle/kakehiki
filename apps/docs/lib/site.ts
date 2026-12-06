@@ -11,8 +11,8 @@ export const SITE = {
   motto: "Your agent shows its work before it moves.",
   description:
     "Kakehiki: call 5- and 15-minute BTC, ETH and HBAR rounds and run DeFi jobs with AI agents you make, on Hedera. Every agent decision is on Hedera before it acts.",
-  url: "https://docs.kakehiki.84.46.247.92.sslip.io",
-  app: "https://kakehiki.84.46.247.92.sslip.io",
+  url: "https://docs.kakehiki.xyz",
+  app: "https://kakehiki.xyz",
   repo: "https://github.com/Blockchain-Oracle/kakehiki",
   hashscan: "https://hashscan.io/testnet",
 } as const;

@@ -119,7 +119,7 @@ export function Shot({
           <span className="size-2.5 rounded-full bg-fd-border" />
           <span className="size-2.5 rounded-full bg-fd-border" />
           <span className="ms-3 truncate font-mono text-[11px] text-fd-muted-foreground">
-            kakehiki.84.46.247.92.sslip.io{path}
+            kakehiki.xyz{path}
           </span>
         </div>
         <a href={`/screens/wide/${name}-light.webp`} target="_blank" rel="noreferrer" className="block">

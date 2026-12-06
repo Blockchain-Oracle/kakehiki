@@ -218,10 +218,22 @@ Order of authority used in this folder: "the event's Info and prize pages on eth
 
 ## Audit: fix list (most severe first)
 
-Not run yet. Run the audit before the README, the demo video and the submission: re-check the rules first, then prove each R-id on the deployed product.
+Run 6 Dec 2026, finished 11:50 UTC, on production (web `ad0b764`, the walk in `e2e/README.md`) and the repo. Rules not re-fetched since the 4 Dec snapshot (ethglobal.com and Discord are read only in Abu's Chrome).
 
 | # | R | What a judge sees today | Fix |
 |---|---|---|---|
+| A1 | R24, R29, R30 | "Use a test account" says "Test funds are out for now": the funder `0.0.11759287` has 1 HBAR and no USDC, so a judge without a Hedera wallet can't call a round or make an agent; the operator (0.27 HBAR) can't pay a new agent's account | **Abu:** faucet ≈ 300 test HBAR and ≈ 30 test USDC to the operator `0.0.6257546`; then `top-up.ts` to the funder and the House |
+| A2 | R50, R55, R29 | The House stops taking new calls under 5 HBAR, about 19:00–20:00 UTC today (7.9 HBAR, ≈ 0.5 an hour); its USDC ($1.79) can't refill it because our pool holds too little HBAR | the same faucet; ≈ 100 HBAR and ≈ 10 USDC to the House lasts the judging week |
+| A3 | R08 | `main` was 472 commits behind; only S01 had a PR | **Fixed** 6 Dec: PRs #1 (S01), #2 (S02), #3 (S03–S11) merged; `main` = the stage branch. Later commits need one last PR before submitting |
+| A4 | R06 | Repo private | **Abu:** make it public just before submitting, keep it public through 10 Dec |
+| A5 | R16–R21, R40, R54 | No video yet | **Abu** records from `demo/2026-12-06-kakehiki-demo-script.md` (2–4 min, his voice, 720p+, no speed-up), uploads to ethglobal.com early |
+| A6 | R02, R03, R22, R23, R61 | Dashboard: track, project, partner prize, judging option, ETH address | **Abu's clicks:** Building from Scratch; Hedera (both prizes count as one partner); Finalist + Partner; check the address |
+| A7 | R41, R38 | News traders have held 364 times with reasons (quiet Sunday news: 1 headline on our assets in 12 h), so the board shows no calls; DeFi actions do run on chain (guardian repay, orders placed and moved, pool trades) | **Abu chooses** whether House Momentum may also call on clear price momentum at $0.30; otherwise the hold reasons stand as they are |
+| A8 | R52, R55 | Today: outside calls 0, $0.00; net −$2.62 (fees mostly from a refill loop before 08:34 UTC, fixed in `fd05215`) | No fix in code: needs outside traders (judges with test accounts count as funded by us; the ledger says so) |
+| A9 | R09 | `spec/` is a copy from earlier today | Re-copy PLAN, AGENTS, asks, requirements, Codex prompts and answers, the e2e reports and the demo script (S11) |
+| A10 | R56 | Mainnet "opens once the vault is funded" | Stretch; needs Abu's mainnet money (D-log) |
+
+Passing on the deployed product: R07 (small commits, three stage PRs), R10 and R11 (`README.md` § Credits and AI use, `spec/README.md`), R13 and R14 (`.github/submission/fields.md`, logo, cover, six screenshots), R39 and R53 (README: Run it locally, How it works, the economic model), R44 (Supra prices every second, six feeds), R45 (`AgentPolicy`, Ask me first, owners' signatures), R46 and R49 (topics, Verify, HCS-14/11/1, ERC-8004 #446), R47 (six House agents on boards per kind), R50, R51 and R58 (the House's own account, `/house` ledger, the day posted to its topic at 00:10 UTC).
 
 ## Gaps in the current plan (analysis, not from sources)
 

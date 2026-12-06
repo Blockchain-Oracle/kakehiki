@@ -97,10 +97,14 @@ export const HOUSE_RULES = {
     /** It trades the pool back to the oracle when it is this far off, */
     driftBps: 30,
     /**
-     * and always at this drift, whatever the trade is worth: Smart DCA and the order vault refuse to swap while the
-     * pool is 2% off Chainlink's price (`pool-oracle-gap`), so the House keeps it within half of that.
+     * and at this drift whatever the trade is worth, while a job is waiting: Smart DCA and the order vault refuse to
+     * swap while the pool is 2% off Chainlink's price (`pool-oracle-gap`), and say so to the House. Outside traders
+     * route through our pool too (two accounts swapped 10 times in 3 hours on 6 Dec), and trading each of their small
+     * moves back cost 1.57 HBAR of gas to move about $0.04, so without a waiting job a trade must be worth its gas.
      */
     jobsGuardBps: 100,
+    /** How long a job's refused swap counts as waiting: Smart DCA retries for 10 minutes after a buy is due. */
+    jobsWaitS: 600,
     /** and moves its position when the oracle is within this of an edge of the range. */
     edgeBps: 300,
     /** The new range: this far either side of the oracle (D48). */

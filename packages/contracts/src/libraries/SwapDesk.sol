@@ -220,6 +220,9 @@ abstract contract SwapDesk {
 
     function _pullUsdc(address from, uint256 amount) internal {
         // The HTS facade reverts without data when the allowance or the balance is short.
+        // `from` is always the plan's or order's owner, after the caller was checked to be that owner or the agent
+        // they granted; the owner's own allowance to this contract is the authority.
+        // forge-lint: disable-next-line(arbitrary-send-erc20)
         try IUsdcFacade(USDC).transferFrom(from, address(this), amount) returns (bool pulled) {
             if (!pulled) revert PullFailed();
         } catch {
@@ -234,6 +237,8 @@ abstract contract SwapDesk {
 
     function _payHbar(address to, uint256 amount) internal {
         if (amount == 0) return;
+        // `to` is always the plan's or order's owner (or the depositor withdrawing their own gas reserve).
+        // forge-lint: disable-next-line(arbitrary-send-eth)
         (bool sent,) = payable(to).call{value: amount}("");
         if (!sent) revert PayFailed();
     }

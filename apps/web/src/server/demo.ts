@@ -5,7 +5,7 @@ import { decisionTitle, plainWhy, sentence } from "@/agents/format";
 import { DEMO } from "@/copy/demo";
 import { formatPrice, formatUsdc } from "@/markets/format";
 import { seriesHref } from "@/markets/model";
-import { hashscanTx } from "@/wallet/sign";
+import { hashscanRecord, hashscanTx } from "@/wallet/sign";
 import { decisionView } from "./agents";
 import { db } from "./db";
 
@@ -75,8 +75,7 @@ const HOUSE_PRICING = ["set_sigma", "set_spread", "set_tilt", "set_skew", "hold_
 
 const asAsset = (a: string): Asset | null => ASSETS.find((x) => x === a.toUpperCase()) ?? null;
 const cadenceName = (c: string) => c.replace("m", " min");
-const message = (net: Network, topic: string, seq: number) =>
-  `${NETWORK_CONFIG[net].hashscanUrl}/topic/${topic}/message/${seq}`;
+const message = (net: Network, topic: string, seq: number) => hashscanRecord(net, topic, seq);
 const contractLink = (net: Network, name: string, id: string): DemoLink => ({
   label: name,
   href: `${NETWORK_CONFIG[net].hashscanUrl}/contract/${id}`,
