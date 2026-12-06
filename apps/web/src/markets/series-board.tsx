@@ -326,7 +326,11 @@ function RoundSummary({ series, nowMs }: { series: SeriesNow; nowMs: number }) {
         </dd>
         {needs ? (
           <dd
-            className={cn("text-body-3 tabular-nums", delta !== null && delta >= 0 ? "text-up" : "text-down")}
+            // In the colour of the side it names: "Down needs" in Down's red, never the leader's green.
+            className={cn(
+              "text-body-3 tabular-nums",
+              !delta ? "text-neutral2" : delta < 0 ? "text-up" : "text-down",
+            )}
           >
             {needs}
           </dd>
