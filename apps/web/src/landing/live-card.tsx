@@ -44,10 +44,11 @@ export function LiveCard({ initial }: { initial: Board | null }) {
         line={
           hero.lane.lane === "live"
             ? LANDING.hero.forLive
-            : LANDING.hero.forRound(clock.clock(hero.next.startMs))
+            : LANDING.hero.forRound(`${clock.clock(hero.next.startMs)}–${clock.clock(hero.next.endMs)}`)
         }
         visitor={false}
         stake={LANDING_STAKE}
+        chartClassName="h-24 md:h-40"
         faces={faces(
           board.calls,
           { asset: hero.asset, cadence: hero.cadence, startMs: hero.live.startMs },

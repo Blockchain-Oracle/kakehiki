@@ -22,7 +22,7 @@ export const LANDING = {
     ],
     cardLabel: "The busiest round right now",
     /** Under the card's Up and Down: which round they call. */
-    forRound: (time: string) => `Up or Down calls the ${time} round`,
+    forRound: (window: string) => `Up or Down calls the next round, ${window}`,
     forLive: "Up or Down calls this round while it's live",
     stakeNote: "No wallet needed: a free test account makes the call",
   },
@@ -44,7 +44,7 @@ export const LANDING = {
         body: "Pick BTC, ETH or HBAR, Up or Down, for 5 or 15 minutes; the contract pays from the oracle's prices.",
         cta: "See the rounds",
         href: "/",
-        alt: "A BTC 5-minute round: the price to beat, the live price on its chart, and the Up and Down prices",
+        alt: "The ticket for a BTC 5-minute round: Up and Down with their prices and chances, the amount, and what you get if you're right",
       },
       {
         key: "make",

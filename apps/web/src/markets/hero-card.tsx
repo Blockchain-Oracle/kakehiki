@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
-import { cn } from "@/kit/cn";
 import { Parts, partsOf } from "@/kit/parts";
 import { useNetworkSwitch } from "@/shell/network-switch";
 import { useShell } from "@/shell/shell-state";
@@ -33,6 +32,7 @@ export function HeroCard({
   visitor,
   faces,
   stake,
+  chartClassName = "h-40",
 }: {
   series: SeriesNow;
   net: Network;
@@ -44,6 +44,8 @@ export function HeroCard({
   faces?: readonly ChartFace[];
   /** Passed on to Up and Down, so the ticket opens with this stake already in. */
   stake?: number;
+  /** The chart's height: shorter on the landing's phone screen, so Up and Down show without scrolling. */
+  chartClassName?: string;
 }) {
   const clock = useClock();
   const { asset, cadence, live, spot } = series;
@@ -118,7 +120,7 @@ export function HeroCard({
         endMs={live.endMs}
         strike={strike}
         faces={faces}
-        className="h-40"
+        className={chartClassName}
         label={MARKETS.seeSeries(asset, cadenceLabel)}
       />
 

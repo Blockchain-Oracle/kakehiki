@@ -41,7 +41,7 @@ export default function WelcomePage() {
   return (
     <>
       <LandingNav />
-      <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-20 px-4 pt-10 pb-20 sm:px-6 lg:gap-28 lg:pt-16 lg:pb-28">
+      <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-20 px-4 pt-6 pb-20 sm:px-6 md:pt-10 lg:gap-28 lg:pt-16 lg:pb-28">
         <Suspense fallback={<LandingSkeleton />}>
           <LandingLoader />
         </Suspense>
@@ -125,9 +125,13 @@ function LandingSkeleton() {
  * Each step's picture: the moment it names, cropped from the real screen at 2× (CSS size here), in both themes;
  * `phone` is a capture at phone width for screens whose desktop crop would shrink past reading.
  */
-const SHOTS: Record<string, { w: number; h: number; phone?: { w: number; h: number } }> = {
+const SHOTS: Record<
+  string,
+  { w: number; h: number; phone?: { w: number; h: number }; phoneEverywhere?: boolean }
+> = {
   call: { w: 360, h: 518 },
-  make: { w: 818, h: 452, phone: { w: 374, h: 625 } },
+  // The maker's desktop crop is too wide for a half-width column: its phone capture shows at every width.
+  make: { w: 818, h: 452, phone: { w: 374, h: 625 }, phoneEverywhere: true },
   record: { w: 380, h: 415 },
 };
 
@@ -172,7 +176,7 @@ function Shot({ name, theme, alt }: { name: string; theme: "light" | "dark"; alt
     <picture className={theme === "light" ? "contents dark:hidden" : "hidden dark:contents"}>
       {size.phone ? (
         <source
-          media="(max-width: 639px)"
+          media={size.phoneEverywhere ? undefined : "(max-width: 639px)"}
           srcSet={`/landing/${name}-phone-${theme}.webp`}
           width={size.phone.w}
           height={size.phone.h}
@@ -185,7 +189,7 @@ function Shot({ name, theme, alt }: { name: string; theme: "light" | "dark"; alt
         width={size.w}
         height={size.h}
         loading="lazy"
-        style={{ maxWidth: size.w }}
+        style={{ maxWidth: size.phoneEverywhere && size.phone ? size.phone.w : size.w }}
         className="block h-auto w-full rounded-16 shadow-[0_12px_32px_rgba(0,0,0,0.10)]"
       />
     </picture>
