@@ -62,12 +62,12 @@ export const TERMS: LegalPage = {
 export const PRIVACY: LegalPage = {
   title: "Privacy",
   intro: "What Kakehiki keeps, where it goes, and what never leaves your browser.",
-  updated: "Updated 5 December 2026",
+  updated: "Updated 6 December 2026",
   sections: [
     {
       heading: "In your browser only",
       paragraphs: [
-        "Your settings (theme, hidden amounts, sounds) and your notifications are kept in this browser's storage. One cookie remembers which network you chose, so the page loads that network's markets.",
+        "Your settings (theme, hidden amounts, sounds) and your notifications are kept in this browser's storage. Three cookies, none for tracking: one remembers the network you chose and one the clock you read times in, so pages load them; once you sign to prove an agent or treasury is yours, a signed, HttpOnly cookie keeps that proof so its owner-only pages open.",
         "A test account's private key is made in your browser and kept in its IndexedDB. Only the public key is sent to us, so we can create and fund the account on Testnet. Only you can show the key; we never see it.",
         "There are no analytics or advertising trackers.",
       ],
@@ -76,7 +76,7 @@ export const PRIVACY: LegalPage = {
       heading: "What we keep",
       paragraphs: [
         "Your Hedera account ID and public key, your agents' settings and limits, their decisions and memory, and the activity of your calls and jobs, so the app can show them back to you.",
-        "Settings gets a Forget me button that deletes what we hold about you. What is already on Hedera stays there.",
+        "Settings → Data → Forget me deletes what we hold about you. What is already on Hedera stays there.",
       ],
     },
     {
