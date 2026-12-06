@@ -283,6 +283,8 @@ contract OrderVault is SwapDesk, ReentrancyGuard {
             status: Status.Open,
             limitE8: limitE8.toUint64(),
             placedBy: msg.sender,
+            // casting to 'uint64' is safe because a timestamp fits for billions of years
+            // forge-lint: disable-next-line(unsafe-typecast)
             placedAt: uint64(block.timestamp),
             expiresAt: expiresAt.toUint64(),
             amountIn: amountIn.toUint64(),
