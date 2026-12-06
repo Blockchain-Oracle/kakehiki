@@ -1,0 +1,41 @@
+flowchart LR
+  PEOPLE["People<br/>their own wallet<br/>or a test account"]
+  OUTSIDE["Outside agents<br/>MCP · API v1"]
+
+  subgraph KK["Kakehiki · one Coolify server"]
+    direction TB
+    MCP["MCP server<br/>6 tools · signs nothing"]
+    WEB["Web app · Next.js 16<br/>holds no signing key"]
+    DB[("Postgres<br/>index of the chain")]
+    WORKER["Worker + archiver<br/>keeper · the House agent<br/>agent runner · indexer"]
+  end
+
+  subgraph HEDERA["Hedera"]
+    direction TB
+    HCS["Consensus Service<br/>a topic per agent · House ledger<br/>price archive · HCS-1 · HCS-11"]
+    EVM["Contracts<br/>RoundBook · HouseVault · PriceGate<br/>AgentPolicy · DCA · orders · guardian"]
+    SCHED["Scheduled transactions<br/>treasury moves · DCA backstop<br/>round sweeps"]
+    MIRROR["Mirror node"]
+  end
+
+  subgraph OUT["Outside services"]
+    direction TB
+    SUPRA["Supra oracle<br/>signed prices, every second"]
+    AI["OpenAI<br/>gpt-6-luna triage<br/>gpt-6.2-sol decides"]
+    LINK["Chainlink on Hedera<br/>the check on every price"]
+    DEFI["SaucerSwap V2 · Morpho Blue"]
+  end
+
+  PEOPLE -->|"pages · live prices"| WEB
+  OUTSIDE --> MCP --> WEB
+  WEB <--> DB
+  DB <--> WORKER
+  PEOPLE ==>|"sign in their own wallet"| EVM
+  PEOPLE -.->|"Verify, from the browser"| MIRROR
+  WORKER ==>|"1 · record why"| HCS
+  WORKER ==>|"2 · then act"| EVM
+  WORKER -->|"proofs"| SUPRA
+  WORKER -->|"decide"| AI
+  EVM --> SCHED
+  EVM -->|"checks"| LINK
+  EVM -->|"swaps · loans"| DEFI

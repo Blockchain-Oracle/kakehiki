@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  participant W as Worker (agent runner)
+  participant A as House Guardian
+  participant T as Its topic 0.0.11755525
+  participant C as MorphoGuardian
+  participant M as Morpho Blue
+
+  W->>A: health 1.55, under its 1.60 trigger · HBAR −1.80% in an hour
+  A->>A: gpt-6.2-sol: repay $0.06 USDC → health 1.75
+  A->>A: 5 limits pass: per action $0.25 · budget $1.00
+  A->>T: decision record 1: why · checks · prices · inputs hash · prev
+  T-->>A: consensus: sequence 1, timestamp
+  A->>C: repayFor(owner, $0.06), signed with its own key
+  C->>M: repay $0.06 of the House's loan
+  A->>T: execution record 2: done · tx 0x1996…9ad2 · fee
+  Note over W,M: Verify: the record hashes right, links to the one before, and reached consensus before the repay
