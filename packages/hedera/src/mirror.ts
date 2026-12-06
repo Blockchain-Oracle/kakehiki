@@ -45,10 +45,20 @@ export async function mirrorRevertData(
   return data && /^0x[0-9a-fA-F]{8,}$/.test(data) ? (data as Hex) : null;
 }
 
+/** An EVM transaction's record on the mirror node (`/contracts/results/{hash}`, and each item of the list). */
 const contractResultSchema = z.object({
+  hash: z.string(),
   result: z.string(),
   error_message: z.string().nullable().optional(),
+  /** The sender in long-zero form (`0x000…b31a90` for 0.0.11737744), even for an account with an EVM alias. */
+  from: z.string(),
+  to: z.string().nullable(),
+  amount: z.number().nullable().optional(),
+  function_parameters: z.string(),
+  nonce: z.number().nullable().optional(),
+  timestamp: z.string(),
 });
+export type ContractResult = z.infer<typeof contractResultSchema>;
 
 /**
  * What a mined transaction reverted with, from the mirror node's record of it (a receipt from the relay carries no
@@ -85,6 +95,49 @@ export async function accountInfo(
   return {
     evmAddress: (found.evm_address?.toLowerCase() as Hex | undefined) ?? null,
     tinybars: found.balance.balance,
+  };
+}
+
+const balancesSchema = z.object({
+  timestamp: z.string().nullable(),
+  balances: z.array(
+    z.object({
+      account: entityId,
+      balance: z.number(),
+      tokens: z.array(z.object({ token_id: z.string(), balance: z.number() })).default([]),
+    }),
+  ),
+});
+
+/**
+ * An account's HBAR (tinybars) as of a moment, from the mirror node's balance snapshots (taken every few minutes): the
+ * latest snapshot at or before `atMs` and when it was taken (to the nanosecond in `consensus`), or null when there is
+ * none (the account didn't exist).
+ */
+export async function hbarAt(
+  network: Network,
+  account: EntityId,
+  atMs: number,
+): Promise<{
+  snapshotMs: number;
+  consensus: string;
+  tinybars: number;
+  /** Each token's balance (base units) in the same snapshot. */
+  tokens: { token_id: string; balance: number }[];
+} | null> {
+  const seconds = Math.floor(atMs / 1000);
+  const found = await mirrorGet(
+    network,
+    `/balances?account.id=${account}&timestamp=lte:${seconds}.000000000`,
+    balancesSchema,
+  );
+  const row = found?.balances[0];
+  if (!found?.timestamp || !row) return null;
+  return {
+    snapshotMs: Math.floor(Number(found.timestamp) * 1000),
+    consensus: found.timestamp,
+    tinybars: row.balance,
+    tokens: row.tokens,
   };
 }
 
@@ -170,6 +223,119 @@ export async function topicMessageByTransaction(
   const message = await mirrorGet(network, `/topics/messages/${tx.consensus_timestamp}`, topicMessageSchema);
   if (!message || message.topic_id !== topicId) return "failed";
   return message.sequence_number;
+}
+
+const transactionResultSchema = z.object({
+  transactions: z.array(
+    z.object({ result: z.string(), name: z.string(), entity_id: entityId.nullable().optional() }),
+  ),
+});
+
+/**
+ * What became of the transaction sent under `transactionId` (the parent, not its child records): its result
+ * (`SUCCESS` or the network's refusal), or null when the mirror node has no such transaction.
+ */
+export async function transactionResult(network: Network, transactionId: string): Promise<string | null> {
+  const [account, validStart] = transactionId.split("@");
+  if (!account || !validStart) throw new Error(`Not a transaction id: ${transactionId}`);
+  const found = await mirrorGet(
+    network,
+    `/transactions/${account}-${validStart.replace(".", "-")}`,
+    transactionResultSchema,
+  );
+  return found?.transactions[0]?.result ?? null;
+}
+
+const blocksSchema = z.object({ blocks: z.array(z.object({ timestamp: z.object({ to: z.string() }) })) });
+
+/** The newest consensus time the mirror node has (Unix seconds): how far it has caught up. */
+export async function mirrorLatest(network: Network): Promise<number | null> {
+  const found = await mirrorGet(network, "/blocks?limit=1&order=desc", blocksSchema);
+  const to = found?.blocks[0]?.timestamp.to;
+  return to ? Number(to) : null;
+}
+
+/** The EVM transaction with this hash (every Ethereum transaction, a plain HBAR send too, leaves one), or null. */
+export async function contractResult(network: Network, hash: Hex): Promise<ContractResult | null> {
+  return mirrorGet(network, `/contracts/results/${hash}`, contractResultSchema);
+}
+
+/** The EVM transactions an address sent since `sinceSeconds`, oldest first. */
+export async function contractResultsFrom(
+  network: Network,
+  from: Hex,
+  sinceSeconds: number,
+): Promise<ContractResult[]> {
+  const found = await mirrorGet(
+    network,
+    `/contracts/results?from=${from.toLowerCase()}&timestamp=gte:${sinceSeconds.toFixed(9)}&order=asc&limit=100`,
+    z.object({ results: z.array(contractResultSchema) }),
+  );
+  return found?.results ?? [];
+}
+
+/** `Deposited(address indexed from, uint256 amount)` on HouseVault: the owner's seed and later top-ups of capital. */
+const DEPOSITED_TOPIC = "0x2da466a7b24304f47e87fa2e1e5a81b9831ce54fec19055ce277ca2f39ba42c4";
+
+const logsSchema = z.object({
+  logs: z.array(
+    z.object({
+      data: z.string(),
+      timestamp: z.string(),
+      transaction_hash: z.string(),
+      topics: z.array(z.string()).default([]),
+    }),
+  ),
+});
+
+/** A deposit into the vault: USDC (6 decimals), when, its transaction, and who sent it (its EVM address). */
+export interface VaultDepositLog {
+  amount: bigint;
+  consensus: string;
+  txHash: string;
+  from: Hex | null;
+}
+
+/** The mirror searches logs by topic only within a window shorter than 7 days. */
+const LOG_WINDOW_S = 7 * 86_400 - 1;
+
+/**
+ * Every deposit into the House's vault since it was deployed, oldest first: how much USDC (6 decimals) and its
+ * consensus time, so the page can link the seed to its transaction. Read a week at a time, as the mirror requires.
+ */
+export async function vaultDeposits(
+  network: Network,
+  vault: EntityId,
+  fromMs: number,
+  toMs: number,
+): Promise<VaultDepositLog[]> {
+  const deposits: VaultDepositLog[] = [];
+  for (let from = Math.floor(fromMs / 1000); from <= toMs / 1000; from += LOG_WINDOW_S + 1) {
+    const found = await mirrorGet(
+      network,
+      `/contracts/${vault}/results/logs?topic0=${DEPOSITED_TOPIC}&timestamp=gte:${from}&timestamp=lte:${from + LOG_WINDOW_S}&order=asc&limit=25`,
+      logsSchema,
+    );
+    for (const log of found?.logs ?? []) {
+      // `Deposited(address indexed from, uint256 amount)`: the sender is the second topic, left-padded to 32 bytes.
+      const topic = log.topics[1];
+      deposits.push({
+        amount: BigInt(log.data),
+        consensus: log.timestamp,
+        txHash: log.transaction_hash,
+        from: topic ? (`0x${topic.slice(-40)}` as Hex) : null,
+      });
+    }
+  }
+  return deposits;
+}
+
+const aliasAccountSchema = z.object({ account: entityId });
+
+/** The account that holds an EVM address as its alias, or null while there is none. */
+export async function accountByEvmAddress(network: Network, address: Hex): Promise<EntityId | null> {
+  const found = await mirrorGet(network, `/accounts/${address.toLowerCase()}`, aliasAccountSchema);
+  return found?.account ?? null;
 }
 
 /** Repeats `read` until it returns a value; fails after `timeoutMs`. */

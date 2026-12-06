@@ -32,7 +32,7 @@ export function marketOf(network: Network): Market | null {
   };
 }
 
-/** A Hedera account the worker signs for: the House agent (keeper) or the archiver, each with its own key. */
+/** A Hedera account the worker signs for: the House agent (keeper), the archiver or the test funder, each with its own key. */
 export interface Role extends Operator {
   /** Its HCS topic: the House agent's decisions, or the archiver's boundary proofs. */
   topicId: EntityId | null;
@@ -43,7 +43,7 @@ export interface Role extends Operator {
  * KAKEHIKI_HOUSE_TESTNET_ACCOUNT, KAKEHIKI_HOUSE_TESTNET_KEY, KAKEHIKI_HOUSE_TESTNET_TOPIC (and ARCHIVER, MAINNET).
  * A role without its account and key doesn't run on that network; the poller and indexer still do.
  */
-export function roleFromEnv(role: "HOUSE" | "ARCHIVER", network: Network): Role | null {
+export function roleFromEnv(role: "HOUSE" | "ARCHIVER" | "FUNDER", network: Network): Role | null {
   const prefix = `KAKEHIKI_${role}_${network.toUpperCase()}`;
   const accountId = process.env[`${prefix}_ACCOUNT`];
   const key = process.env[`${prefix}_KEY`];

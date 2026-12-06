@@ -6,6 +6,7 @@
  * loads on first use only; a return visit with a saved session restores it.
  */
 import type { HederaProvider } from "@hashgraph/hedera-wallet-connect";
+import { NETWORK_CONFIG } from "@kakehiki/core";
 import {
   EIP155_NAMESPACE,
   HEDERA_NAMESPACE,
@@ -24,6 +25,8 @@ export interface SessionState {
   evmAccounts: readonly string[];
   /** WalletConnect pairing link while pairing; shown as a QR or opened as a deep link. */
   pairingUri?: string;
+  /** The wallet on the other end, as it names itself. */
+  peer?: { name: string; icon?: string };
   error?: string;
 }
 
@@ -52,9 +55,11 @@ let providerPromise: Promise<HederaProvider> | undefined;
 
 function sessionAccounts(provider: HederaProvider) {
   const namespaces = provider.session?.namespaces;
+  const metadata = provider.session?.peer.metadata;
   return {
     hederaAccounts: [...(namespaces?.hedera?.accounts ?? [])],
     evmAccounts: [...(namespaces?.eip155?.accounts ?? [])],
+    peer: metadata ? { name: metadata.name, icon: metadata.icons[0] } : undefined,
   };
 }
 
@@ -128,6 +133,11 @@ export async function connectWalletConnect(): Promise<void> {
             chains: [...EIP155_NAMESPACE.chains],
             methods: [...EIP155_NAMESPACE.methods],
             events: [...EIP155_NAMESPACE.events],
+            // Reads (gas estimates, receipts) go to Hedera's relay, not through the wallet.
+            rpcMap: {
+              "eip155:296": NETWORK_CONFIG.testnet.relayUrl,
+              "eip155:295": NETWORK_CONFIG.mainnet.relayUrl,
+            },
           },
         },
       });

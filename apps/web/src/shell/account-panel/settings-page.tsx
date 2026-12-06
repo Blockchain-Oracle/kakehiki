@@ -1,0 +1,123 @@
+"use client";
+
+import { NETWORK_NAMES } from "@kakehiki/core";
+import { ChevronRight, LogOut } from "lucide-react";
+import type { ReactNode } from "react";
+import { SETTINGS, SPENDING } from "@/copy/web";
+import { Segmented } from "@/kit/segmented";
+import { Switch } from "@/kit/switch";
+import type { ThemeChoice } from "@/settings/device";
+import { deviceSettings, useDeviceSettings } from "@/settings/store";
+import { useConnections } from "@/wallet/active-account";
+import { disconnectAccount } from "@/wallet/connect";
+import { useShell } from "../shell-state";
+import { PageHeader } from "./page-header";
+
+const THEMES: readonly { value: ThemeChoice; label: string }[] = [
+  { value: "light", label: SETTINGS.themes.light },
+  { value: "dark", label: SETTINGS.themes.dark },
+  { value: "system", label: SETTINGS.themes.system },
+];
+
+/**
+ * This device's settings: theme, hidden amounts, sounds and the network; with an account connected, its spending limits
+ * and Log out (the network setting stays). Notifications, Voice and Data join as their features land (push and voice
+ * in S07–S08, data with S10).
+ */
+export function SettingsPage() {
+  const settings = useDeviceSettings();
+  const { setPanelPage } = useShell();
+  const { active } = useConnections();
+
+  return (
+    <div>
+      <PageHeader title={SETTINGS.title} back="main" />
+      <Section title={SETTINGS.preferences}>
+        <Row label={SETTINGS.theme}>
+          <Segmented
+            label={SETTINGS.theme}
+            value={settings.theme}
+            onValueChange={(theme) => deviceSettings.set({ theme })}
+            options={THEMES}
+          />
+        </Row>
+        <Row label={SETTINGS.hideAmounts} hint={SETTINGS.hideAmountsHint}>
+          <Switch
+            label={SETTINGS.hideAmounts}
+            checked={settings.hideAmounts}
+            onCheckedChange={(hideAmounts) => deviceSettings.set({ hideAmounts })}
+          />
+        </Row>
+        <Row label={SETTINGS.sounds} hint={SETTINGS.soundsHint}>
+          <Switch
+            label={SETTINGS.sounds}
+            checked={settings.sounds}
+            onCheckedChange={(sounds) => deviceSettings.set({ sounds })}
+          />
+        </Row>
+      </Section>
+      <Section>
+        <LinkRow
+          label={SETTINGS.network}
+          value={NETWORK_NAMES[settings.network]}
+          onClick={() => setPanelPage("network")}
+        />
+      </Section>
+      {active ? (
+        <Section title={SETTINGS.account}>
+          <LinkRow label={SPENDING.title} onClick={() => setPanelPage("spending")} />
+          <button
+            type="button"
+            onClick={() => {
+              void disconnectAccount(active).then(() => setPanelPage("main"));
+            }}
+            className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-12 px-2 text-left hover:bg-surface2"
+          >
+            <span className="min-w-0">
+              <span className="block text-body-2 text-critical">{SETTINGS.logOut}</span>
+              <span className="block text-body-4 text-neutral2">{SETTINGS.logOutHint}</span>
+            </span>
+            <LogOut className="size-5 text-critical" />
+          </button>
+        </Section>
+      ) : null}
+    </div>
+  );
+}
+
+function LinkRow({ label, value, onClick }: { label: string; value?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-12 px-2 text-left hover:bg-surface2"
+    >
+      <span className="text-body-2 text-neutral1">{label}</span>
+      <span className="flex items-center gap-1 text-body-2 text-neutral2 [&_svg]:size-5">
+        {value}
+        <ChevronRight />
+      </span>
+    </button>
+  );
+}
+
+function Section({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="not-last:mb-5">
+      {title ? <h3 className="pb-2 text-body-3 text-neutral2">{title}</h3> : null}
+      <div className="flex flex-col gap-1">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-body-2 text-neutral1">{label}</p>
+        {hint ? <p className="text-body-4 text-neutral2">{hint}</p> : null}
+      </div>
+      {children}
+    </div>
+  );
+}

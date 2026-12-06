@@ -103,7 +103,7 @@ export function decidePool(view: PoolView): PoolIntent | null {
   if (!sized.pass) {
     return {
       kind: "blocked",
-      why: "The pool is off the oracle, but trading it back is smaller than the trade's gas is worth: it leaves the pool until the gap is worth a trade",
+      why: "The pool is off the oracle, but by less than a trade's gas would cost: it leaves the pool until the gap is worth a trade",
       checks: [freshness, drifted, sized],
     };
   }

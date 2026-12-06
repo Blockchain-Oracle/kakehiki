@@ -4,14 +4,18 @@
  * market status (oracle age, Chainlink band, vault, breakers) and Coinbase candles. The archiver runs apart
  * (src/archiver.ts) with its own key and its own feed.
  */
-import { HOUSE_RULES, NETWORKS } from "@kakehiki/core";
-import { createDb, runMigrations, savePrices } from "@kakehiki/db";
+import { HOUSE_RULES, LEDGER_POST_EVERY_MS, NETWORKS } from "@kakehiki/core";
+import { createDb, savePrices } from "@kakehiki/db";
+import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
+import { Reconciler } from "./activity/reconciler";
 import { DecisionLog } from "./agents/decisions";
 import { Journal } from "./agents/journal";
 import { startIndexer } from "./chain/indexer";
+import { Funder } from "./funder/funder";
 import { createHealthState, startHealthServer } from "./health";
 import { HouseAgent, houseAgentId } from "./house/agent";
+import { LedgerPoster } from "./house/ledger-post";
 import { HOUSE_POLICY, Keeper } from "./keeper/keeper";
 import { SweepScheduler } from "./keeper/sweeps";
 import { every } from "./loop";
@@ -27,6 +31,9 @@ const HOUSE_EVERY_MS = HOUSE_RULES.everyS * 1000;
 const POOL_EVERY_MS = HOUSE_RULES.pool.everyS * 1000;
 const SWEEPS_EVERY_MS = 30_000;
 const STATUS_EVERY_MS = 5_000;
+const FUNDER_EVERY_MS = 1_000;
+const RECONCILE_EVERY_MS = 15_000;
+/** Each finished day of the House's books is posted to its topic on the first pass after it settles. */
 const TINYBARS_PER_HBAR = 100_000_000;
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -51,6 +58,22 @@ for (const network of NETWORKS) {
     version: market?.version ?? null,
     lastError: status.lastError,
   });
+  // Money actions a page left open (a closed tab, a lagging mirror): settled on boot, then every 15 s.
+  const reconciler = new Reconciler(db, network);
+  await reconciler.tick().catch(() => {});
+  stops.push(every(RECONCILE_EVERY_MS, () => reconciler.tick()));
+  health.sections[`reconciler:${network}`] = () => reconciler.health;
+
+  // The test funder (D6): testnet only, with its own key; without one, test accounts read `test-funds-out`.
+  const funderRole = network === "testnet" ? roleFromEnv("FUNDER", network) : null;
+  if (funderRole) {
+    const funder = new Funder(db, network, funderRole);
+    stops.push(every(FUNDER_EVERY_MS, () => funder.tick()));
+    closers.push(() => funder.close());
+    health.sections[`funder:${network}`] = () => funder.health;
+    console.log(`[worker:${network}] test funder ${funderRole.accountId}`);
+  }
+
   if (!market) {
     console.log(`[worker:${network}] no deployment: prices and status only`);
     continue;
@@ -117,7 +140,13 @@ for (const network of NETWORKS) {
   stops.push(every(HOUSE_EVERY_MS, () => agent.tick()));
   // Our testnet pool has nobody else to keep it at the oracle (A10); mainnet uses SaucerSwap's own.
   if (network === "testnet") stops.push(every(POOL_EVERY_MS, () => agent.poolTick()));
-  health.sections[`house:${network}`] = () => ({ ...agent.health, topic: role.topicId });
+  const ledger = new LedgerPoster(db, network, role.accountId, journal);
+  stops.push(every(LEDGER_POST_EVERY_MS, () => ledger.tick()));
+  health.sections[`house:${network}`] = () => ({
+    ...agent.health,
+    topic: role.topicId,
+    ledger: { lastPosted: ledger.lastPosted, lastError: ledger.lastError },
+  });
 }
 
 const shutdown = async () => {

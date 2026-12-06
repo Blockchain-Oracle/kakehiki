@@ -1,9 +1,11 @@
 import {
   ASSETS,
   BREAKERS,
+  bookKey,
   CADENCES,
   houseVaultAbi,
   liveAnchorNav,
+  type MarketStatusData,
   type Network,
   PRICE_RULES,
   roundBookAbi,
@@ -11,6 +13,7 @@ import {
 } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
 import { type ChainlinkAnswer, deviationBps, publicClient, readChainlink } from "@kakehiki/hedera";
+import { and, eq, gt, lte } from "drizzle-orm";
 import type { Market } from "../market";
 import type { ProofStore } from "../prices/proof-store";
 
@@ -18,6 +21,8 @@ const CHAINLINK_EVERY_MS = 30_000;
 const VAULT_EVERY_MS = 15_000;
 const SNAPSHOT_EVERY_MS = 60_000;
 const BPS = 10_000n;
+/** The longest round: a next round starts at most this far ahead. */
+const MAX_CADENCE_MS = Math.max(...Object.values(CADENCES)) * 1000;
 
 interface VaultView {
   cash: bigint;
@@ -54,6 +59,7 @@ export class MarketStatus {
   private chainlink = new Map<string, ChainlinkAnswer>();
   private chainlinkAt = 0;
   private vault: VaultView | null = null;
+  private books: MarketStatusData["books"] = {};
   private vaultAt = 0;
   private snapshotAt = 0;
   lastError: { atMs: number; message: string } | null = null;
@@ -77,6 +83,7 @@ export class MarketStatus {
         this.vault = await this.readVault(this.market);
         this.vaultAt = now;
       }
+      if (this.market) this.books = await this.readBooks(this.market, now);
       await this.write(now);
       if (this.market && this.vault && now - this.snapshotAt > SNAPSHOT_EVERY_MS) {
         await this.snapshot(this.market, this.vault, now);
@@ -87,6 +94,60 @@ export class MarketStatus {
       this.lastError = { atMs: now, message: error instanceof Error ? error.message : String(error) };
       console.error(`[status:${this.network}]`, this.lastError.message);
     }
+  }
+
+  /**
+   * The books of the rounds a ticket can enter now (each series' live and next round) that someone has touched: the
+   * skew and the side room come from them, so the board prices exactly as the contract will.
+   */
+  private async readBooks(market: Market, now: number): Promise<MarketStatusData["books"]> {
+    const rows = await this.db
+      .select({
+        idx: schema.rounds.idx,
+        asset: schema.rounds.asset,
+        cadence: schema.rounds.cadence,
+        startMs: schema.rounds.startMs,
+      })
+      .from(schema.rounds)
+      .where(
+        and(
+          eq(schema.rounds.net, this.network),
+          eq(schema.rounds.version, market.version),
+          gt(schema.rounds.endMs, now),
+          lte(schema.rounds.startMs, now + MAX_CADENCE_MS),
+        ),
+      );
+    if (rows.length === 0) return {};
+    const client = publicClient(this.network);
+    const reads = await Promise.all(
+      rows.map((row) =>
+        client.readContract({
+          address: market.contracts.RoundBook.address,
+          abi: roundBookAbi,
+          functionName: "rounds",
+          args: [row.idx],
+        }),
+      ),
+    );
+    return Object.fromEntries(
+      rows.map((row, i) => {
+        const r = reads[i] as (typeof reads)[number];
+        return [
+          bookKey(row.asset, row.cadence, row.startMs),
+          {
+            idx: row.idx,
+            payUp: r.payUp.toString(),
+            payDown: r.payDown.toString(),
+            pendUp: r.pendUp.toString(),
+            pendDown: r.pendDown.toString(),
+            stakesIn: r.stakesIn.toString(),
+            paidOut: r.paidOut.toString(),
+            openStake: r.openStake.toString(),
+            count: Number(r.count),
+          },
+        ];
+      }),
+    );
   }
 
   private async readVault(market: Market): Promise<VaultView> {
@@ -246,10 +307,17 @@ export class MarketStatus {
             /** No money yet: every entry is refused with HouseAtLimit or BelowMin until the vault is seeded. */
             unseeded: v.principal === 0n,
           },
+          // The day's anchor rolls a day after it was set: when the 24-hour breaker lifts.
+          anchorAtMs: Number(v.anchorAt) * 1000,
           readAtMs: this.vaultAt,
         }
       : null;
-    const data = { assets, vault, contracts: this.market?.contracts ?? null };
+    const data = {
+      assets: assets as MarketStatusData["assets"],
+      vault,
+      books: this.books,
+      contracts: this.market?.contracts ?? null,
+    } satisfies MarketStatusData;
     await this.db
       .insert(schema.marketStatus)
       .values({ net: this.network, version: this.market?.version ?? null, data })

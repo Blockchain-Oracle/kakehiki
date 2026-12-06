@@ -6,7 +6,8 @@
  * scheduled void sweep covers those if the House is down.
  */
 import { NETWORKS } from "@kakehiki/core";
-import { createDb, runMigrations } from "@kakehiki/db";
+import { createDb } from "@kakehiki/db";
+import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
 import { Archive } from "./archiver/archive";
 import { createHealthState, startHealthServer } from "./health";

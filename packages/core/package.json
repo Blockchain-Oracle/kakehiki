@@ -3,14 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./faces": "./src/faces.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
-    "fixtures": "tsx scripts/quote-grid.ts && tsx scripts/contracts-config.ts"
+    "fixtures": "tsx scripts/quote-grid.ts && tsx scripts/contracts-config.ts",
+    "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
+    "@dicebear/core": "catalog:",
+    "@dicebear/styles": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

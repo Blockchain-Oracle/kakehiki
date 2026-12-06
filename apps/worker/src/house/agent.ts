@@ -173,6 +173,7 @@ export class HouseAgent {
       anchorNav,
       anchorAt,
       houseHold,
+      reserved,
       sigmaBps,
       spread,
       measured,
@@ -189,6 +190,7 @@ export class HouseAgent {
       client.readContract({ ...this.vault, functionName: "anchorNav" }),
       client.readContract({ ...this.vault, functionName: "anchorAt" }),
       client.readContract({ ...this.vault, functionName: "houseHold" }),
+      client.readContract({ ...this.vault, functionName: "reserved" }),
       Promise.all(
         ASSETS.map((_, i) => client.readContract({ ...this.book, functionName: "sigmaBps", args: [i] })),
       ),
@@ -234,6 +236,7 @@ export class HouseAgent {
       // The anchor the vault will hold at its next new-risk call, so a hold can end once a loss leaves the window.
       anchorNav: liveAnchorNav(nav, anchorNav, anchorAt, nowS),
       houseHold,
+      reserved,
       sigmaBps: sigmaBps.map(Number),
       spread,
       measured: ASSETS.map((asset) => measured[asset]),

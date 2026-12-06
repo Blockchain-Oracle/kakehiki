@@ -12,6 +12,8 @@ export interface HouseView {
   /** The vault's NAV 24 h ago, its drawdown anchor. */
   anchorNav: bigint;
   houseHold: boolean;
+  /** USDC the vault holds for open rounds: above zero while any call is open (and can sell back). */
+  reserved: bigint;
   /** Per asset, in `ASSETS` order: σ on chain (bps) and the spread on chain (WAD). */
   sigmaBps: readonly number[];
   spread: readonly bigint[];
@@ -89,25 +91,36 @@ export function skewFor(loss: number, oneSided: boolean): { skew: bigint; step: 
   return { skew: wad(chosen.skew), step };
 }
 
-/** The side an asset's flow leans to and its share of the stake, or null under the rule's minimum of entries. */
-export function lean(flow: {
-  up: bigint;
-  down: bigint;
-  entries: number;
-}): { side: "Up" | "Down"; share: number } | null {
+/** The side an asset's flow leans to and its share of the stake, or null under a minimum of entries (the rule's). */
+export function lean(
+  flow: {
+    up: bigint;
+    down: bigint;
+    entries: number;
+  },
+  minEntries: number = HOUSE_RULES.oneSided.minEntries,
+): { side: "Up" | "Down"; share: number } | null {
   const total = flow.up + flow.down;
-  if (flow.entries < HOUSE_RULES.oneSided.minEntries || total === 0n) return null;
+  if (flow.entries < minEntries || total === 0n) return null;
   const up = Number((flow.up * 10_000n) / total) / 10_000;
   return up >= 0.5 ? { side: "Up", share: up } : { side: "Down", share: 1 - up };
 }
 
-/** The House's pricing and safety choices for this tick; empty when everything is already where it should be. */
+/**
+ * The House's pricing and safety choices for this tick; empty when everything is already where it should be. While it
+ * holds new risk with nothing open, its prices price nothing (no new call, no sell-back), so it leaves σ, spread, skew
+ * and tilt where they are and spends no HBAR on them; it sets them in the tick it takes new risk again, before it
+ * resumes.
+ */
 export function decide(view: HouseView): Intent[] {
   const intents: Intent[] = [];
   const loss = lossBps(view.nav, view.principal);
   const drawdown = drawdown24hBps(view.nav, view.anchorNav);
+  const hold = holdIntent(view, loss, drawdown);
+  const resuming = hold?.kind === "hold" && !hold.held;
+  const pricing = !view.houseHold || view.reserved > 0n || resuming;
 
-  for (const [i, asset] of ASSETS.entries()) {
+  for (const [i, asset] of pricing ? ASSETS.entries() : []) {
     const sigma = sigmaIntent(view, i, asset);
     if (sigma) intents.push(sigma);
     // At the σ about to be set, so the tilt it implies follows it in the same tick.
@@ -151,12 +164,11 @@ export function decide(view: HouseView): Intent[] {
     }
   }
 
-  for (const [i, asset] of ASSETS.entries()) {
+  for (const [i, asset] of pricing ? ASSETS.entries() : []) {
     const skew = skewIntent(view, i, asset, loss);
     if (skew) intents.push(skew);
   }
 
-  const hold = holdIntent(view, loss, drawdown);
   if (hold) intents.push(hold);
   const float = floatIntent(view);
   if (float) intents.push(float);
@@ -221,12 +233,15 @@ function tiltIntent(
 
 function skewIntent(view: HouseView, i: number, asset: Asset, loss: number): Intent | null {
   const flow = view.flow[i] ?? { up: 0n, down: 0n, entries: 0 };
-  const leaning = lean(flow);
-  const oneSided = leaning !== null && leaning.share >= HOUSE_RULES.oneSided.share;
-  const { skew, step } = skewFor(loss, oneSided);
+  const { minEntries, share, windowS, releaseShare, releaseEntries } = HOUSE_RULES.oneSided;
   const current = view.skew[i] ?? wad(MARKET.baseSkew);
+  // Already a step steeper for a one-sided hour: it keeps that step while the lean holds above the release band.
+  const steeper = skewFor(loss, true).skew;
+  const wasOneSided = current === steeper && steeper !== skewFor(loss, false).skew;
+  const leaning = lean(flow, wasOneSided ? releaseEntries : minEntries);
+  const oneSided = leaning !== null && leaning.share >= (wasOneSided ? releaseShare : share);
+  const { skew, step } = skewFor(loss, oneSided);
   if (skew === current) return null;
-  const { minEntries, share, windowS } = HOUSE_RULES.oneSided;
   return {
     kind: "skew",
     asset,
@@ -241,7 +256,9 @@ function skewIntent(view: HouseView, i: number, asset: Asset, loss: number): Int
       { name: "loss of principal", limit: `step ${step}`, value: pct(loss), pass: true },
       {
         name: "one-sided flow",
-        limit: `< ${share * 100}% one side over ≥ ${minEntries} entries in ${windowS / 60} min`,
+        limit: wasOneSided
+          ? `≥ ${releaseShare * 100}% one side over ≥ ${releaseEntries} entries in ${windowS / 60} min to stay steeper`
+          : `< ${share * 100}% one side over ≥ ${minEntries} entries in ${windowS / 60} min`,
         value: leaning
           ? `${Math.round(leaning.share * 100)}% ${leaning.side} of ${flow.entries}`
           : `${flow.entries} entries`,

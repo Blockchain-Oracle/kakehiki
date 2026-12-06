@@ -1,1 +1,561 @@
 @import "tailwindcss";
+
+/* The look (context/product-fidelity/look.md): one ink at a few alphas for text and borders, one accent,
+   Up and Down as success and critical. Light is :root; dark is the `dark` class on <html>, set before
+   first paint by the theme script in the layout. */
+@custom-variant dark (&:where(.dark, .dark *));
+/* Set on <html> by the head script and the settings store (src/settings): the network shown, and hidden amounts. */
+@custom-variant testnet (&:where([data-network="testnet"], [data-network="testnet"] *));
+@custom-variant mainnet (&:where([data-network="mainnet"], [data-network="mainnet"] *));
+@custom-variant amounts-hidden (&:where([data-hide-amounts], [data-hide-amounts] *));
+
+:root {
+  color-scheme: light;
+  --surface1: #ffffff;
+  --surface1-hovered: #fcfcfc;
+  --surface2: #f9f9f9;
+  --surface2-hovered: #f2f2f2;
+  --surface3: rgb(19 19 19 / 0.08);
+  /* Placeholder blocks while something loads: surface2 is all but white on white in light. */
+  --skeleton: rgb(19 19 19 / 0.06);
+  --surface3-hovered: rgb(19 19 19 / 0.1);
+  --surface3-solid: #f2f2f2;
+  --surface4: rgb(255 255 255 / 0.64);
+  --surface5: rgb(0 0 0 / 0.04);
+  --neutral1: #131313;
+  --neutral1-hovered: rgb(19 19 19 / 0.83);
+  --neutral2: rgb(19 19 19 / 0.63);
+  --neutral3: rgb(19 19 19 / 0.35);
+  --neutral3-hovered: rgb(19 19 19 / 0.55);
+  --accent1: #ff37c7;
+  --accent1-hovered: #e500a5;
+  /* Pink as text on white or on its tint: the brand pink measures about 3:1 there, this one 5.2:1 (4.9:1 on the tint). */
+  --accent1-ink: #cc0096;
+  --accent2: rgb(255 55 199 / 0.08);
+  --accent2-hovered: rgb(255 55 199 / 0.12);
+  --accent2-solid: #fff3fc;
+  /* Labels on a filled Up, Down, success or critical: white on the light theme's deep fills. */
+  --on-fill: #ffffff;
+  --success: #0c8911;
+  --success-hovered: #06742c;
+  --success-secondary: rgb(15 194 68 / 0.06);
+  --warning: #996f01;
+  /* Amber for text: the tone measures 4.3:1 on the amber tint and on surface2 in light. */
+  --warning-ink: #8a6400;
+  --warning-secondary: rgb(255 191 23 / 0.1);
+  --critical: #e10f0f;
+  --critical-hovered: #bf0d0d;
+  --critical-secondary: rgb(255 0 0 / 0.05);
+  --critical-secondary-hovered: rgb(255 0 0 / 0.1);
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow-short-value: 0 1px 6px 2px rgb(0 0 0 / 0.03), 0 1px 2px 0 rgb(0 0 0 / 0.02);
+  --shadow-medium-value: 0 6px 12px -3px rgb(19 19 19 / 0.04), 0 2px 5px -2px rgb(19 19 19 / 0.03);
+  --shadow-large-value: 0 10px 20px -5px rgb(19 19 19 / 0.05), 0 4px 12px -3px rgb(19 19 19 / 0.04);
+
+  /* Layers, lowest to highest. */
+  --z-dropdown: 970;
+  --z-header: 980;
+  --z-sidebar: 990;
+  --z-sticky: 1020;
+  --z-fixed: 1030;
+  --z-modal-backdrop: 1040;
+  --z-offcanvas: 1050;
+  --z-modal: 1060;
+  --z-popover-backdrop: 1065;
+  --z-popover: 1070;
+  --z-tooltip: 1080;
+  --z-overlay: 100010;
+  --z-toast: 100020;
+
+  --nav-height: 72px;
+}
+
+.dark {
+  color-scheme: dark;
+  --surface1: #131313;
+  --surface1-hovered: #1a1a1a;
+  --surface2: #1f1f1f;
+  --surface2-hovered: #242424;
+  --surface3: rgb(255 255 255 / 0.12);
+  --skeleton: #1f1f1f;
+  --surface3-hovered: rgb(255 255 255 / 0.16);
+  --surface3-solid: #393939;
+  --surface4: rgb(255 255 255 / 0.2);
+  --surface5: rgb(0 0 0 / 0.04);
+  --neutral1: #ffffff;
+  --neutral1-hovered: rgb(255 255 255 / 0.85);
+  --neutral2: rgb(255 255 255 / 0.65);
+  --neutral3: rgb(255 255 255 / 0.38);
+  --neutral3-hovered: rgb(255 255 255 / 0.58);
+  --accent2-solid: #261621;
+  /* On dark the brand pink already reads at 5.4:1. */
+  --accent1-ink: #ff37c7;
+  /* On dark the fills are bright: near-black labels read at 6–9:1 (white reads at 2.2–3.1). */
+  --on-fill: #131313;
+  --success: #21c95e;
+  --success-hovered: #15863c;
+  --success-secondary: rgb(33 201 94 / 0.12);
+  --warning: #ffbf17;
+  --warning-ink: #ffbf17;
+  --warning-secondary: rgb(255 191 23 / 0.08);
+  --critical: #ff593c;
+  --critical-hovered: #ff401f;
+  --critical-secondary: rgb(255 89 60 / 0.12);
+  --critical-secondary-hovered: rgb(255 89 60 / 0.2);
+  --shadow-short-value: 0 1px 3px 0 rgb(0 0 0 / 0.12), 0 1px 2px 0 rgb(0 0 0 / 0.24);
+  --shadow-medium-value: 0 10px 15px -3px rgb(19 19 19 / 0.54), 0 4px 6px -2px rgb(19 19 19 / 0.4);
+  --shadow-large-value: 0 16px 24px -6px rgb(0 0 0 / 0.6), 0 8px 12px -4px rgb(0 0 0 / 0.48);
+}
+
+/* Only these colours exist as utilities: the stock palette is removed so nothing off-token can creep in. */
+@theme inline {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-surface1: var(--surface1);
+  --color-surface1-hovered: var(--surface1-hovered);
+  --color-surface2: var(--surface2);
+  --color-surface2-hovered: var(--surface2-hovered);
+  --color-surface3: var(--surface3);
+  --color-skeleton: var(--skeleton);
+  --color-surface3-hovered: var(--surface3-hovered);
+  --color-surface3-solid: var(--surface3-solid);
+  --color-surface4: var(--surface4);
+  --color-surface5: var(--surface5);
+  --color-neutral1: var(--neutral1);
+  --color-neutral1-hovered: var(--neutral1-hovered);
+  --color-neutral2: var(--neutral2);
+  --color-neutral3: var(--neutral3);
+  --color-neutral3-hovered: var(--neutral3-hovered);
+  --color-accent1: var(--accent1);
+  --color-accent1-hovered: var(--accent1-hovered);
+  --color-accent1-ink: var(--accent1-ink);
+  --color-accent2: var(--accent2);
+  --color-accent2-hovered: var(--accent2-hovered);
+  --color-accent2-solid: var(--accent2-solid);
+  --color-success: var(--success);
+  --color-success-hovered: var(--success-hovered);
+  --color-success-secondary: var(--success-secondary);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-secondary: var(--warning-secondary);
+  --color-critical: var(--critical);
+  --color-critical-hovered: var(--critical-hovered);
+  --color-critical-secondary: var(--critical-secondary);
+  --color-critical-secondary-hovered: var(--critical-secondary-hovered);
+  --color-scrim: var(--scrim);
+  /* A round's two sides, named for what they mean on a market. */
+  --color-on-fill: var(--on-fill);
+  --color-up: var(--success);
+  --color-up-secondary: var(--success-secondary);
+  --color-down: var(--critical);
+  --color-down-secondary: var(--critical-secondary);
+
+  --shadow-short: var(--shadow-short-value);
+  --shadow-medium: var(--shadow-medium-value);
+  --shadow-large: var(--shadow-large-value);
+
+  --font-sans:
+    var(--font-inter), -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-xxs: 22.5rem; /* 360 */
+  --breakpoint-xs: 23.75rem; /* 380 */
+  --breakpoint-sm: 28.125rem; /* 450 */
+  --breakpoint-md: 40rem; /* 640 */
+  --breakpoint-lg: 48rem; /* 768 */
+  --breakpoint-xl: 64rem; /* 1024 */
+  --breakpoint-xxl: 80rem; /* 1280 */
+  --breakpoint-xxxl: 96rem; /* 1536 */
+
+  /* Two weights only: book for everything, medium for buttons and emphasis. */
+  --font-weight-*: initial;
+  --font-weight-book: 485;
+  --font-weight-medium: 535;
+
+  /* Headings are large and light, never bold. */
+  --text-*: initial;
+  --text-heading-1: 3.25rem;
+  --text-heading-1--line-height: 3.125rem;
+  --text-heading-1--letter-spacing: -0.02em;
+  --text-heading-1--font-weight: 485;
+  --text-heading-2: 2.25rem;
+  --text-heading-2--line-height: 2.5rem;
+  --text-heading-2--letter-spacing: -0.01em;
+  --text-heading-2--font-weight: 485;
+  --text-heading-3: 1.5rem;
+  --text-heading-3--line-height: 1.75rem;
+  --text-heading-3--letter-spacing: -0.005em;
+  --text-heading-3--font-weight: 485;
+  --text-subheading-1: 1.125rem;
+  --text-subheading-1--line-height: 1.5rem;
+  --text-subheading-2: 1rem;
+  --text-subheading-2--line-height: 1.5rem;
+  --text-body-1: 1.125rem;
+  --text-body-1--line-height: 1.5rem;
+  --text-body-2: 1rem;
+  --text-body-2--line-height: 1.375rem;
+  --text-body-3: 0.875rem;
+  --text-body-3--line-height: 1.125rem;
+  --text-body-4: 0.75rem;
+  --text-body-4--line-height: 1rem;
+  --text-body-5: 0.625rem;
+  --text-body-5--line-height: 0.75rem;
+  --text-button-1: 1.125rem;
+  --text-button-1--line-height: 1.5rem;
+  --text-button-1--font-weight: 535;
+  --text-button-2: 1rem;
+  --text-button-2--line-height: 1.5rem;
+  --text-button-2--font-weight: 535;
+  --text-button-3: 0.875rem;
+  --text-button-3--line-height: 1.25rem;
+  --text-button-3--font-weight: 535;
+  --text-button-4: 0.75rem;
+  --text-button-4--line-height: 1rem;
+  --text-button-4--font-weight: 535;
+
+  --radius-*: initial;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-12: 12px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-24: 24px;
+  --radius-28: 28px;
+  --radius-32: 32px;
+
+  /* Press and hover, the default; then panels and dialogs. */
+  --ease-fast: cubic-bezier(0.17, 0.67, 0.45, 1);
+  --ease-dialog: cubic-bezier(0.6, 0, 0.8, 1);
+  --ease-panel: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-quick: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Every enter and exit: a 4 px slide with a blur and a fade. */
+  --animate-blur-in: blur-in 200ms var(--ease-quick) both;
+  --animate-blur-out: blur-out 150ms var(--ease-quick) both;
+  --animate-dialog-in: dialog-in 200ms var(--ease-dialog) both;
+  --animate-dialog-out: dialog-out 150ms var(--ease-dialog) both;
+  --animate-scrim-in: scrim-in 300ms var(--ease-panel) both;
+  --animate-scrim-out: scrim-out 200ms var(--ease-panel) both;
+  --animate-sheet-in-right: sheet-in-right 350ms var(--ease-panel) both;
+  --animate-sheet-out-right: sheet-out-right 250ms var(--ease-panel) both;
+  --animate-sheet-in-bottom: sheet-in-bottom 350ms var(--ease-panel) both;
+  --animate-sheet-out-bottom: sheet-out-bottom 250ms var(--ease-panel) both;
+  --animate-spin-slow: spin 2s linear infinite;
+  --animate-pulse-head: pulse-head 1.6s ease-out infinite;
+  --animate-pulse-ring: pulse-ring 1.6s ease-out infinite;
+
+  @keyframes blur-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+      filter: blur(4px);
+    }
+  }
+  @keyframes blur-out {
+    to {
+      opacity: 0;
+      transform: translateY(4px);
+      filter: blur(4px);
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes dialog-out {
+    to {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+      backdrop-filter: blur(0);
+    }
+    to {
+      backdrop-filter: blur(4px);
+    }
+  }
+  @keyframes scrim-out {
+    from {
+      backdrop-filter: blur(4px);
+    }
+    to {
+      opacity: 0;
+      backdrop-filter: blur(0);
+    }
+  }
+  @keyframes sheet-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(100px);
+      filter: blur(4px);
+    }
+  }
+  @keyframes sheet-out-right {
+    to {
+      opacity: 0;
+      transform: translateX(100px);
+      filter: blur(4px);
+    }
+  }
+  @keyframes sheet-in-bottom {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes sheet-out-bottom {
+    to {
+      transform: translateY(100%);
+    }
+  }
+  /* The live round's head: a ring that grows and fades. */
+  @keyframes pulse-ring {
+    from {
+      transform: scale(1);
+      opacity: 0.5;
+    }
+    to {
+      transform: scale(1.6);
+      opacity: 0;
+    }
+  }
+  @keyframes pulse-head {
+    from {
+      transform: scale(1);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    font-weight: 485;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--surface1);
+    color: var(--neutral1);
+  }
+  body {
+    font-family: var(--font-sans);
+    text-wrap: pretty;
+    min-height: 100dvh;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    text-wrap: balance;
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--surface3);
+  }
+  button {
+    user-select: none;
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--accent2-hovered);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent1);
+    outline-offset: 2px;
+  }
+  @media (min-width: 48rem) {
+    html {
+      overflow-x: hidden;
+    }
+  }
+}
+
+/* Surfaces shared by every menu, panel and sheet (Base UI parts carry the data attributes). */
+@layer components {
+  /* What a first-run tour step names: a 2 px accent ring that follows the element's own corners. */
+  /* The funded card's countdown: a line along its foot running down over eight seconds. */
+  @keyframes funded-drain {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
+
+  [data-tour-active] {
+    outline: 2px solid var(--color-accent1);
+    outline-offset: 4px;
+    transition: outline-offset 100ms ease-out;
+  }
+
+  /* A nav dropdown or menu: radius 16, 1 px border; scales from 0.95 and fades in 100 ms. */
+  .dropdown {
+    background: var(--surface1);
+    border: 1px solid var(--surface3);
+    border-radius: 16px;
+    box-shadow: var(--shadow-large-value);
+    transform-origin: var(--transform-origin);
+    transition:
+      transform 100ms var(--ease-fast),
+      opacity 100ms var(--ease-fast);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+  /* The account panel: 368 px under the nav at the right, radius 20; slides 20 px and fades over 120 ms. */
+  .panel {
+    width: 368px;
+    max-height: calc(100dvh - var(--nav-height) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--surface1);
+    border: 1px solid var(--surface3);
+    border-radius: 20px;
+    box-shadow: var(--shadow-large-value);
+    outline: none;
+    transition:
+      transform 120ms var(--ease-fast),
+      opacity 120ms var(--ease-fast);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateY(-20px);
+    }
+  }
+  /* A sub-page sliding in inside a panel: from the right going deeper, from the left coming back. */
+  .page-forward {
+    animation: page-in 100ms var(--ease-fast) both;
+    --page-from: 20px;
+  }
+  .page-back {
+    animation: page-in 100ms var(--ease-fast) both;
+    --page-from: -20px;
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--page-from));
+    }
+  }
+  /* A bottom sheet on phones: slides up, follows the finger, closes on a downward flick. */
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop);
+    background: var(--scrim);
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+    transition: opacity 350ms var(--ease-panel);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+    &[data-swiping] {
+      transition-duration: 0ms;
+    }
+  }
+  .sheet-viewport {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .sheet {
+    width: 100%;
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--surface1);
+    border-top: 1px solid var(--surface3);
+    border-radius: 24px 24px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    outline: none;
+    transform: translateY(var(--drawer-swipe-movement-y, 0px));
+    transition: transform 350ms var(--ease-panel);
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: translateY(100%);
+    }
+    &[data-ending-style] {
+      transition-duration: calc(var(--drawer-swipe-strength, 1) * 250ms);
+    }
+    &[data-swiping] {
+      transition-duration: 0ms;
+      user-select: none;
+    }
+  }
+  /* A modal on wider screens: 420 px, radius 16; rises 4 px out of a blur. */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop);
+    background: var(--scrim);
+    transition: opacity 200ms var(--ease-panel);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+  }
+  .modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: var(--z-modal);
+    width: min(420px, calc(100vw - 32px));
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto;
+    translate: -50% -50%;
+    background: var(--surface1);
+    border: 1px solid var(--surface3);
+    border-radius: 16px;
+    box-shadow: var(--shadow-large-value);
+    outline: none;
+    transition:
+      opacity 200ms var(--ease-quick),
+      transform 200ms var(--ease-quick),
+      filter 200ms var(--ease-quick);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateY(4px);
+      filter: blur(4px);
+    }
+  }
+}
+
+/* Reduced motion keeps fades and drops movement. It has to outrank every utility class, hence !important. */
+/* biome-ignore-start lint/complexity/noImportantStyles: the reduced-motion override must beat utility classes */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: the reduced-motion override must beat utility classes */

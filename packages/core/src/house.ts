@@ -1,3 +1,6 @@
+import type { EntityId } from "./ids";
+import type { Network } from "./networks";
+
 /**
  * The House agent's rules (A9, A10, D49): how it measures σ, widens its spread and holds new risk as its balance
  * falls, keeps its own HBAR float, and, on testnet, keeps our pool at the oracle. The contracts bound every lever
@@ -5,6 +8,9 @@
  * decide where inside the bounds.
  * Every choice is written to the House's HCS topic before it acts.
  */
+/** The House agent's name: the seed of its face wherever it appears (its fills, its page, the ledger). */
+export const HOUSE_AGENT_NAME = "House";
+
 export const HOUSE_RULES = {
   /** How often the House looks at σ, its spread, its hold and its float. */
   everyS: 60,
@@ -43,9 +49,11 @@ export const HOUSE_RULES = {
   ],
   /**
    * One step steeper on an asset whose entries in the last hour leaned this far to one side (by stake), over at
-   * least this many entries: a crowd on one side is the risk the skew prices.
+   * least this many entries: a crowd on one side is the risk the skew prices. Once steeper it stays so until the lean
+   * falls under `releaseShare` or the hour holds fewer than `releaseEntries` entries, so an hour hovering at the edge
+   * doesn't flip the ceiling back and forth (and pay for each flip).
    */
-  oneSided: { windowS: 3_600, minEntries: 6, share: 0.75 },
+  oneSided: { windowS: 3_600, minEntries: 6, share: 0.75, releaseShare: 0.65, releaseEntries: 3 },
   /**
    * The next lane's tie tilt per series (D38): what a tie is worth to Up at the oracle's price, the feed's half step
    * and σ (`quote.ts` `tieTilt`), within `RoundBook.MAX_TILT`. It follows σ and the price level, so the House resets
@@ -96,3 +104,22 @@ export const HOUSE_RULES = {
     oracleMaxAgeS: 10,
   },
 } as const;
+
+/**
+ * The accounts we run, per network (public ids only): the House agent with its decision topic, and every account of
+ * ours that can send money, so the House ledger can tell a counterparty we funded from an outside one (R52, D28).
+ * Test accounts our server makes are ours too; the ledger reads those from the database.
+ */
+export const OUR_ACCOUNTS: Record<
+  Network,
+  { house: EntityId | null; houseTopic: EntityId | null; all: readonly EntityId[] }
+> = {
+  testnet: {
+    house: "0.0.11736076",
+    houseTopic: "0.0.11736078",
+    // The operator (deploys, the test-account funder), the House, the archiver, the S01 trader and the first agent.
+    all: ["0.0.6257546", "0.0.11736076", "0.0.11736080", "0.0.11737744", "0.0.11738081"],
+  },
+  // Set when Mainnet is deployed (S09).
+  mainnet: { house: null, houseTopic: null, all: [] },
+};

@@ -16,7 +16,9 @@
       "!packages/contracts/test/fixtures",
       "!packages/contracts/config",
       "!packages/core/src/deployments",
-      "!packages/core/src/abis.ts"
+      "!packages/core/src/abis.ts",
+      "!packages/db/migrations/meta",
+      "!apps/web/public"
     ]
   },
   "formatter": {
@@ -43,6 +45,11 @@
       "source": {
         "organizeImports": "on"
       }
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   }
 }
