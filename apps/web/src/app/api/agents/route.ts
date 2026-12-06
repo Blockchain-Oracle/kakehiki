@@ -1,19 +1,32 @@
 import { AGENT_KINDS, type AgentKind } from "@kakehiki/core";
 import { createAgent, isRefusal } from "@/server/agent-actions";
-import { BOARD_WINDOWS, type BoardWindow, readAsks, readBoard, readMine } from "@/server/agents";
+import {
+  BOARD_WINDOWS,
+  type BoardWindow,
+  readAgentIndex,
+  readAsks,
+  readBoard,
+  readMine,
+} from "@/server/agents";
 import { owners } from "@/server/session";
 import { parseNetwork } from "@/settings/device";
 
 const noStore = { "Cache-Control": "no-store" };
 
 /**
- * `?net&kind&window`: a kind's board, ranked (anyone). `?net&mine=1`: this browser's signed-in owners' agents on the
+ * `?net&kind&window`: a kind's board, ranked (anyone). `?net&list=1`: every listed agent's id, name and kind (the palette). `?net&mine=1`: this browser's signed-in owners' agents on the
  * network and their asks from the last day (the Needs-you strip), or empty lists when nobody is signed in.
  */
 export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const net = parseNetwork(params.get("net"));
   try {
+    if (params.get("list")) {
+      return Response.json(
+        { agents: await readAgentIndex(net) },
+        { headers: { "Cache-Control": "public, max-age=60" } },
+      );
+    }
     if (params.get("mine")) {
       const mine = (await owners()).filter((o) => o.net === net);
       const lists = await Promise.all(mine.map((o) => readMine(net, o.accountId)));

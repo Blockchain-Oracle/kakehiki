@@ -300,6 +300,31 @@ export interface BoardRow {
 }
 
 /** The board for a kind: ranked by return, then calibration, drawdown, win rate, decisions; ties share a rank. */
+/** Every listed agent on a network, by name, for the search palette: no stats, no keys. */
+export async function readAgentIndex(
+  net: Network,
+): Promise<{ id: string; name: string; kind: AgentKind; isHouse: boolean }[]> {
+  const rows = await db()
+    .select({
+      id: schema.agents.id,
+      name: schema.agents.name,
+      kind: schema.agents.kind,
+      isHouse: schema.agents.isHouse,
+    })
+    .from(schema.agents)
+    .where(
+      and(
+        eq(schema.agents.net, net),
+        inArray(schema.agents.state, ["active", "paused", "stopped"]),
+        isNull(schema.agents.deletedAt),
+      ),
+    )
+    .orderBy(schema.agents.name);
+  return rows
+    .filter((r) => r.kind !== "house")
+    .map((r) => ({ id: r.id, name: r.name, kind: r.kind as AgentKind, isHouse: r.isHouse }));
+}
+
 export async function readBoard(
   net: Network,
   kind: AgentKind,

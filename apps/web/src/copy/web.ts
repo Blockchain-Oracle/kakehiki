@@ -783,9 +783,10 @@ export const SETTINGS = {
 
 export const PALETTE = {
   title: "Search",
-  inputLabel: "Search pages, settings and networks",
+  inputLabel: "Search pages, series, agents, settings and networks",
   placeholder: "Search Kakehiki",
-  groups: { places: "Go to", settings: "Settings", network: "Network" },
+  groups: { places: "Go to", series: "Series", agents: "Agents", settings: "Settings", network: "Network" },
+  houseAgent: (kind: string) => `${kind} · run by the House`,
   empty: "No results found.",
   current: "Current",
   open: "Open",
@@ -803,6 +804,8 @@ export const PALETTE = {
     sounds: "settings sound audio",
     settings: "preferences",
     network: "network testnet mainnet chain",
+    series: "series market round up down call",
+    agent: "agent",
   },
 } as const;
 
