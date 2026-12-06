@@ -127,7 +127,7 @@ export function planGuardian(terms: GuardianTerms, s: GuardianState): GuardianPl
   // on a tie, repaying: it lowers what a falling HBAR can take.
   const lift = (o: GuardianOption) => (o.reachesTarget ? terms.target : o.healthAfter);
   const ranked = [...options].sort((a, b) => lift(b) - lift(a) || (a.kind === "repay" ? -1 : 1));
-  let pick = ranked[0] ?? null;
+  let pick: GuardianOption | null = ranked[0] ?? null;
   // Under 1.00 only an action that lifts health above 1.00 is worth sending: anything less is liquidated anyway.
   if (pick && liquidatable && pick.healthAfter <= 1) pick = null;
   const checks = [
