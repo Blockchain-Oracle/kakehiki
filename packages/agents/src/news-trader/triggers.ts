@@ -28,7 +28,7 @@ export function findTriggers(
     (h) =>
       h.publishedMs >= freshSince &&
       h.publishedMs <= nowMs + 60_000 &&
-      inputs.sources.includes(h.source) &&
+      (inputs.sources.includes(h.source) || (inputs.feeds ?? []).some((f) => h.source === `feed:${f}`)) &&
       h.assets.some((a) => inputs.assets.includes(a)),
   );
   const triggers: Trigger[] = [];

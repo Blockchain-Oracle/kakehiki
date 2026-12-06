@@ -1,10 +1,17 @@
 import { ASSET_WORDS, ASSETS, type Asset, NEWS_SOURCES, type NewsSourceId, sha256 } from "@kakehiki/core";
 import { XMLParser } from "fast-xml-parser";
+import { FeedRefused, fetchFeedSafely } from "./safe-fetch";
+
+/** A built-in source's id, or `feed:<url>` for a feed its owner added. */
+export type HeadlineSource = NewsSourceId | `feed:${string}`;
+
+/** The source id an owner's feed is stored and matched under. */
+export const feedSource = (url: string): `feed:${string}` => `feed:${url}`;
 
 /** One headline as the agents read it: source, title, link and time only (never the article). */
 export interface Headline {
   id: string;
-  source: NewsSourceId;
+  source: HeadlineSource;
   title: string;
   link: string;
   publishedMs: number;
@@ -47,7 +54,7 @@ export function assetsOf(title: string): Asset[] {
 }
 
 /** Parses an RSS 2.0 or Atom document into headlines (newest first). */
-export async function parseFeed(source: NewsSourceId, xml: string): Promise<Headline[]> {
+export async function parseFeed(source: HeadlineSource, xml: string): Promise<Headline[]> {
   const doc = parser.parse(xml) as Record<string, unknown>;
   const channel = (doc.rss as { channel?: unknown } | undefined)?.channel as
     | Record<string, unknown>
@@ -110,4 +117,11 @@ export async function readFeeds(
     })
     .sort((a, b) => b.publishedMs - a.publishedMs);
   return { headlines, failed };
+}
+
+/** An owner's feed, fetched through the guards (public https hosts only): its headlines, newest first. */
+export async function readOwnerFeed(url: string): Promise<Headline[]> {
+  const xml = await fetchFeedSafely(url);
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml.slice(0, 4000))) throw new FeedRefused("feed-not-a-feed");
+  return parseFeed(feedSource(url), xml);
 }

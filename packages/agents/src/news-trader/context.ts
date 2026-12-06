@@ -6,6 +6,8 @@ export interface NewsTraderInputs {
   assets: Asset[];
   cadences: ("5m" | "15m")[];
   sources: string[];
+  /** Feeds its owner added; their headlines arrive as source `feed:<url>`. */
+  feeds?: string[];
   /** A move this large (basis points) since its last decision is a trigger on its own. */
   moveBps: number;
   persona: Persona;

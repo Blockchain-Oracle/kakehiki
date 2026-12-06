@@ -205,6 +205,8 @@ export const agentDraftSchema = z.object({
     assets: z.array(z.enum(ASSETS)).min(1),
     cadences: z.array(z.enum(["5m", "15m"])).min(1),
     sources: z.array(z.enum(NEWS_SOURCES.map((s) => s.id) as [NewsSourceId, ...NewsSourceId[]])).min(1),
+    /** RSS or Atom feeds its owner added (public https, checked when added); read beside the built-in sources. */
+    feeds: z.array(z.string().url().startsWith("https://").max(300)).max(3).optional(),
     moveBps: z.number().int().min(5).max(500),
   }),
   autonomy: z.enum(AUTONOMY),
