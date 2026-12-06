@@ -265,8 +265,8 @@ export default function HomePage() {
             <HederaMark className="size-7" /> Built on Hedera
           </h2>
           <p className="max-w-[44rem] text-[1.0625rem] text-fd-muted-foreground">
-            Hedera's services, each doing the job it is best at. Every link in these docs opens the real
-            thing on HashScan.
+            Hedera's services, each doing the job it is best at. Every link in these docs opens the real thing
+            on HashScan.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
