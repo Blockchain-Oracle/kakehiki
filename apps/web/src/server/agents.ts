@@ -424,7 +424,7 @@ export interface DecisionView {
   atMs: number;
 }
 
-function decisionView(d: typeof schema.decisions.$inferSelect): DecisionView {
+export function decisionView(d: typeof schema.decisions.$inferSelect): DecisionView {
   const inputs = d.inputs as { market?: string | null; size?: string | null; px?: string | null };
   const stored = (d.checks ?? {}) as { list?: DecisionView["checks"]; feeds?: DecisionView["feeds"] };
   return {
