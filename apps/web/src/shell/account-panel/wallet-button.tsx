@@ -92,7 +92,7 @@ export function WalletButton({
     <button
       type="button"
       {...props}
-      className={cn(buttonClass({ variant: "branded", size: "small" }), className)}
+      className={cn(buttonClass({ variant: "branded", size: "small" }), "max-sm:px-3", className)}
     >
       {NAV.getStarted}
     </button>
