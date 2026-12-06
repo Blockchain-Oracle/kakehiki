@@ -254,7 +254,7 @@ Each stage starts with checkpoint 1 (`context/acceptance/<stage>.md`, then a Cod
 ### S04 · Smart DCA and Order manager
 - [ ] `DcaScheduler` and `OrderVault` on testnet; SaucerSwap routers and order book clients **Open:** contracts live (`0.0.11754332`, `0.0.11754337`); testnet has no SaucerSwap order book, so only the `orderbook-testnet` condition shows (mainnet skipped, D71)
 - [ ] Smart DCA kind (sizing by price and volatility, skips with reasons); Order manager kind (place, move, cancel; venue on every order) **Open:** Order manager placed ×2 and moved ×1 on chain; DCA's first buy is due 02:00 UTC 7 Dec; no hand cancel yet
-- [ ] Buys and Orders tabs; Orders in Portfolio with cancel by hand **Open:** a cancel by hand on chain
+- [x] Buys and Orders tabs; Orders in Portfolio with cancel by hand — **cancel by hand walked 6 Dec 16:08 UTC on kakehiki.xyz** (`context/acceptance/runs/S05-orders-cancel-by-hand-20261206T1608.md`): test account `0.0.11764694` made Order manager Bidder7 (`0.0.11764994`, Ask me first, $1 an order) through the Create steps and signed its USDC limit and vault grant; Check now → its ask "Buy $1.00 at $0.05009" → approved → the agent placed it (`0xc3967380…6a56`); Portfolio → Orders → Cancel → `OrderVault.cancel` from the owner (`0x94c0448a…3434`, SUCCESS); the row moved to This week as "Cancelled by you" and the 1 USDC came back (3.0 USDC)
 - **Journeys:** saver runs Smart DCA; order manager moves an order (trace rows 10–11)
 - **Requirements:** R38, R44, R45, R46.
 - **Done when:** both agents act on testnet from the app, every action has its decision and execution records, and the owner can undo each by hand.
@@ -285,7 +285,7 @@ Each stage starts with checkpoint 1 (`context/acceptance/<stage>.md`, then a Cod
 ### S08 · Away and everywhere
 - [ ] Push for every remaining kind (results, weekly summary) with Settings opt-ins **Open:** a real push on a device
 - [x] API v1 and MCP server (read and draft, API keys per network) — **done**: `/api/v1`, `openapi.json`, `rounds` 200; `mcp.kakehiki.xyz/health` 200; run `context/acceptance/runs/mcp-2026-12-060612.md` (its call `0.0.11737744@1796537457.178310633` succeeded on RoundBook); keys per network (`kk_test_…`)
-- [ ] Portfolio and Activity complete, Collect all, "While you were away"; Settings complete; Export my data; Forget me **Open:** walks of Export, Forget me and While you were away
+- [ ] Portfolio and Activity complete, Collect all, "While you were away"; Settings complete; Export my data; Forget me **Export walked 6 Dec 16:03 UTC** (the test account's Settings → Data; `/api/me/export` 200, `kakehiki-testnet-0.0.11764694-2026-12-06.json`, 7.5 KB: account, 2 activity rows, 1 agent, 1 decision, 2 memory entries; read in the page, not saved as a download). **Open:** walks of Forget me (not on this account: it would delete the Treasury run's records) and While you were away
 - **Journeys:** outside developer drafts a trade; returning user; forget me (trace rows 15, 17, 18)
 - **Requirements:** R30 (developer experience), R47, R52 and R57 (outside agents as counterparties), R59 (partly: MCP and `llms.txt`).
 - **Done when:** a push opens the waiting ask on a phone, an MCP client drafts a trade that a key signs, and Forget me lists what stays on Hedera.
