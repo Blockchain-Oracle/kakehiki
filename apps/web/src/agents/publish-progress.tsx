@@ -4,6 +4,7 @@ import { USDC_DECIMALS } from "@kakehiki/core";
 import {
   Check,
   CircleAlert,
+  Coins,
   Fingerprint,
   Image,
   KeyRound,
@@ -26,6 +27,7 @@ import { hashscanAccount, hashscanTopic, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
 import { type AgentView, type Budget, useBudget } from "./api";
 import { prepareSetPolicy } from "./policy";
+import { isJobAgent, JobSignatures, jobLabels, jobNeeds } from "./publish-jobs";
 
 const UNIT = 10 ** USDC_DECIMALS;
 
@@ -48,9 +50,13 @@ export function PublishProgress({ agent, onLive }: { agent: AgentView; onLive?: 
   const net = agent.net;
   const step = agent.publishStep;
   const live = agent.state === "active" || agent.state === "paused";
-  const allowanceNeeded = agent.limits?.budgetUsd ?? 0;
+  // A Smart DCA or Order manager agent signs on its own contract: its USDC limit, HBAR for sells, its plan or grant.
+  const needs = isJobAgent(agent) ? jobNeeds(agent, budget.data ?? null) : null;
+  const allowanceNeeded = needs ? needs.allowanceUsd : (agent.limits?.budgetUsd ?? 0);
   const allowanceOk = (budget.data?.allowanceUsd ?? 0) >= allowanceNeeded - 1e-9;
   const policyOk = budget.data?.live === true || live;
+  const hbarOk = !needs || (budget.data !== undefined && needs.hbarShort <= 1e-8);
+  const labels = needs ? jobLabels(agent) : null;
   const fired = useRef(false);
   useEffect(() => {
     if (live && !fired.current) {
@@ -108,8 +114,27 @@ export function PublishProgress({ agent, onLive }: { agent: AgentView; onLive?: 
       done: step >= 7,
       link: agent.erc8004Id ? { href: `/api/agents/${agent.id}/erc8004`, text: `#${agent.erc8004Id}` } : null,
     },
-    { id: "allowance", label: PUBLISHING.steps.allowance, icon: <Wallet />, by: "you", done: allowanceOk },
-    { id: "policy", label: PUBLISHING.steps.policy, icon: <ShieldCheck />, by: "you", done: policyOk },
+    ...(allowanceNeeded > 0 || !needs
+      ? [
+          {
+            id: "allowance",
+            label: labels?.allowance ?? PUBLISHING.steps.allowance,
+            icon: <Wallet />,
+            by: "you" as const,
+            done: allowanceOk,
+          },
+        ]
+      : []),
+    ...(needs?.sells
+      ? [{ id: "hbar", label: labels?.hbar ?? "", icon: <Coins />, by: "you" as const, done: hbarOk || live }]
+      : []),
+    {
+      id: "policy",
+      label: labels?.policy ?? PUBLISHING.steps.policy,
+      icon: <ShieldCheck />,
+      by: "you",
+      done: policyOk,
+    },
     { id: "live", label: PUBLISHING.steps.live, icon: <Check />, by: "us", done: live },
   ];
   const ours = rows.filter((r) => r.by === "us" && r.id !== "live");
@@ -168,7 +193,17 @@ export function PublishProgress({ agent, onLive }: { agent: AgentView; onLive?: 
           {PUBLISHING.stuck(agent.publishError)}
         </p>
       ) : null}
-      {!live && (!allowanceOk || !policyOk) ? (
+      {!live && needs && (!allowanceOk || !policyOk || !hbarOk) ? (
+        <JobSignatures
+          agent={agent}
+          budget={budget.data ?? null}
+          needs={needs}
+          allowanceOk={allowanceOk}
+          policyOk={policyOk}
+          ready={agent.evmAddress !== null && ours.slice(0, 2).every((r) => r.done)}
+        />
+      ) : null}
+      {!live && !needs && (!allowanceOk || !policyOk) ? (
         <OwnerSignatures
           agent={agent}
           budget={budget.data ?? null}
