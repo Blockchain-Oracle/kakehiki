@@ -10,6 +10,8 @@ import type { ThemeChoice } from "@/settings/device";
 import { deviceSettings, useDeviceSettings } from "@/settings/store";
 import { useConnections } from "@/wallet/active-account";
 import { disconnectAccount } from "@/wallet/connect";
+import { useOwner } from "@/wallet/owner-session";
+import { usePush } from "@/wallet/push";
 import { useShell } from "../shell-state";
 import { PageHeader } from "./page-header";
 
@@ -65,6 +67,7 @@ export function SettingsPage() {
       </Section>
       {active ? (
         <Section title={SETTINGS.account}>
+          <NotificationsRow />
           <LinkRow label={SPENDING.title} onClick={() => setPanelPage("spending")} />
           <button
             type="button"
@@ -82,6 +85,37 @@ export function SettingsPage() {
         </Section>
       ) : null}
     </div>
+  );
+}
+
+/** Web push for this wallet's agents (asks with Approve and Decline), signed in first so only its owner subscribes. */
+function NotificationsRow() {
+  const { active } = useConnections();
+  const { network } = useDeviceSettings();
+  const owner = useOwner(active, network);
+  const push = usePush(active?.accountId ?? null, network);
+  const blocked = push.state === "denied" || push.state === "unsupported";
+  const hint = push.error
+    ? `${SETTINGS.notificationsFailed} · ${push.error}`
+    : SETTINGS.notificationsHint[push.state];
+  return (
+    <Row label={SETTINGS.notifications} hint={hint}>
+      <Switch
+        label={SETTINGS.notifications}
+        checked={push.state === "on"}
+        disabled={blocked || push.pending || owner.pending}
+        onCheckedChange={(on) => {
+          if (!on) {
+            void push.turnOff();
+            return;
+          }
+          void (async () => {
+            if (!owner.signedIn && !(await owner.signIn())) return;
+            await push.turnOn();
+          })();
+        }}
+      />
+    </Row>
   );
 }
 

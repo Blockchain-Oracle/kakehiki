@@ -516,6 +516,15 @@ export const SETTINGS = {
   account: "Account",
   logOut: "Disconnect",
   logOutHint: "This wallet only; your settings stay",
+  notifications: "Agent notifications",
+  notificationsHint: {
+    off: "Your agents' asks, with Approve and Decline, on this device",
+    on: "On for this wallet on this device",
+    "other-account": "On for another wallet on this device · switch it here",
+    denied: "Blocked in this browser's settings",
+    unsupported: "This browser can't show notifications · add Kakehiki to your home screen first on iPhone",
+  },
+  notificationsFailed: "Couldn't turn them on",
 } as const;
 
 export const PALETTE = {
