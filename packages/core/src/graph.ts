@@ -21,6 +21,22 @@ export interface ConditionSpec {
 export const CONDITIONS = {
   // Account and readiness
   "no-account": { copy: "Connect a wallet or use a test account", fix: "connect", fixCopy: "Get started" }, // (owner asks.md:16; C16)
+  "forget-agents-live": {
+    copy: "Delete your agents first: {names} still {verb}",
+    fix: "place:/agents?tab=yours",
+    fixCopy: "Open your agents",
+  }, // (flows/money.md §7: active agents must be deleted first)
+  "api-key-needed": {
+    copy: "Drafting needs an API key for {network} · make one in Settings → Developers",
+    fix: "place:/?panel=developers",
+    fixCopy: "Make a key",
+  }, // (A3: draft endpoints need a key, scoped to one network)
+  "api-key-other-network": {
+    copy: "This key is for {keyNetwork} · this call is on {network}",
+    fix: "place:/?panel=developers",
+    fixCopy: "Make a {network} key",
+  }, // (A3)
+
   "mainnet-needs-wallet": {
     copy: "Mainnet uses real money · connect your own wallet",
     fix: "connect",
@@ -210,12 +226,12 @@ export const CONDITIONS = {
   }, // A6
   "agent-limit-day": {
     copy: "{agent} used today's {limit} · resets {time}",
-    fix: "place:/agents/{id}#limits",
+    fix: "place:/agents/{id}?tab=rules#limits",
     fixCopy: "Change limits",
   },
   "agent-limit-trade": {
     copy: "{agent} can spend at most {limit} a trade",
-    fix: "place:/agents/{id}#limits",
+    fix: "place:/agents/{id}?tab=rules#limits",
     fixCopy: "Change limits",
   },
   "agent-budget-used": {

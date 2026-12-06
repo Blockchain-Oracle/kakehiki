@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 
 /**
- * Who is asking, as little as we need to know it: a salted hash of the caller's IP address (the proxy's first
- * `x-forwarded-for` entry), never the address itself (Privacy page). Used only to cap test accounts per network.
+ * Who is asking, as little as we need to know it: a salted hash of the caller's IP address, never the address itself
+ * (Privacy page). The address is the last `x-forwarded-for` entry, the one our own proxy (Traefik, the only hop) added:
+ * an earlier entry is whatever the caller chose to send. Caps test accounts, voice minutes and API reads.
  */
 export function ipHash(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
   const ip = forwarded || request.headers.get("x-real-ip") || "unknown";
   const salt = process.env.KAKEHIKI_IP_SALT;
   if (!salt) throw new Error("KAKEHIKI_IP_SALT is not set");
