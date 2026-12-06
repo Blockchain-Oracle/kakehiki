@@ -31,7 +31,7 @@ remappings = [
 # single node can steer `block.timestamp`, and every window compared against it is seconds to minutes long.
 exclude_lints = ["reentrancy-events", "reentrancy-no-eth", "require-revert-in-loop", "calls-loop", "block-timestamp"]
 
-# Throwaway S00 spike contracts (context/acceptance/S00.md); never part of the product build.
+# Throwaway S00 spike contracts (spec/acceptance/S00.md); never part of the product build.
 [profile.spike]
 src = "spike"
 out = "out-spike"

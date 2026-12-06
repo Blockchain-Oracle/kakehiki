@@ -3,7 +3,7 @@
  * Morpho supply, borrow, repay, liquidate) can be measured before test USDC arrives from Circle's faucet.
  * Same shape as testnet USDC 0.0.429274: fungible HTS token, 6 decimals, an admin and a freeze key,
  * `freezeDefault` false, no KYC key, no custom fees. Every number measured with it is re-checked with
- * real USDC once the faucet has paid out (context/10-build/spike.md, "Still to measure").
+ * real USDC once the faucet has paid out (spec/10-build/spike.md, "Still to measure").
  *
  * Usage: tsx src/spike/stand-in-token.ts <recipient account id>
  * Creates the token with the operator as treasury and sends 100,000.000000 to the recipient, which must

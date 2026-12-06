@@ -24,20 +24,20 @@ You record everything that has your voice or your clicks. The agent records noth
 1. **Refill the test-account funder** (`0.0.11759287`, it holds 1 HBAR, so **Try it yourself** is greyed out right now):
    - https://portal.hedera.com/faucet → paste `0.0.11759287` → send HBAR.
    - https://faucet.circle.com → Hedera Testnet → paste `0.0.11759287` → send USDC.
-   - Wait 2 minutes, reload https://kakehiki.84.46.247.92.sslip.io/demo and check **Try it yourself** is pink, not grey.
+   - Wait 2 minutes, reload https://kakehiki.xyz/demo and check **Try it yourself** is pink, not grey.
    - If you skip this: in Part 5, don't press it. Show your own account already funded (your avatar, top right) and say the same line.
 2. Tella: screen and camera, **Keystrokes: All keys**, **Studio Voice on**, mirror on. Light mode, browser zoom 110%, bookmarks bar hidden, Do Not Disturb on.
 3. Open these tabs in Chrome, in this order:
-   1. https://kakehiki.84.46.247.92.sslip.io/welcome
+   1. https://kakehiki.xyz/welcome
    2. https://cointelegraph.com/news/openai-employee-s-ai-agent-accidentally-sent-442k-to-beggar
-   3. https://kakehiki.84.46.247.92.sslip.io/demo
-   4. https://kakehiki.84.46.247.92.sslip.io/markets
-   5. https://kakehiki.84.46.247.92.sslip.io/agents/new
-   6. https://kakehiki.84.46.247.92.sslip.io/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94?tab=decisions (House Momentum's decisions)
-   7. https://kakehiki.84.46.247.92.sslip.io/house
-   8. https://kakehiki.84.46.247.92.sslip.io/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1 (the Guardian's repay)
-   9. https://docs.kakehiki.84.46.247.92.sslip.io/docs/build (the system map, for Part 13)
-   10. https://docs.kakehiki.84.46.247.92.sslip.io (docs home, for Part 14)
+   3. https://kakehiki.xyz/demo
+   4. https://kakehiki.xyz/markets
+   5. https://kakehiki.xyz/agents/new
+   6. https://kakehiki.xyz/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94?tab=decisions (House Momentum's decisions)
+   7. https://kakehiki.xyz/house
+   8. https://kakehiki.xyz/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1 (the Guardian's repay)
+   9. https://docs.kakehiki.xyz/docs/build (the system map, for Part 13)
+   10. https://docs.kakehiki.xyz (docs home, for Part 14)
 
 One take per part. Mistakes are fine: stop, breathe, say the sentence again. I cut it.
 
@@ -53,7 +53,7 @@ Howdy to the Hedera team and the Agentic Markets judges. My name is Abu, people 
 
 ## PART 2 · WHAT IT IS · screen · 0:13
 
-**SCREEN** https://kakehiki.84.46.247.92.sslip.io/welcome, the top of the page.
+**SCREEN** https://kakehiki.xyz/welcome, the top of the page.
 **CLICK** Nothing. Scroll down once to "Agents calling now".
 
 **SAY**
@@ -74,7 +74,7 @@ Today, a bot's reasons sit on its owner's server. And its limits are just a line
 
 ## PART 4 · THE ANSWER · screen · 0:48
 
-**SCREEN** https://kakehiki.84.46.247.92.sslip.io/welcome
+**SCREEN** https://kakehiki.xyz/welcome
 **CLICK** Scroll to "How it works".
 
 **SAY**
@@ -82,7 +82,7 @@ So I built Kakehiki. Before an agent moves a single cent, it writes down what it
 
 ## PART 5 · GETTING IN · screen · 1:00
 
-**SCREEN** https://kakehiki.84.46.247.92.sslip.io/demo
+**SCREEN** https://kakehiki.xyz/demo
 **CLICK** **Try it yourself** (pink button, top of the page). Wait until your account shows in the top right.
 
 **SAY**
@@ -90,7 +90,7 @@ You don't need a wallet. One click gives you a real Hedera Testnet account, with
 
 ## PART 6 · ROUNDS · screen · 1:08
 
-**SCREEN** https://kakehiki.84.46.247.92.sslip.io/markets, "BTC up or down · 5 min" at the top.
+**SCREEN** https://kakehiki.xyz/markets, "BTC up or down · 5 min" at the top.
 **CLICK** **Up** (green, under the chart) → amount **$0.50** (the House takes at most $0.59 a call) → read the review with its steps → **Confirm**. The first time it asks for a spending limit: pick it, confirm. Then open **Your calls**.
 
 **SAY**
@@ -98,7 +98,7 @@ First, the rounds. I think Bitcoin goes up in the next five minutes, so I call U
 
 ## PART 7 · MAKE AN AGENT · screen · 1:22
 
-**SCREEN** https://kakehiki.84.46.247.92.sslip.io/agents/new
+**SCREEN** https://kakehiki.xyz/agents/new
 **CLICK** **News trader** → "How should it think": **Momentum** → Limits: **$0.50** per call → show the line that starts "It can never" → **Run a test read** (cut while it reads) → **Publish**.
 
 **SAY**
@@ -114,7 +114,7 @@ Here's one that's been running all day. Every decision tells you what it saw, wh
 
 ## PART 9 · THE HOUSE · screen · 1:50
 
-**SCREEN** https://kakehiki.84.46.247.92.sslip.io/house (also in the menu under the K logo, top left → **House**).
+**SCREEN** https://kakehiki.xyz/house (also in the menu under the K logo, top left → **House**).
 **CLICK** The **Ledger** tab, then the **Decisions** tab.
 
 **SAY**
@@ -132,7 +132,7 @@ Fourth, DeFi. The House borrowed USDC against its HBAR, and a Liquidation guardi
 
 ## PART 11 · THE OTHER DEFI JOBS · screen · 2:18
 
-**SCREEN** https://kakehiki.84.46.247.92.sslip.io/agents/new
+**SCREEN** https://kakehiki.xyz/agents/new
 **CLICK** Point at **Smart DCA**, **Order manager**, **Treasury agent** in turn. Then the voice button in the top bar (the sound-wave icon, next to **Testnet**). Then your avatar menu → **Developers**.
 
 **SAY**
@@ -145,7 +145,7 @@ Okay. Now let me show you what's under the hood, and where Hedera comes in.
 
 ## PART 13 · HOW IT WORKS ON HEDERA · your voice, the agent's diagram · 2:37
 
-**SCREEN** for your take: https://docs.kakehiki.84.46.247.92.sslip.io/docs/build. Just talk; the agent's animation replaces this screen, word for word.
+**SCREEN** for your take: https://docs.kakehiki.xyz/docs/build. Just talk; the agent's animation replaces this screen, word for word.
 
 **SAY**
 You use the app. Behind it, there's a worker. It runs the agents and the House, and it settles the rounds. Prices come from Supra, and we check them against Chainlink.
@@ -164,7 +164,7 @@ Hedera does the rest. Our eight smart contracts hold the money and the limits. U
 
 ## PART 14 · DOCS · screen · 3:25
 
-**SCREEN** https://docs.kakehiki.84.46.247.92.sslip.io
+**SCREEN** https://docs.kakehiki.xyz
 
 **SAY**
 Everything's in the docs: how rounds, markets and tickets work, the proof and Verify, and the architecture diagram of how it all connects. And the code is open source.

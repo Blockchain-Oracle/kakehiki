@@ -23,7 +23,7 @@ contract SpikeOracle is IOracle {
     }
 }
 
-/// @notice Creates a spike market on the testnet Morpho from the S00 deploy (context/10-build/spike.md #13):
+/// @notice Creates a spike market on the testnet Morpho from the S00 deploy (spec/10-build/spike.md #13):
 /// loan = the stand-in dollar token KSPD, collateral = WHBAR, the same IRM and LLTV as the product market,
 /// priced by SpikeOracle starting at the live Chainlink price that HbarUsdOracle reads.
 /// Run from packages/contracts:

@@ -4,7 +4,7 @@ import { decodeAbiParameters, type Hex } from "viem";
 /**
  * Supra DORA pull proofs. `POST /get_proof` with `{ pair_indexes, chain_type: "evm" }` returns
  * `{ pair_indexes, proof_bytes }`; no key; the server only serves the latest price (no "price at T" call).
- * Format and endpoints: context/10-build/research/02-prices-news-live-data.md §2b
+ * Format and endpoints: spec/10-build/research/02-prices-news-live-data.md §2b
  * (github.com/Entropy-Foundation/oracle-pull-example, docs.supra.com pull-oracle).
  */
 const PROOF_ABI = [

@@ -1,12 +1,18 @@
-/** The /demo page: what to try first, then every feature with its newest real transactions on Hedera. */
+import { BRAND } from "@/copy/brand";
+
+/** The /demo page: the narrated demo, then trying it yourself, then every feature with its newest real transactions. */
 export const DEMO = {
-  metaTitle: "Demo: every feature and its transactions on Hedera",
+  metaTitle: "Demo: watch Kakehiki, then try it on Hedera",
   metaDescription:
-    "Every Kakehiki feature with its newest real transactions on Hedera: agents' decisions and DeFi jobs, the House, rounds, calls and prices, each one open on HashScan.",
+    "The narrated Kakehiki demo, then try it yourself with a Testnet account and open every feature's newest real transactions on Hedera.",
   eyebrow: "Demo",
+  headline: BRAND.headline,
+  motto: BRAND.motto,
+  lead: BRAND.subheadline,
   title: "Every feature, with its transactions on Hedera",
-  lead: "The newest real transactions behind each feature, each one opening on HashScan.",
+  catalogLead: "The newest real transactions behind each feature, each one opening on HashScan.",
   network: (name: string) => `Hedera ${name} · read just now`,
+  tryTitle: "Try it yourself",
   try: "Try it yourself",
   tryHint: "Makes a test account in this browser, with test HBAR and USDC to call a round or make an agent.",
   tryTestnetOnly: "Test accounts are on Testnet.",
@@ -18,7 +24,13 @@ export const DEMO = {
     make: "Make an agent",
     decision: "See an agent's newest decision and its record on Hedera",
   },
-  film: { title: "The film", transcript: "Read the transcript" },
+  film: {
+    title: "The Kakehiki demo",
+    waiting: "The narrated demo plays here once it's published.",
+    watch: "Watch on YouTube",
+    length: (l: string) => `${l} · narrated`,
+    chapters: "Chapters",
+  },
   jump: "Sections",
   total: (n: number) => (n === 1 ? "1 so far" : `${n.toLocaleString("en-US")} so far`),
   older: "Older rows ran on the previous contracts",
@@ -203,6 +215,3 @@ export const DEMO = {
     funded: "Funded",
   },
 } as const;
-
-/** The demo film, once it's published: its link and its transcript. Nothing is drawn until both exist. */
-export const DEMO_FILM: { url: string; transcript: string } | null = null;

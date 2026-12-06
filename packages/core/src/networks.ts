@@ -42,7 +42,7 @@ export interface NetworkConfig {
 /**
  * Sources (all read 4 Dec 2026):
  * chain ids, relay and mirror URLs: context/01-hedera-platform/networks-and-endpoints.md;
- * USDC: context/10-build/research/03-hedera-defi-actions.md §6.2;
+ * USDC: spec/10-build/research/03-hedera-defi-actions.md §6.2;
  * WHBAR, SaucerSwap, Schedule Service: research/03 §1.1 (docs.saucerswap.finance/developers/contracts);
  * Supra: research/02 §2b (docs.supra.com pull-oracle networks); Chainlink proxies: research/02 §1a.
  */

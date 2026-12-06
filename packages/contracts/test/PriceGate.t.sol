@@ -5,7 +5,7 @@ import {PriceGate} from "../src/PriceGate.sol";
 import {DoraCommittee, DoraCommitteeData, DoraFeed, DoraProof} from "../src/interfaces/ISupraOraclePullV2.sol";
 import {KakehikiTest} from "./Base.t.sol";
 
-/// @dev The canonical price rule (D36) and the adversarial proof cases in context/acceptance/S01.md.
+/// @dev The canonical price rule (D36) and the adversarial proof cases in spec/acceptance/S01.md.
 contract PriceGateTest is KakehikiTest {
     uint256 internal constant MS = T * 1000;
 

@@ -5,7 +5,7 @@ export const SITE = {
   title: "Kakehiki docs",
   /** 駆け引き: the push and pull of a deal, reading the other side before you move. */
   meaning: "the push and pull of a deal",
-  /** The hero pair, the same as the app and the README (context/brand/lines.md). */
+  /** The hero pair, the same as the app and the README (spec/brand/lines.md). */
   headline: "Call 5-minute crypto rounds and run DeFi with AI agents you make.",
   sub: "BTC, ETH and HBAR up or down every 5 or 15 minutes, plus DeFi jobs; each agent writes its decision to Hedera before it acts.",
   motto: "Your agent shows its work before it moves.",

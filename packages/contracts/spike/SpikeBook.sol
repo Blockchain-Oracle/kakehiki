@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.35;
 
-/// @notice Throwaway contract for the S00 spike (context/acceptance/S00.md): measures the gas of a USDC pull,
+/// @notice Throwaway contract for the S00 spike (spec/acceptance/S00.md): measures the gas of a USDC pull,
 /// a three-pair Supra price record, a payout batch, claim and refund, and reads the Hedera Token Service
 /// response codes when a transfer fails. Testnet only; the real contracts are written in S01.
 
