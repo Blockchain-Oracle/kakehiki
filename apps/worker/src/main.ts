@@ -4,7 +4,15 @@
  * market status (oracle age, Chainlink band, vault, breakers) and Coinbase candles. The archiver runs apart
  * (src/archiver.ts) with its own key and its own feed.
  */
-import { HOUSE_RULES, LEDGER_POST_EVERY_MS, NETWORKS, NEWS_POLL_MS, ORDER_MANAGER } from "@kakehiki/core";
+import {
+  BORROW,
+  BORROW_RULES,
+  HOUSE_RULES,
+  LEDGER_POST_EVERY_MS,
+  NETWORKS,
+  NEWS_POLL_MS,
+  ORDER_MANAGER,
+} from "@kakehiki/core";
 import { createDb, savePrices } from "@kakehiki/db";
 import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
@@ -27,6 +35,7 @@ import { Funder } from "./funder/funder";
 import { createHealthState, startHealthServer } from "./health";
 import { HouseAgent, houseAgentId } from "./house/agent";
 import { LedgerPoster } from "./house/ledger-post";
+import { Liquidator } from "./house/liquidator";
 import { HOUSE_POLICY, Keeper } from "./keeper/keeper";
 import { OrderKeeper } from "./keeper/orders";
 import { SweepScheduler } from "./keeper/sweeps";
@@ -175,6 +184,13 @@ for (const network of NETWORKS) {
     account: role.accountId,
     backlog: signer.backlog,
   });
+
+  // The House lends the borrow market's USDC and liquidates any position under 1.00, as a third account may.
+  if (BORROW[network]) {
+    const liquidator = new Liquidator(network, signer);
+    stops.push(every(BORROW_RULES.checkEveryS * 1000, () => liquidator.tick()));
+    health.sections[`liquidator:${network}`] = () => liquidator.health;
+  }
 
   // The House's Liquidation guardian on its own Morpho loan: the House signs its guard with the keeper's signer.
   if (agentsRole && hasMasterKey()) {
