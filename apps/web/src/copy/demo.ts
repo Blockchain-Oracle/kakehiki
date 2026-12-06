@@ -179,6 +179,7 @@ export const DEMO = {
       set_skew: "Lean cap set",
       hold_new_risk: "Paused",
       resume_new_risk: "Resumed",
+      liquidate: "Liquidated",
     } as Record<string, string>,
     sentDefault: "Sent",
     vault: { Payment: "Payment", HouseFee: "Fee", Deposited: "Deposit", Withdrawn: "Withdrawal" } as Record<

@@ -191,13 +191,6 @@ for (const network of NETWORKS) {
     backlog: signer.backlog,
   });
 
-  // The House lends the borrow market's USDC and liquidates any position under 1.00, as a third account may.
-  if (BORROW[network]) {
-    const liquidator = new Liquidator(network, signer);
-    stops.push(every(BORROW_RULES.checkEveryS * 1000, () => liquidator.tick()));
-    health.sections[`liquidator:${network}`] = () => liquidator.health;
-  }
-
   // The House's Liquidation guardian on its own Morpho loan: the House signs its guard with the keeper's signer.
   if (agentsRole && hasMasterKey()) {
     const houseGuardian = new HouseGuardian(db, network, role, signer);
@@ -233,15 +226,18 @@ for (const network of NETWORKS) {
       ),
     );
   const agentId = await houseAgentId(db, role, signer.address);
-  const agent = new HouseAgent(
-    db,
-    market,
-    role,
-    signer,
-    store,
-    new DecisionLog(db, journal, agentId, role.accountId, network),
-  );
+  // One log for everything the House decides, so its records stay numbered in order on its topic.
+  const houseLog = new DecisionLog(db, journal, agentId, role.accountId, network);
+  const agent = new HouseAgent(db, market, role, signer, store, houseLog);
   stops.push(every(HOUSE_EVERY_MS, () => agent.tick()));
+
+  // The House lends the borrow market's USDC and liquidates any position under 1.00, as a third account may, each
+  // decided on its topic first.
+  if (BORROW[network]) {
+    const liquidator = new Liquidator(network, signer, houseLog);
+    stops.push(every(BORROW_RULES.checkEveryS * 1000, () => liquidator.tick()));
+    health.sections[`liquidator:${network}`] = () => liquidator.health;
+  }
   // Our testnet pool has nobody else to keep it at the oracle (A10); mainnet uses SaucerSwap's own.
   if (network === "testnet") stops.push(every(POOL_EVERY_MS, () => agent.poolTick()));
   const ledger = new LedgerPoster(db, network, role.accountId, journal);

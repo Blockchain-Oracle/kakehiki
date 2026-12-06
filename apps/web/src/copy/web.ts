@@ -1575,6 +1575,7 @@ export const HOUSE = {
       pool_trade: "Trade the pool to the oracle",
       move_range: "Move its pool range",
       pay_thinking: "Pay for its thinking",
+      liquidate: "Liquidate a loan under 1.00",
     } as Record<string, string>,
     checks: "Checks",
     passed: "Passed",
