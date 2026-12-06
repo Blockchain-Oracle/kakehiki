@@ -11,6 +11,8 @@ import {
   CircleStop,
   Fuel,
   Gauge,
+  HandCoins,
+  Landmark,
   ListOrdered,
   type LucideIcon,
   Repeat,
@@ -31,6 +33,7 @@ type Tone = "open" | "done" | "failed" | "quiet";
 const ICONS: Record<string, LucideIcon> = {
   send: ArrowUpRight,
   "allow-usdc": ShieldCheck,
+  "allow-whbar": ShieldCheck,
   "spending-limit": Gauge,
   revoke: Gauge,
   "keep-my-work": ArrowRightLeft,
@@ -49,12 +52,27 @@ const ICONS: Record<string, LucideIcon> = {
   "orders-grant": ListOrdered,
   "orders-hbar": ArrowRightLeft,
   "order-cancel": X,
+  wrap: ArrowRightLeft,
+  unwrap: ArrowRightLeft,
+  "borrow-collateral": Landmark,
+  "borrow-withdraw": Landmark,
+  borrow: HandCoins,
+  repay: HandCoins,
+  "guardian-set": ShieldCheck,
+  "guardian-revoke": X,
 };
 
 /** Actions on a round: their line names the round and side ("BTC 12:05–12:10 · Up"), not a recipient. */
 const ON_A_ROUND: ReadonlySet<string> = new Set(["call", "sell-back", "fill", "collect", "stake-back"]);
 /** Actions whose amount left the account. */
-const SPENT: ReadonlySet<string> = new Set(["send", "call", "dca-open", "dca-gas"]);
+const SPENT: ReadonlySet<string> = new Set([
+  "send",
+  "call",
+  "dca-open",
+  "dca-gas",
+  "repay",
+  "borrow-collateral",
+]);
 
 /** A live call or sale that ended without a fill (its transaction went through, the House never filled it). */
 function unfilled(row: ActivityView): string | null {

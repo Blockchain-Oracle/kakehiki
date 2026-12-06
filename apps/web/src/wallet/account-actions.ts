@@ -53,8 +53,13 @@ export function vault(network: Network): { id: EntityId; address: `0x${string}` 
 }
 
 /** "Allow USDC": the account can hold USDC from now on (the first signature also activates a new account). */
-export function allowUsdc({ account, network, native }: Signer): Promise<Prepared> {
-  const usdc = NETWORK_CONFIG[network].usdc;
+export function allowUsdc(signer: Signer): Promise<Prepared> {
+  return allowToken(signer, "USDC");
+}
+
+/** The account can hold this token from now on: a Hedera association, or HIP-719 `associate()` from an EVM wallet. */
+export function allowToken({ account, network, native }: Signer, token: "USDC" | "WHBAR"): Promise<Prepared> {
+  const usdc = token === "USDC" ? NETWORK_CONFIG[network].usdc : NETWORK_CONFIG[network].whbar;
   if (native) {
     return prepareNative(account, network, (h) =>
       new h.TokenAssociateTransaction()
@@ -79,12 +84,14 @@ export async function readSpendingLimit(network: Network, owner: EntityId): Prom
 export function setSpendingLimit(
   { account, network, native }: Signer,
   units: bigint,
-  /** The contract the limit is for: the vault, or a Smart DCA or Order manager agent's own contract. */
+  /** The contract the limit is for: the vault, a DeFi job's contract, Morpho or the guardian. */
   to: { id: EntityId; address: `0x${string}` } | null = vault(network),
+  /** The token it lets the contract take: USDC, or WHBAR for collateral. */
+  token: "USDC" | "WHBAR" = "USDC",
 ): Promise<Prepared> {
   const spender = to;
   if (!spender) throw new Error("Kakehiki isn't live on this network yet");
-  const usdc = NETWORK_CONFIG[network].usdc;
+  const usdc = token === "WHBAR" ? NETWORK_CONFIG[network].whbar : NETWORK_CONFIG[network].usdc;
   if (native) {
     return prepareNative(account, network, (h) =>
       new h.AccountAllowanceApproveTransaction().approveTokenAllowance(

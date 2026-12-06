@@ -144,7 +144,7 @@ export async function readJob(row: AgentRow, nowMs = Date.now()): Promise<JobVie
 }
 
 /** The agent's decisions behind these records (its topic's sequence numbers; 0 is the backstop or the owner). */
-async function decisionsBySeq(agentId: string, seqs: number[]): Promise<Map<number, WhyRef>> {
+export async function decisionsBySeq(agentId: string, seqs: number[]): Promise<Map<number, WhyRef>> {
   const wanted = [...new Set(seqs.filter((x) => x > 0))];
   if (wanted.length === 0) return new Map();
   const rows = await db()

@@ -6,6 +6,8 @@
  */
 export const MONEY_ACTIONS = {
   "allow-usdc": "usdc-association",
+  /** The account can hold WHBAR (wrapped HBAR) from now on, to post it as collateral. */
+  "allow-whbar": "whbar-association",
   "spending-limit": "spending-limit",
   send: "funds",
   "keep-my-work": "funds",
@@ -33,6 +35,22 @@ export const MONEY_ACTIONS = {
   "orders-hbar": "funds",
   /** An open order cancelled by its owner: what's left comes back to their wallet. */
   "order-cancel": "position",
+  /** HBAR wrapped to WHBAR through SaucerSwap's WhbarHelper, to post as collateral. */
+  wrap: "funds",
+  /** WHBAR back to HBAR through the WhbarHelper. */
+  unwrap: "funds",
+  /** WHBAR posted as collateral on the borrow market. */
+  "borrow-collateral": "borrow-position",
+  /** Collateral taken back from the borrow market. */
+  "borrow-withdraw": "borrow-position",
+  /** USDC borrowed against the collateral. */
+  borrow: "borrow-position",
+  /** USDC repaid on the position (all of it when closing). */
+  repay: "borrow-position",
+  /** An owner's guard for their Liquidation guardian on the guardian contract (trigger, target, size, budget). */
+  "guardian-set": "agent-policy",
+  /** The guard revoked: the guardian can't act from the next block. */
+  "guardian-revoke": "agent-policy",
 } as const;
 
 export type MoneyAction = keyof typeof MONEY_ACTIONS;
