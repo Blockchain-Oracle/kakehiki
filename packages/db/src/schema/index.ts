@@ -1,5 +1,6 @@
 export * from "./activity";
 export * from "./agents";
+export * from "./away";
 export * from "./chain";
 export * from "./enums";
 export * from "./keeper";

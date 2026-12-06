@@ -279,7 +279,14 @@ export const pushSubscriptions = pgTable(
     account: text().notNull(),
     endpoint: text().notNull(),
     keys: jsonb().$type<{ p256dh: string; auth: string }>().notNull(),
-    kinds: text().array().default(sql`'{asks,blocked}'::text[]`).notNull(),
+    /** The kinds this device gets (Settings → Notifications); round results are off until switched on. */
+    kinds: text().array().default(sql`'{asks,blocked,guardian,treasury,winnings,weekly}'::text[]`).notNull(),
+    /** This device's Hide amounts: its pushes say "amount hidden". */
+    hideAmounts: boolean("hide_amounts").notNull().default(false),
+    /** The device's time zone (IANA), for times in its pushes and its quiet hours. */
+    tz: text().notNull().default("UTC"),
+    /** Quiet hours, 22:00–07:00 in `tz`: pushes arrive silently; guardian risk still rings. */
+    quiet: boolean().notNull().default(false),
     lastError: text("last_error"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
