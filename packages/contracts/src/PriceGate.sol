@@ -11,7 +11,7 @@ import {DoraFeed, DoraProof, ISupraOraclePullV2} from "./interfaces/ISupraOracle
 /// - a stored price is replaced only by an earlier one, and only until it is final, 30 s after first recorded;
 /// - submissions close at T + 9 min 30 s, so every recorded price is final by T + 10 min (D36).
 /// A boundary price must also sit within ±15% of Chainlink when Chainlink is under a day old (it rejects a forged
-/// or broken feed, not a move); fills are checked against a 25 bps band when Chainlink is under 10 min old (D43).
+/// or broken feed, not a move); fills are checked against a 5% band when Chainlink is under 10 min old (D49).
 /// Anyone may submit. There is no owner and no manual price.
 contract PriceGate {
     /// @notice Boundaries sit on the five-minute grid; fifteen-minute boundaries are on it too, so one price serves both.
