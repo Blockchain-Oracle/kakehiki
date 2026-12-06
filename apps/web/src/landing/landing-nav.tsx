@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
+import { DOCS_URL } from "@/copy/brand";
 import { LANDING } from "@/copy/landing";
 import { AccountAvatar } from "@/kit/account-avatar";
 import { ButtonLink } from "@/kit/button";
@@ -48,6 +49,12 @@ export function LandingNav() {
             >
               {LANDING.nav.status}
             </Link>
+            <a
+              href={DOCS_URL}
+              className="rounded-12 px-3 py-2 text-button-3 text-neutral2 hover:text-neutral1"
+            >
+              {LANDING.nav.docs}
+            </a>
           </div>
           <ButtonLink href="/" variant="branded" size="small">
             {signedIn && active ? (

@@ -9,7 +9,7 @@ import { CLOCK_COOKIE, parseZone } from "@/clock/clock";
 import { ClockZoneProvider } from "@/clock/use-clock";
 import { Logo } from "@/components/brand/Logo";
 import { KIND } from "@/copy/agents";
-import { BRAND } from "@/copy/brand";
+import { BRAND, DOCS_URL } from "@/copy/brand";
 import { LANDING } from "@/copy/landing";
 import { HOUSE } from "@/copy/web";
 import { ButtonLink } from "@/kit/button";
@@ -350,6 +350,7 @@ function Footer() {
     {
       title: F.developers,
       links: [
+        { label: F.links.docs, href: DOCS_URL },
         { label: F.links.api, href: "/status?panel=developers" },
         { label: F.links.llms, href: "/llms.txt" },
         { label: F.links.status, href: "/status" },

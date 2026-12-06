@@ -11,6 +11,7 @@ export const LANDING = {
     demo: "Demo",
     agents: "Agents",
     status: "Status",
+    docs: "Docs",
     open: "Open app",
   },
   hero: {
@@ -89,6 +90,7 @@ export const LANDING = {
       demo: "Demo",
       allAgents: "All agents",
       make: "Create an agent",
+      docs: "Docs",
       api: "API and MCP",
       llms: "llms.txt",
       status: "Status",

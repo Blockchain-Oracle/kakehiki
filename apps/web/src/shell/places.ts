@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   Bot,
   ChartNoAxesCombined,
   FileText,
@@ -13,6 +14,7 @@ import {
   Vault,
   WalletCards,
 } from "lucide-react";
+import { DOCS_URL } from "@/copy/brand";
 
 /**
  * The places the app has, in one list for the nav, the product menu, the phone sheet and the palette. A place joins
@@ -87,6 +89,12 @@ export const MENU_LINKS: readonly Place[] = [
     label: "Status",
     blurb: "Whether each part of Kakehiki is running right now",
     icon: Activity,
+  },
+  {
+    href: DOCS_URL,
+    label: "Docs",
+    blurb: "How every part works, for people, agents and developers",
+    icon: BookOpen,
   },
   { href: "/terms", label: "Terms", blurb: "What you agree to by using Kakehiki", icon: FileText },
   {
