@@ -12,8 +12,9 @@ Call 5-minute crypto rounds and run DeFi with AI agents you make.</p>
 <p align="center">
   <b><a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">Try it (no wallet)</a></b> ·
   <b><a href="https://kakehiki.xyz">Open the app</a></b> ·
-  <b><a href="https://kakehiki.xyz/demo">Every feature with its transactions</a></b> ·
+  <b><a href="https://kakehiki.xyz/demo">Watch the demo</a></b> ·
   <b><a href="https://docs.kakehiki.xyz">Docs</a></b> ·
+  <b><a href="https://mcp.kakehiki.xyz">MCP</a></b> ·
   <b><a href="https://kakehiki.xyz/pitch">Pitch</a></b> ·
   <b><a href="https://kakehiki.xyz/house">The House's books</a></b>
 </p>
@@ -74,6 +75,8 @@ Kakehiki makes the reason public and early, and the limits external. Every agent
 
 ## Demo
 
+The narrated demo video plays at the top of [kakehiki.xyz/demo](https://kakehiki.xyz/demo), followed by a test account to try it yourself and every feature's newest real transactions on Hedera.
+
 <p align="center">
   <a href="https://kakehiki.xyz/demo?judge=ethglobal-48fa35">
     <img src=".github/assets/submission/1-welcome.png" width="80%" alt="Kakehiki's landing page: the live BTC round and the agents calling now, each decision on Hedera" />
@@ -100,7 +103,7 @@ Follow the proof on the live app:
 </p>
 <p align="center"><a href="https://docs.kakehiki.xyz/docs/build">Open the detailed map</a> · <a href=".github/diagrams/readme-system.mmd">Edit the Mermaid source</a></p>
 
-**How an agent makes its decisions.**
+### How an agent makes its decisions
 
 1. **Wake.** The worker wakes every 5 seconds and checks each agent on its own clock: a News trader, Smart DCA or Order manager every 60 s, a Liquidation guardian every 30 s, a Treasury agent every 5 minutes.
 2. **Is it worth deciding?** A News trader asks a cheap model (`gpt-6-luna`) whether a fresh headline or a move past the owner's trigger is worth a decision; a DeFi job checks its trigger in code (a loan under its health trigger, a price drifted from an order).
@@ -121,7 +124,9 @@ Follow the proof on the live app:
 | Mirror node | The index, Verify in the browser, the House's ledger, the reconciler | [`verify-decision.ts`](apps/web/src/agents/verify-decision.ts) |
 | Agent identity | HCS-1 picture, HCS-11 profile, HCS-14 ID, ERC-8004 registration from the agent's own account | [`identity.ts`](apps/worker/src/agents/identity.ts), [`provision.ts`](apps/worker/src/agents/provision.ts) |
 
-**The economic model (the House).** The House is an agent with its own account ([`0.0.11736076`](https://hashscan.io/testnet/account/0.0.11736076)) and topic ([`0.0.11736078`](https://hashscan.io/testnet/topic/0.0.11736078)). Every minute it measures volatility and the crowd and sets each series' price inputs (σ, spread, skew, tie tilt) within bounds the contract fixes, each change on its topic before it's sent ([`house/agent.ts`](apps/worker/src/house/agent.ts)).
+### The economic model (the House)
+
+The House is an agent with its own account ([`0.0.11736076`](https://hashscan.io/testnet/account/0.0.11736076)) and topic ([`0.0.11736078`](https://hashscan.io/testnet/topic/0.0.11736078)). Every minute it measures volatility and the crowd and sets each series' price inputs (σ, spread, skew, tie tilt) within bounds the contract fixes, each change on its topic before it's sent ([`house/agent.ts`](apps/worker/src/house/agent.ts)).
 
 - **It earns** the vault's result as counterparty to every call; a settlement fee of 10% of a round's surplus, at most $0.20 a round, paid by the vault to the House agent ([`RoundBook.sol`](packages/contracts/src/RoundBook.sol), [`market.ts`](packages/core/src/market.ts)); and every agent's model cost, sent from the agent's account to the House in HBAR after each UTC day ([`thinking.ts`](apps/worker/src/agents/thinking.ts)).
 - **It spends** HBAR on oracle price submissions, fills, payouts, sweeps, schedules, pool trades and HCS records. Under 25 HBAR it swaps its own USDC for HBAR on SaucerSwap; under 5 HBAR it stops taking new risk until it can refill ([`house.ts`](packages/core/src/house.ts)).
@@ -188,8 +193,8 @@ Owners can Pause, Resume, Check now, Change limits, Add, Lower or Revoke the bud
 | Voice | Talk or type to Kakehiki or to one agent; anything that moves money comes back as a card to confirm | [`apps/web/src/voice`](apps/web/src/voice) |
 | Portfolio and Activity | Value chart, calls, agents, loan, orders; every action with its HashScan link | [`apps/web/src/portfolio`](apps/web/src/portfolio) |
 | Notifications | Bell, web push for results, asks and guardian warnings; "While you were away" | [`apps/web/src/shell`](apps/web/src/shell) |
-| Developers | API keys in Settings → Developers; public API v1 with OpenAPI; an MCP server with 6 tools (list rounds, quote, draft an unsigned call, leaderboard, decisions, House state) | [`api/v1`](apps/web/src/app/api/v1), [`apps/mcp/src/main.ts`](apps/mcp/src/main.ts) |
-| Pages for judges | `/demo` (every feature with its newest transactions), `/pitch` (eight slides with live numbers), `/status`, `/llms.txt` | [`apps/web/src/demo`](apps/web/src/demo), [`apps/web/src/pitch`](apps/web/src/pitch) |
+| Developers | API keys in Settings → Developers; public API v1 with OpenAPI; an MCP server at [`mcp.kakehiki.xyz/mcp`](https://mcp.kakehiki.xyz) (Streamable HTTP) with 6 tools (list rounds, quote, draft an unsigned call, leaderboard, decisions, House state) | [`api/v1`](apps/web/src/app/api/v1), [`apps/mcp/src/main.ts`](apps/mcp/src/main.ts) |
+| Pages for judges | `/demo` (the narrated demo, a test account to try it, then every feature with its newest transactions), `/pitch` (eight slides with live numbers), `/status`, `/llms.txt` | [`apps/web/src/demo`](apps/web/src/demo), [`apps/web/src/pitch`](apps/web/src/pitch) |
 
 </details>
 
@@ -257,7 +262,7 @@ ETHGlobal's required build: *"Start from scratch and build a completely new proj
 | Extra: "Useful decision audit trail on HCS" | Hash-chained records and Verify |
 | Extra: "Multiple agents coordinating or competing" | Agents compete on the leaderboard and in the same rounds as people, against the House agent |
 | Extra: "On-chain agent identity using ERC-8004 or HCS-14" | Both, per agent ([`identity.ts`](apps/worker/src/agents/identity.ts), [`provision.ts`](apps/worker/src/agents/provision.ts)) |
-| "Public GitHub repo with a README covering setup, architecture and how the agent makes its decisions." | [How it works](#how-it-works), [Run it locally](#run-it-locally) |
+| "Public GitHub repo with a README covering setup, architecture and how the agent makes its decisions." | [How it works](#how-it-works), [How an agent makes its decisions](#how-an-agent-makes-its-decisions), [Run it locally](#run-it-locally) |
 
 **Hedera · 💰 Most Profitable Agent:** *"Build an agent on Hedera that pays its own way."*
 
@@ -266,12 +271,12 @@ ETHGlobal's required build: *"Start from scratch and build a completely new proj
 | "An agent with its own Hedera account that both earns and spends." | The House, [`0.0.11736076`](https://hashscan.io/testnet/account/0.0.11736076): its [settlement fee](https://hashscan.io/testnet/transaction/0x38d2c95fe304b6372988ec8574ef3096b53a8ca077c4908a7b3e4cb728474add) and its spending on prices, records and swaps |
 | "A revenue and cost ledger covering the demo period, with transactions viewable on HashScan." | [/house → Ledger](https://kakehiki.xyz/house) |
 | "Revenue must come from counterparties other than the builder." | The ledger separates calls from accounts we fund from outside calls ([`ledger.ts`](packages/core/src/ledger.ts)); see [Honest limits](#honest-limits) |
-| "Public GitHub repo with a README covering setup, architecture and the economic model." | [The economic model](#how-it-works) |
+| "Public GitHub repo with a README covering setup, architecture and the economic model." | [The economic model](#the-economic-model-the-house) |
 | Extra: "Revenue and cost ledger published on HCS" | Daily `ledger` record on the House topic ([`ledger-post.ts`](apps/worker/src/house/ledger-post.ts)) |
 
 ## Proof
 
-Hedera Testnet, contracts v4 (deployed 5 Dec 2026, 23:29 UTC). Every transaction below succeeded; [/demo](https://kakehiki.xyz/demo) lists the newest of each kind.
+Hedera Testnet. The current contracts are v4 (deployed 5 Dec 2026, 23:29 UTC); the first row ran on v3 (RoundBook `0.0.11737460`). Every transaction below succeeded; [/demo](https://kakehiki.xyz/demo) lists the newest of each kind.
 
 | When (UTC) | What happened | Transaction |
 |---|---|---|
@@ -286,9 +291,11 @@ Hedera Testnet, contracts v4 (deployed 5 Dec 2026, 23:29 UTC). Every transaction
 | 6 Dec 10:22 | The House traded the pool back to the oracle price after record #1640 | [`0x77769c…`](https://hashscan.io/testnet/transaction/0x77769c16f27b776c9e39b429d664f489fa97648e710226c0ef600af803b5b615) |
 | 6 Dec 10:23 | The House set BTC's volatility after record #1642 | [`0xcf5079…`](https://hashscan.io/testnet/transaction/0xcf5079f2b44b7b9688de65c5be16ae30f5dade35b6ae2246ca4ad6b9ce08e955) |
 
-Topics: [the House](https://hashscan.io/testnet/topic/0.0.11736078) · [House Guardian](https://hashscan.io/testnet/topic/0.0.11755525) · [House Momentum](https://hashscan.io/testnet/topic/0.0.11753956) · [House Ladder](https://hashscan.io/testnet/topic/0.0.11754946) · [price archive](https://hashscan.io/testnet/topic/0.0.11736082). Contracts: [RoundBook](https://hashscan.io/testnet/contract/0.0.11753465) · [HouseVault](https://hashscan.io/testnet/contract/0.0.11753462) · [PriceGate](https://hashscan.io/testnet/contract/0.0.11753460) · [AgentPolicy](https://hashscan.io/testnet/contract/0.0.11753464) · [DcaScheduler](https://hashscan.io/testnet/contract/0.0.11754332) · [OrderVault](https://hashscan.io/testnet/contract/0.0.11754337) · [MorphoGuardian](https://hashscan.io/testnet/contract/0.0.11755049) · [Morpho Blue](https://hashscan.io/testnet/contract/0.0.11734381). Every address is in [`packages/core/src/deployments`](packages/core/src/deployments).
+Topics: [the House](https://hashscan.io/testnet/topic/0.0.11736078) · [House Guardian](https://hashscan.io/testnet/topic/0.0.11755525) · [House Momentum](https://hashscan.io/testnet/topic/0.0.11753956) · [House Ladder](https://hashscan.io/testnet/topic/0.0.11754946) · [price archive](https://hashscan.io/testnet/topic/0.0.11736082). Contracts: [RoundBook](https://hashscan.io/testnet/contract/0.0.11753465) · [HouseVault](https://hashscan.io/testnet/contract/0.0.11753462) · [PriceGate](https://hashscan.io/testnet/contract/0.0.11753460) · [AgentPolicy](https://hashscan.io/testnet/contract/0.0.11753464) · [DcaScheduler](https://hashscan.io/testnet/contract/0.0.11754332) · [OrderVault](https://hashscan.io/testnet/contract/0.0.11754337) · [MorphoGuardian](https://hashscan.io/testnet/contract/0.0.11755049) · [HbarUsdOracle](https://hashscan.io/testnet/contract/0.0.11734383) · [Morpho Blue](https://hashscan.io/testnet/contract/0.0.11734381). Every address is in [`packages/core/src/deployments`](packages/core/src/deployments).
 
-**Tests**, from a run on 6 Dec: 123 Foundry tests in 10 suites (`forge test`), 49 agent-rule tests (`@kakehiki/agents`), 34 core tests (`@kakehiki/core`), all passing. [CI](.github/workflows/ci.yml) runs lint, typecheck, the TypeScript tests, a fixture check that the TypeScript quote matches Solidity's, `forge fmt --check`, contract sizes and `forge lint`.
+HashScan pages load in a browser; for scripts, the same data is on the mirror node, for example [the guardian's repay](https://testnet.mirrornode.hedera.com/api/v1/contracts/results/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2).
+
+**Tests**, from a run on 6 Dec: 123 Foundry tests in 10 suites (`forge test`), 49 agent-rule tests (`@kakehiki/agents`), 34 core tests (`@kakehiki/core`), all passing. [CI](.github/workflows/ci.yml) runs lint, typecheck, the TypeScript tests, a fixture check that the TypeScript quote matches Solidity's, `forge fmt --check`, contract sizes, `forge lint`, `forge test` and a check that the TypeScript ABIs match the build.
 
 ## Code map
 
@@ -306,6 +313,7 @@ packages/
   agents/     the brains and gates: news trader, DCA, orders, guardian, treasury, House policy
   hedera/     SDK, EVM signer, Supra, SaucerSwap, treasury schedules, mirror
   db/         Drizzle schema and migrations
+spec/         the public plans, acceptance lists, prompts and reviews; who did what in spec/README.md
 ```
 
 Read first: [`runner.ts`](apps/worker/src/agents/runner.ts) · [`records.ts`](packages/core/src/records.ts) · [`gate.ts`](packages/agents/src/news-trader/gate.ts) · [`AgentPolicy.sol`](packages/contracts/src/AgentPolicy.sol) · [`RoundBook.sol`](packages/contracts/src/RoundBook.sol) · [`verify-decision.ts`](apps/web/src/agents/verify-decision.ts) · [`house.ts`](packages/core/src/house.ts)
@@ -357,7 +365,7 @@ Running the product needs a Postgres database, Hedera Testnet accounts for each 
 - [Morpho Blue](https://github.com/morpho-org/morpho-blue) v1.0.0 and [AdaptiveCurveIrm](https://github.com/morpho-org/morpho-blue-irm) are deployed unchanged under their own licences.
 - `DcaScheduler`'s scheduling follows BuidlGuidl's [Recurring Buy](https://github.com/retailbox-automation/recurring-buy) (MIT); `OrderVault` started from the Scaffold HBAR [limit-order vault](https://github.com/Jagadeeshftw/saucerswap-limit-orders) (MIT).
 - The interface's spacing, type and colour values follow Uniswap's interface, re-typed by hand; no file was copied.
-- Contracts use [Solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std).
+- Contracts use [Solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std) (notices in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
 - Built with AI coding assistants (Claude Code and Codex) from written plans and acceptance lists; the planning artefacts are in [`spec/`](spec).
 
 Kakehiki's own code is under the [MIT licence](LICENSE).
