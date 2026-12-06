@@ -31,6 +31,7 @@ import { HashscanLink } from "@/kit/hashscan-link";
 import { Segmented } from "@/kit/segmented";
 import { Modal } from "@/kit/sheet";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
+import { useArrivalTarget } from "@/kit/use-arrival";
 import { notify } from "@/shell/alerts";
 import { voiceActionDone } from "@/voice/cards";
 import { openVoiceFor } from "@/voice/voice-root";
@@ -104,26 +105,6 @@ export function ago(ms: number | null, nowMs = Date.now()): string {
   if (s < 3600) return AGENTS.ago.m(Math.floor(s / 60));
   if (s < 86_400) return AGENTS.ago.h(Math.floor(s / 3600));
   return AGENTS.ago.d(Math.floor(s / 86_400));
-}
-
-/**
- * A push or a fix that names a place on this page (`?ask=` an ask, `#limits` the budget card) scrolls it into view
- * once the page has drawn it: the content is read after load, so the browser's own jump to the hash finds nothing.
- */
-function useArrivalTarget(targetId: string | null, ready: boolean) {
-  useEffect(() => {
-    if (!ready) return;
-    const id = targetId ?? (window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : null);
-    if (!id) return;
-    let tries = 0;
-    const timer = window.setInterval(() => {
-      tries += 1;
-      const element = document.getElementById(id);
-      if (element || tries > 20) window.clearInterval(timer);
-      element?.scrollIntoView({ block: "start", behavior: "smooth" });
-    }, 200);
-    return () => window.clearInterval(timer);
-  }, [targetId, ready]);
 }
 
 export function signedUsd(v: number): string {

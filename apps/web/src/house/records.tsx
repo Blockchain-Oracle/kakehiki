@@ -12,6 +12,7 @@ import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
+import { useTabFromUrl } from "@/kit/use-arrival";
 import { AssetLogo } from "@/markets/asset-logo";
 import { seriesHref } from "@/markets/model";
 import { ProofSheet } from "@/markets/proof-sheet";
@@ -37,8 +38,13 @@ export function HouseRecords({
   className?: string;
 }) {
   const [tab, setTab] = useState<Tab>("books");
+  useTabFromUrl(TABS, setTab);
   return (
-    <section aria-label={HOUSE.tabsLabel} className={cn("flex flex-col gap-4", className)}>
+    <section
+      id="house-records"
+      aria-label={HOUSE.tabsLabel}
+      className={cn("flex scroll-mt-24 flex-col gap-4", className)}
+    >
       <div role="tablist" aria-label={HOUSE.tabsLabel} className="flex gap-6 border-b border-surface3">
         {TABS.map((t) => (
           <button
