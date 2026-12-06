@@ -1,0 +1,104 @@
+/**
+ * Voice: what someone said, read into a fact, a card, an action or a question; and the readback guard that catches a
+ * spoken number differing from the facts sent (acceptance/S07.md rows 5, 8, 9).
+ *   pnpm --filter @kakehiki/core test
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { digitsFor, dollarsIn, hbarIn, numbersIn, parseUtterance, readbackMismatch } from "./voice";
+
+const NAMES = ["Kumo", "Sora", "House"];
+
+describe("spoken amounts", () => {
+  it("reads spelled-out dollars", () => {
+    assert.equal(dollarsIn("Repay three dollars"), 3);
+    assert.equal(dollarsIn("Call BTC up for a dollar"), 1);
+    assert.equal(dollarsIn("twenty five bucks"), 25);
+    assert.equal(dollarsIn("twenty-five dollars"), 25);
+    assert.equal(dollarsIn("put $3.50 on it"), 3.5);
+    assert.equal(dollarsIn("fifty cents"), 0.5);
+    assert.equal(dollarsIn("half a dollar"), 0.5);
+    assert.equal(dollarsIn("a hundred dollars"), 100);
+    assert.equal(dollarsIn("what's BTC doing"), null);
+    assert.equal(hbarIn("top up with ten HBAR"), 10);
+  });
+
+  it("leaves articles alone", () => {
+    assert.equal(digitsFor("a round"), "a round");
+    assert.equal(digitsFor("seventeen and eighty"), "17 and 80");
+  });
+});
+
+describe("intents", () => {
+  const read = (said: string) => parseUtterance(said, NAMES);
+
+  it("turns writes into cards, never facts", () => {
+    assert.deepEqual(read("Repay three dollars"), {
+      type: "write",
+      write: { kind: "repay", usd: 3, all: false },
+    });
+    assert.deepEqual(read("Call BTC up for a dollar"), {
+      type: "write",
+      write: { kind: "call", asset: "BTC", side: "up", usd: 1, cadence: null },
+    });
+    assert.deepEqual(read("Bet ETH goes down two dollars on the fifteen minute round"), {
+      type: "write",
+      write: { kind: "call", asset: "ETH", side: "down", usd: 2, cadence: "15m" },
+    });
+    assert.deepEqual(read("Switch to mainnet"), { type: "write", write: { kind: "mainnet" } });
+    assert.deepEqual(read("Delete Sora"), { type: "write", write: { kind: "delete", agent: "Sora" } });
+    assert.deepEqual(read("Set Kumo's budget to twenty dollars"), {
+      type: "write",
+      write: { kind: "budget", agent: "Kumo", usd: 20 },
+    });
+    assert.deepEqual(read("Let Kumo act on its own"), {
+      type: "write",
+      write: { kind: "autonomy", agent: "Kumo", autonomy: "auto" },
+    });
+    assert.deepEqual(read("Approve the treasury proposal"), { type: "write", write: { kind: "treasury-sign" } });
+    assert.deepEqual(read("Approve Kumo's call"), { type: "write", write: { kind: "approve-ask", agent: "Kumo" } });
+    assert.deepEqual(read("Decline it"), { type: "act", act: { kind: "decline-ask", agent: null } });
+    assert.deepEqual(read("Top up my loan with ten HBAR"), { type: "write", write: { kind: "top-up", hbar: 10 } });
+  });
+
+  it("runs what moves no money", () => {
+    assert.deepEqual(read("Pause Kumo"), { type: "act", act: { kind: "pause", agent: "Kumo" } });
+    assert.deepEqual(read("Switch back to testnet"), { type: "act", act: { kind: "testnet" } });
+    assert.deepEqual(read("Remember that I never trade on weekends"), {
+      type: "act",
+      act: { kind: "teach", agent: null, text: "I never trade on weekends" },
+    });
+  });
+
+  it("answers facts without a model", () => {
+    assert.deepEqual(read("What's BTC doing?"), { type: "fact", fact: { kind: "price", asset: "BTC" } });
+    assert.deepEqual(read("Is HBAR going up?"), { type: "fact", fact: { kind: "price", asset: "HBAR" } });
+    assert.deepEqual(read("How's my guardian?"), { type: "fact", fact: { kind: "guardian" } });
+    assert.deepEqual(read("What's my balance"), { type: "fact", fact: { kind: "balance" } });
+    assert.deepEqual(read("How's Kumo doing?"), { type: "fact", fact: { kind: "agent-status", agent: "Kumo" } });
+    assert.deepEqual(read("What did Sora do last?"), { type: "fact", fact: { kind: "agent-last", agent: "Sora" } });
+  });
+
+  it("sends judgment to the agent's brain", () => {
+    assert.deepEqual(read("Why did Kumo skip today?"), { type: "ask", agent: "Kumo" });
+    assert.deepEqual(read("Should I be worried?"), { type: "ask", agent: null });
+  });
+});
+
+describe("readback guard", () => {
+  it("catches a spoken price that differs from the fact", () => {
+    assert.deepEqual(readbackMismatch("Bitcoin is at $96,100 right now", [97234.56]), {
+      said: 96100,
+      fact: 97234.56,
+    });
+    assert.deepEqual(readbackMismatch("Health is 1.5, debt 44 cents", [1.6, 0.44]), { said: 1.5, fact: 1.6 });
+  });
+
+  it("lets rounding and unrelated numbers through", () => {
+    assert.equal(readbackMismatch("about 97,200 dollars", [97234.56]), null);
+    assert.equal(readbackMismatch("ninety-seven thousand two hundred", [97234.56]), null);
+    assert.equal(readbackMismatch("in the 5 minute round it's $97,235", [97234.56]), null);
+    assert.equal(readbackMismatch("health 1.60, you owe $0.44", [1.6, 0.44]), null);
+    assert.deepEqual(numbersIn("97 thousand"), [97000]);
+  });
+});

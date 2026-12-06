@@ -1,0 +1,294 @@
+import type { Asset } from "./assets";
+import type { Autonomy } from "./agents";
+import type { Cadence } from "./market";
+
+/*
+ * Voice (flows/voice.md, acceptance/S07.md): GPT-Live talks, our server answers its delegations. What someone said is
+ * read here into a fact to look up (answered from server state with no model call, D29), a write that becomes a card
+ * on screen (never run from speech, D10), an action that moves no money (run at once), or a question for an agent's
+ * own brain. A spoken number that differs from the facts sent is caught by `readbackMismatch`.
+ */
+
+export const VOICE = {
+  model: "gpt-live-1.1",
+  /** The built-in voices offered in Settings → Voice; the first is the default. */
+  voices: ["marin", "cedar", "coral", "sage", "verse", "ash"] as const,
+  /** GPT-Live says "let me check" if our answer takes longer than this; a fact answer usually beats it. */
+  ackDelayMs: 700,
+  /** Minutes of talking a day ($0.05 a minute, research/05 §1.1): a visitor, a test account, a connected wallet. */
+  minutesPerDay: { visitor: 3, test: 5, wallet: 20 },
+  /** One call ends after this long whatever happens. */
+  maxCallS: 600,
+  /** "Still there?" after this much silence, and the call ends this much later. */
+  silenceAskS: 20,
+  silenceEndS: 30,
+} as const;
+export type VoiceName = (typeof VOICE.voices)[number];
+
+export type VoiceFact =
+  | { kind: "price"; asset: Asset }
+  | { kind: "balance" }
+  | { kind: "positions" }
+  | { kind: "guardian" }
+  | { kind: "agent-status"; agent: string | null }
+  | { kind: "agent-last"; agent: string | null };
+
+/** Writes: each becomes a card with Confirm and Change; nothing runs from speech. */
+export type VoiceWrite =
+  | { kind: "call"; asset: Asset | null; side: "up" | "down" | null; usd: number | null; cadence: Cadence | null }
+  | { kind: "repay"; usd: number | null; all: boolean }
+  | { kind: "top-up"; hbar: number | null }
+  | { kind: "budget"; agent: string | null; usd: number | null }
+  | { kind: "autonomy"; agent: string | null; autonomy: Autonomy | null }
+  | { kind: "delete"; agent: string | null }
+  | { kind: "mainnet" }
+  | { kind: "treasury-sign" }
+  /** An "Ask me first" agent's waiting ask: approving sends it with the agent's own key. */
+  | { kind: "approve-ask"; agent: string | null };
+
+/** Actions that move no money: run at once, said back. */
+export type VoiceAct =
+  | { kind: "pause"; agent: string | null }
+  | { kind: "resume"; agent: string | null }
+  | { kind: "check"; agent: string | null }
+  | { kind: "testnet" }
+  | { kind: "teach"; agent: string | null; text: string }
+  | { kind: "decline-ask"; agent: string | null };
+
+export type VoiceIntent =
+  | { type: "fact"; fact: VoiceFact }
+  | { type: "write"; write: VoiceWrite }
+  | { type: "act"; act: VoiceAct }
+  | { type: "ask"; agent: string | null };
+
+const UNITS: Record<string, number> = {
+  zero: 0,
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+};
+const TENS: Record<string, number> = {
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+
+/**
+ * Spelled-out numbers to digits, in place: "three dollars" → "3 dollars", "twenty five" → "25", "a hundred" → "100",
+ * "half a dollar" → "0.5 dollar", "fifty cents" → "0.5 dollars". "a"/"an" count only before a unit word.
+ */
+export function digitsFor(text: string): string {
+  let s = ` ${text.toLowerCase().replace(/[‐-―]/g, "-")} `;
+  s = s.replace(/\bhalf an? (dollar|buck|hbar)\b/g, "0.5 $1");
+  s = s.replace(/\b(a|one) (dollar|buck)s? and (a )?half\b/g, "1.5 dollars");
+  const word = Object.keys(UNITS).join("|");
+  const tens = Object.keys(TENS).join("|");
+  // "twenty-five", "twenty five", "a hundred and five", "three hundred"
+  const pattern = new RegExp(
+    `\\b(?:(${word}) hundred(?: and)?(?: (${tens})(?:[- ](${word}))?| (${word}))?|(${tens})(?:[- ](${word}))?|(${word}))\\b(?= ?(\\w+)?)`,
+    "g",
+  );
+  s = s.replace(pattern, (match, h, ht, hu, hx, t, tu, u, next: string | undefined, offset: number, whole: string) => {
+    if (h !== undefined) {
+      const hundreds = UNITS[h] ?? 0;
+      return String(hundreds * 100 + (TENS[ht] ?? 0) + (UNITS[hu] ?? 0) + (UNITS[hx] ?? 0));
+    }
+    if (t !== undefined) return String((TENS[t] ?? 0) + (UNITS[tu] ?? 0));
+    if (u === "a" || u === "an") {
+      // "a dollar", "an hbar", "a hundred" (handled above): otherwise the article stays an article.
+      const after = whole.slice(offset + match.length).trimStart();
+      return /^(dollar|buck|hbar|usd)/.test(after) ? "1" : match;
+    }
+    void next;
+    return String(UNITS[u] ?? match);
+  });
+  s = s.replace(/\b(\d+) cents?\b/g, (_m, c: string) => `${Number(c) / 100} dollars`);
+  return s.trim();
+}
+
+/** The first amount in dollars ("$3", "3 dollars", "3.50 usd", "three bucks"), or null. */
+export function dollarsIn(text: string): number | null {
+  const s = digitsFor(text).replace(/,(?=\d{3})/g, "");
+  const m = s.match(/\$\s?(\d+(?:\.\d+)?)/) ?? s.match(/(\d+(?:\.\d+)?)\s?(?:dollars?|bucks?|usd|usdc)\b/);
+  return m?.[1] ? Number(m[1]) : null;
+}
+
+/** The first amount in HBAR ("10 hbar", "ten hbars"), or null. */
+export function hbarIn(text: string): number | null {
+  const s = digitsFor(text).replace(/,(?=\d{3})/g, "");
+  const m = s.match(/(\d+(?:\.\d+)?)\s?(?:hbars?|h-bars?|h bars?)\b/);
+  return m?.[1] ? Number(m[1]) : null;
+}
+
+const ASSET_WORDS: [RegExp, Asset][] = [
+  [/\b(btc|bitcoin)\b/, "BTC"],
+  [/\b(eth|ether|ethereum)\b/, "ETH"],
+  [/\b(hbar|h-bar|h bar|hedera)\b/, "HBAR"],
+];
+
+export function assetIn(text: string): Asset | null {
+  const s = text.toLowerCase();
+  for (const [re, asset] of ASSET_WORDS) if (re.test(s)) return asset;
+  return null;
+}
+
+/** The agent named in what was said, from the names this person can talk about; longest name first. */
+export function agentIn(text: string, names: readonly string[]): string | null {
+  const s = ` ${text.toLowerCase().replace(/[^a-z0-9 ]/g, " ")} `;
+  const sorted = [...names].sort((a, b) => b.length - a.length);
+  for (const name of sorted) {
+    const n = name.toLowerCase().replace(/[^a-z0-9 ]/g, " ");
+    if (n.trim() && s.includes(` ${n} `)) return name;
+    // "Kumo's" reads as "kumo s" after punctuation is dropped.
+    if (n.trim() && s.includes(` ${n} s `)) return name;
+  }
+  return null;
+}
+
+const has = (s: string, re: RegExp) => re.test(s);
+
+/**
+ * What someone said, read into an intent. `names` are the agents they may talk about (theirs and the House). Order
+ * matters: writes and actions are checked before facts, so "repay three dollars" is never answered as a balance.
+ */
+export function parseUtterance(said: string, names: readonly string[]): VoiceIntent {
+  const s = ` ${said.toLowerCase().replace(/[’']/g, "'").replace(/[?!.,]/g, " ")} `.replace(/\s+/g, " ");
+  const agent = agentIn(said, names);
+
+  // Network: switching to Testnet moves no money; switching to Mainnet is a card.
+  if (has(s, /\b(switch|go|change|move)\b.*\bmain ?net\b/)) return { type: "write", write: { kind: "mainnet" } };
+  if (has(s, /\b(switch|go|change|move|back)\b.*\btest ?net\b/)) return { type: "act", act: { kind: "testnet" } };
+
+  // Teaching memory: "remember that …", "teach Kumo that …".
+  const teach = said.match(/\b(?:remember|note|teach \w+|tell \w+ to remember)(?: that)?[,:]?\s+(.{3,})$/i);
+  if (teach?.[1] && has(s, /\b(remember|teach|note that)\b/))
+    return { type: "act", act: { kind: "teach", agent, text: teach[1].trim() } };
+
+  if (has(s, /\b(repay|pay back|pay off|pay down)\b/))
+    return {
+      type: "write",
+      write: { kind: "repay", usd: dollarsIn(said), all: has(s, /\b(all|everything|in full|whole|entire)\b/) },
+    };
+  if (has(s, /\b(top up|top-up|topup|add collateral|add (\w+ )?hbar|put (in )?more hbar|more collateral)\b/))
+    return { type: "write", write: { kind: "top-up", hbar: hbarIn(said) } };
+  if (has(s, /\bbudget\b/) && has(s, /\b(set|change|raise|lower|make|increase|decrease|to)\b/))
+    return { type: "write", write: { kind: "budget", agent, usd: dollarsIn(said) } };
+  if (has(s, /\b(delete|remove|get rid of)\b/) && (agent || has(s, /\bagent\b/)))
+    return { type: "write", write: { kind: "delete", agent } };
+  if (has(s, /\b(sign|approve)\b.*\b(proposal|treasury|schedule)\b|\b(proposal|treasury)\b.*\b(sign|approve)\b/))
+    return { type: "write", write: { kind: "treasury-sign" } };
+  if (has(s, /\b(approve|accept|go ahead|send it|yes do it)\b/)) return { type: "write", write: { kind: "approve-ask", agent } };
+  if (has(s, /\b(decline|reject|don't do it|do not do it)\b/)) return { type: "act", act: { kind: "decline-ask", agent } };
+  if (has(s, /\bautonomy\b|\b(act on its own|on its own|ask me first|just watch|watch only|let \w+ (trade|act))\b/)) {
+    const autonomy: Autonomy | null = has(s, /\b(on its own|auto|automatic|let \w+ (trade|act))\b/)
+      ? "auto"
+      : has(s, /\b(ask( me)?( first)?)\b/)
+        ? "ask"
+        : has(s, /\b(watch|watch only|just watch)\b/)
+          ? "watch"
+          : null;
+    return { type: "write", write: { kind: "autonomy", agent, autonomy } };
+  }
+  // A call on a round: "call BTC up for a dollar", "bet ETH goes down two dollars", "put $1 on HBAR up".
+  const side = has(s, /\b(up|higher|rise|rises|above|pump|long)\b/)
+    ? "up"
+    : has(s, /\b(down|lower|fall|falls|drop|drops|below|dump|short)\b/)
+      ? "down"
+      : null;
+  if (
+    has(s, /\b(call|bet|buy|put|back|stake|wager)\b/) &&
+    (side !== null || assetIn(said) !== null) &&
+    (dollarsIn(said) !== null || side !== null) &&
+    !has(s, /\bwhy\b/)
+  ) {
+    const cadence: Cadence | null = has(s, /\b(15|fifteen)[ -]?min/) ? "15m" : has(s, /\b(5|five)[ -]?min/) ? "5m" : null;
+    return { type: "write", write: { kind: "call", asset: assetIn(said), side, usd: dollarsIn(said), cadence } };
+  }
+
+  if (has(s, /\b(pause|stop|halt|hold off)\b/) && !has(s, /\bwhy\b/)) return { type: "act", act: { kind: "pause", agent } };
+  if (has(s, /\b(resume|unpause|start again|turn \w+ back on|restart)\b/)) return { type: "act", act: { kind: "resume", agent } };
+  if (has(s, /\b(run a check|check now|run now|check the treasury now|look now)\b/))
+    return { type: "act", act: { kind: "check", agent } };
+
+  // Facts.
+  if (has(s, /\b(guardian|loan|borrow|debt|health|liquidat\w*|collateral)\b/) && !has(s, /\bwhy\b/))
+    return { type: "fact", fact: { kind: "guardian" } };
+  if (has(s, /\b(balance|how much (money )?do i have|my (money|wallet|funds|usdc|hbar))\b/))
+    return { type: "fact", fact: { kind: "balance" } };
+  if (has(s, /\b(my (calls|positions|bets|open calls|rounds)|what am i in|what did i call|am i winning)\b/))
+    return { type: "fact", fact: { kind: "positions" } };
+  const asset = assetIn(said);
+  if (asset && has(s, /\b(price|doing|at|trading|worth|cost|how much|where|what's|whats|what is|moving|up|down)\b/) && !agent)
+    return { type: "fact", fact: { kind: "price", asset } };
+  if (has(s, /\bwhy\b|\bexplain\b|\breason\b|\bthink\b|\bshould\b/)) return { type: "ask", agent };
+  if (has(s, /\b(last|latest|recent)\b.*\b(decision|move|trade|call|action)\b|\bwhat did \w+ (do|decide)\b/))
+    return { type: "fact", fact: { kind: "agent-last", agent } };
+  if (agent && has(s, /\b(how('s| is| are)|doing|status|running|state|performing|up to)\b/))
+    return { type: "fact", fact: { kind: "agent-status", agent } };
+  return { type: "ask", agent };
+}
+
+/** Numbers in spoken text ("$97,234.56", "97 thousand", "ninety-seven"), as values. */
+export function numbersIn(text: string): number[] {
+  const s = digitsFor(text).replace(/(\d),(?=\d{3}\b)/g, "$1");
+  const out: number[] = [];
+  for (const m of s.matchAll(/(\d+(?:\.\d+)?)(\s?(?:k\b|thousand|million))?/g)) {
+    let n = Number(m[1]);
+    const unit = m[2]?.trim();
+    if (unit === "k" || unit === "thousand") n *= 1_000;
+    else if (unit === "million") n *= 1_000_000;
+    if (Number.isFinite(n)) out.push(n);
+  }
+  return out;
+}
+
+/**
+ * The readback guard: a number the voice said that looks like one of the facts sent (within half to twice it) but is
+ * off by more than rounding (1%, or a cent under a dollar). Returns the first such slip and the fact it should have
+ * been, or null when everything said matches. Numbers far from any fact ("in 5 minutes") are not readbacks.
+ */
+export function readbackMismatch(spoken: string, facts: readonly number[]): { said: number; fact: number } | null {
+  const real = facts.filter((f) => Number.isFinite(f) && f !== 0);
+  if (real.length === 0) return null;
+  for (const said of numbersIn(spoken)) {
+    if (said === 0) continue;
+    let nearest: number | null = null;
+    let best = Number.POSITIVE_INFINITY;
+    for (const f of real) {
+      const ratio = Math.abs(said / f);
+      if (ratio < 0.5 || ratio > 2) continue;
+      const off = Math.abs(said - Math.abs(f));
+      if (off < best) {
+        best = off;
+        nearest = f;
+      }
+    }
+    if (nearest === null) continue;
+    const allowed = Math.max(Math.abs(nearest) * 0.01, Math.abs(nearest) < 1 ? 0.01 : 0.005);
+    if (best > allowed) return { said, fact: nearest };
+  }
+  return null;
+}
