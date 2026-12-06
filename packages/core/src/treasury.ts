@@ -204,3 +204,43 @@ export const TREASURY_FLOAT = {
   topUpToHbar: 5,
   minToActHbar: 2.3,
 } as const;
+
+/**
+ * A proposal's move in one sentence, from what the chain says it does: the Treasury screens and the push that asks
+ * for a signature say the same words. Amounts come in already formatted by the surface.
+ */
+export const TREASURY_MOVE_COPY = {
+  hbar: (amount: string, to: string) => `Send ${amount} HBAR to ${to}`,
+  usdc: (amount: string, to: string) => `Send ${amount} USDC to ${to}`,
+  swapHbar: (amount: string, min: string) => `Swap ${amount} HBAR to USDC on SaucerSwap · min ${min} USDC`,
+  swapUsdc: (amount: string, min: string) => `Swap ${amount} USDC to HBAR on SaucerSwap · min ${min} HBAR`,
+  allowance: (amount: string) => `Let SaucerSwap's router spend up to ${amount} USDC`,
+  owners: (n: number, t: number) =>
+    `Change the owners to ${n} ${n === 1 ? "account" : "accounts"} · ${t} of ${n}`,
+  unknown: "Unrecognised move · don't sign",
+} as const;
+
+const twoPlaces = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+/** The sentence with plain amounts (HBAR and USDC to two places), for surfaces without the web's formatters. */
+export function moveWords(move: ProposalMove): string {
+  const M = TREASURY_MOVE_COPY;
+  const hbar = (t: string) => twoPlaces(Number(t) / 1e8);
+  const usdc = (u: string) => twoPlaces(Number(u) / 1e6);
+  switch (move.kind) {
+    case "hbar":
+      return M.hbar(hbar(move.tinybars), move.to);
+    case "usdc":
+      return M.usdc(usdc(move.units), move.to);
+    case "swap":
+      return move.from === "HBAR"
+        ? M.swapHbar(hbar(move.amountIn), usdc(move.minOut))
+        : M.swapUsdc(usdc(move.amountIn), hbar(move.minOut));
+    case "allowance":
+      return M.allowance(usdc(move.units));
+    case "owners":
+      return M.owners(move.keys.length, move.threshold);
+    case "unknown":
+      return M.unknown;
+  }
+}

@@ -1,4 +1,4 @@
-import { CONDITIONS, TREASURY } from "@kakehiki/core";
+import { CONDITIONS, TREASURY, TREASURY_MOVE_COPY } from "@kakehiki/core";
 
 /**
  * The Treasury place's words (surfaces/web.md §Treasury, flows/defi-jobs.md §4). A proposal's sentence is written
@@ -128,17 +128,9 @@ export const TREASURY_COPY = {
     body: "Send HBAR or USDC on Hedera to this account. USDC arrives without any setup.",
     only: (network: string) => `Hedera ${network} only`,
   },
-  /** The move in one sentence. */
-  move: {
-    hbar: (amount: string, to: string) => `Send ${amount} HBAR to ${to}`,
-    usdc: (amount: string, to: string) => `Send ${amount} USDC to ${to}`,
-    swapHbar: (amount: string, min: string) => `Swap ${amount} HBAR to USDC on SaucerSwap · min ${min} USDC`,
-    swapUsdc: (amount: string, min: string) => `Swap ${amount} USDC to HBAR on SaucerSwap · min ${min} HBAR`,
-    allowance: (amount: string) => `Let SaucerSwap's router spend up to ${amount} USDC`,
-    owners: (n: number, t: number) =>
-      `Change the owners to ${plural(n, "account", "accounts")} · ${t} of ${n}`,
-    unknown: "Unrecognised move · don't sign",
-  },
+  /** The move in one sentence (shared with the push that asks for a signature). */
+  move: TREASURY_MOVE_COPY,
+
   proposal: {
     by: (who: string) => `Proposed by ${who}`,
     byAgent: (name: string, n: number) => `Proposed by ${name} · decision #${n}`,
