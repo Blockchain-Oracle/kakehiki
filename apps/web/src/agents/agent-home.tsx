@@ -640,12 +640,15 @@ function Overview({
 /** "decision 12" in an answer opens decision 12. */
 function withDecisionLinks(agentId: string, text: string): ReactNode[] {
   const parts = text.split(/(decision \d+)/gi);
-  return parts.map((part, i) => {
+  let at = 0;
+  return parts.map((part) => {
+    // Where the part starts in the answer: a key that stays with it.
+    const from = at;
+    at += part.length;
     const m = /^decision (\d+)$/i.exec(part);
     return m ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the split of one fixed answer
       <Link
-        key={i}
+        key={from}
         href={`/agents/${agentId}/decisions/${m[1]}`}
         className="text-accent1-ink hover:underline"
       >
