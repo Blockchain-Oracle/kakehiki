@@ -1,7 +1,7 @@
 "use client";
 
 import { SYSTEM } from "@/copy/web";
-import { Button } from "@/kit/button";
+import { Button, ButtonLink } from "@/kit/button";
 import { HEAD_SCRIPT } from "@/settings/device";
 import { SystemMessage } from "@/shell/system-message";
 import "./globals.css";
@@ -23,7 +23,14 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
         <SystemMessage
           title={SYSTEM.errorTitle}
           body={SYSTEM.errorBody}
-          actions={<Button onClick={() => retry()}>{SYSTEM.retry}</Button>}
+          actions={
+            <>
+              <Button onClick={() => retry()}>{SYSTEM.retry}</Button>
+              <ButtonLink href="/status" emphasis="text">
+                {SYSTEM.checkStatus}
+              </ButtonLink>
+            </>
+          }
           footnote={digest ? SYSTEM.digest(digest) : null}
         />
       </body>

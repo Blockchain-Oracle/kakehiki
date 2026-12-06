@@ -833,6 +833,7 @@ export const SYSTEM = {
   errorBody: "Nothing was sent. Calls already placed and agents already running carry on as usual.",
   retry: "Retry",
   backToMarkets: "Go to Markets",
+  checkStatus: "Check Status",
   /** An action that needs the network, while the browser is offline: its name stays, the reason follows. */
   offline: "Offline",
   offlineAction: (action: string) => `${action} · Offline`,

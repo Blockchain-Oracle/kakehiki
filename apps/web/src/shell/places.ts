@@ -1,4 +1,5 @@
 import {
+  Activity,
   Bot,
   ChartNoAxesCombined,
   FileText,
@@ -66,6 +67,12 @@ export const MENU_LINKS: readonly Place[] = [
     label: "House",
     blurb: "The vault on the other side of every call: its money, limits and books",
     icon: Landmark,
+  },
+  {
+    href: "/status",
+    label: "Status",
+    blurb: "Whether each part of Kakehiki is running right now",
+    icon: Activity,
   },
   { href: "/terms", label: "Terms", blurb: "What you agree to by using Kakehiki", icon: FileText },
   {
