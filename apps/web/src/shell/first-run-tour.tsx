@@ -148,6 +148,28 @@ export function FirstRunTour() {
     setSteps([]);
   }, [connected, steps]);
 
+  // A window resized mid-tour (a phone turned, a laptop window dragged across 768 px) can swap what a step points at,
+  // the Agents tab for the logo menu, and leave the card waiting on a node that's gone: look again, so the card follows
+  // its thing (6 Dec: Next after a resize showed no second step).
+  const stepCount = steps?.length ?? 0;
+  useEffect(() => {
+    if (stepCount === 0) return;
+    const look = () =>
+      setSteps((before) => {
+        if (!before) return before;
+        let moved = false;
+        const after = before.map((shown) => {
+          const found = anchorOf(shown.step);
+          if (!found || (found.anchor === shown.anchor && found.selector === shown.selector)) return shown;
+          moved = true;
+          return { ...shown, ...found };
+        });
+        return moved ? after : before;
+      });
+    window.addEventListener("resize", look);
+    return () => window.removeEventListener("resize", look);
+  }, [stepCount]);
+
   const current = steps?.[index] ?? null;
 
   // A step's thing can stop being it without leaving the page: the hero's Up and Down turn into "entries closed" for

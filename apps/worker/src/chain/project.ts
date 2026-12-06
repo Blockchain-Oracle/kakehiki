@@ -21,6 +21,27 @@ export interface DecodedLog {
 
 const { rounds, positions, requests, boundaryPrices } = schema;
 
+/**
+ * The second RoundBook stamped a live request or a sell-back with (`createdAt`, the start of its Hedera block), which
+ * its fill window [t + 1 s, t + 3 s) counts from. Read at the block that holds the request: the relay's "latest" can
+ * still be a block behind the mirror's logs, and there the request is empty (6 Dec 16:30:58 UTC, request 3 was stored
+ * at second 0, so neither the House nor the archiver tried to fill it and the stake came back). A zero still throws,
+ * so this page of logs is read again instead of stored wrong.
+ */
+async function createdAtOf(market: Market, functionName: "requests" | "sells", id: number, block: number) {
+  const request = await publicClient(market.network).readContract({
+    address: market.contracts.RoundBook.address,
+    abi: roundBookAbi,
+    functionName,
+    args: [BigInt(id)],
+    blockNumber: BigInt(block),
+  });
+  const createdS = Number(request.createdAt);
+  if (createdS === 0)
+    throw new Error(`RoundBook.${functionName}(${id}) has no createdAt at block ${block} yet`);
+  return createdS;
+}
+
 const num = (v: unknown) => Number(v as bigint | number);
 const big = (v: unknown) => BigInt(v as bigint | number);
 const addr = (v: unknown) => (v as string).toLowerCase();
@@ -121,12 +142,7 @@ export async function project(tx: DbTx, market: Market, log: DecodedLog): Promis
         .select({ asset: rounds.asset })
         .from(rounds)
         .where(roundKey(num(a.round)));
-      const onChain = await publicClient(net).readContract({
-        address: market.contracts.RoundBook.address,
-        abi: roundBookAbi,
-        functionName: "requests",
-        args: [BigInt(id)],
-      });
+      const createdS = await createdAtOf(market, "requests", id, log.block);
       await tx
         .insert(requests)
         .values({
@@ -146,7 +162,7 @@ export async function project(tx: DbTx, market: Market, log: DecodedLog): Promis
           spread: big(a.spread),
           // v2's event has no skew: its entries priced with the fixed 5% ceiling.
           skew: a.skew === undefined ? null : big(a.skew),
-          createdS: Number(onChain.createdAt),
+          createdS,
           status: "pending",
           requestedTx: log.txHash,
           requestedAtMs: log.atMs,
@@ -231,12 +247,7 @@ export async function project(tx: DbTx, market: Market, log: DecodedLog): Promis
         .select({ asset: rounds.asset })
         .from(rounds)
         .where(roundKey(position.roundIdx));
-      const onChain = await publicClient(net).readContract({
-        address: market.contracts.RoundBook.address,
-        abi: roundBookAbi,
-        functionName: "sells",
-        args: [BigInt(id)],
-      });
+      const createdS = await createdAtOf(market, "sells", id, log.block);
       await tx
         .insert(requests)
         .values({
@@ -253,7 +264,7 @@ export async function project(tx: DbTx, market: Market, log: DecodedLog): Promis
           minProceeds: big(a.minProceeds),
           sigmaBps: num(a.sigmaBps),
           spread: big(a.spread),
-          createdS: Number(onChain.createdAt),
+          createdS,
           status: "pending",
           requestedTx: log.txHash,
           requestedAtMs: log.atMs,
