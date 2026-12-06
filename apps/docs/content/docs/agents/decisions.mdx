@@ -34,7 +34,7 @@ One record fits in one Hedera message, 1,024 bytes at most. Its keys, always in 
     "agent, n, ts": { type: "account, number, ms", description: "the agent's account, its decision number, the time" },
     "outcome, action, market, size, px": { type: "act | hold | blocked | asked", description: "what it chose, where, how much, at what price" },
     why: { type: "string", description: "its reason in plain words, up to 200 characters" },
-    checks: { type: "{ name, limit, value, pass }[]", description: "every limit it checked" },
+    checks: { type: "{ name, limit, value, pass }[]", description: "every limit it checked. When they would not fit one message: { name, pass } each, or { n, failed } (how many, and the names of any that failed). The decision page and the API always show every check whole" },
     feeds: { type: "{ src, price, ms }[]", description: "the prices it read, with their source and time" },
     inputs: { type: "sha256", description: "a hash of everything it was given (keys sorted at every depth)" },
     "news, mem": { type: "sha256 | null", description: "hashes of the headlines and of the memory it read" },
