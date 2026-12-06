@@ -74,7 +74,7 @@ Kakehiki makes the reason public and early, and the limits external. Every agent
 
 ## Demo
 
-The narrated demo video plays at the top of [kakehiki.xyz/demo](https://kakehiki.xyz/demo), followed by a test account to try it yourself and every feature's newest real transactions on Hedera.
+The narrated demo video (3:39) plays at the top of [kakehiki.xyz/demo](https://kakehiki.xyz/demo), followed by a test account to try it yourself and every feature's newest real transactions on Hedera. Also on YouTube: https://youtu.be/zLd-zaH1MU0.
 
 <p align="center">
   <a href="https://kakehiki.xyz/demo">

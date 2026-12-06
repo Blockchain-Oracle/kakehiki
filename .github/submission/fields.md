@@ -55,9 +55,9 @@ The other side of every call is the House: a vault run by its own agent, with it
 
 | Field | Value |
 |---|---|
-| GitHub repository | https://github.com/Blockchain-Oracle/kakehiki (make it public before submitting) |
+| GitHub repository | https://github.com/Blockchain-Oracle/kakehiki (public) |
 | Live demo | https://kakehiki.xyz/demo |
-| Demo video | Abu's recording, 2–4 minutes, from `spec/demo/2026-12-06-kakehiki-demo-script.md`, uploaded as a file on the project page (the organisers: cloud recording, YouTube or similar links "will not work") |
+| Demo video | Abu's recording, 3:39, up to 2160p: upload the file on the project page (the organisers: cloud recording, YouTube or similar links "will not work"). The same film is public at https://youtu.be/zLd-zaH1MU0 and plays at the top of https://kakehiki.xyz/demo |
 
 ## Images
 
@@ -90,9 +90,9 @@ On the form Hedera is one row for both prizes: "How we used Hedera" holds both s
 
 | Item | Status |
 |---|---|
-| Public repo, small commits | Private until Abu's yes; over 500 commits since 4 Dec |
+| Public repo, small commits | Public since 6 Dec (checked signed out); over 500 commits since 4 Dec |
 | README covering setup, architecture, the economic model and how agents decide | Done |
-| Demo video, 2–4 min, Abu's voice | Script ready; recording is Abu's |
+| Demo video, 2–4 min, Abu's voice | Recorded (3:39), public on YouTube and on /demo; the file upload on the project page is Abu's |
 | A DeFi action on Hedera | Done (repay, orders, pool trades, linked above) |
 | Ledger with HashScan links | Done, on /house and posted to HCS daily |
 | Revenue from outside counterparties | Not yet: $0 outside so far |
