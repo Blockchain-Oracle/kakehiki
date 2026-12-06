@@ -8,9 +8,9 @@ import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 
 /** Each picture's size, so the page reserves its room before it loads. */
 const SIZE = {
-  system: { width: 1568, height: 732 },
+  system: { width: 1568, height: 778 },
   decision: { width: 1568, height: 868 },
-  round: { width: 1568, height: 768 },
+  round: { width: 1568, height: 660 },
 } as const;
 
 export function Diagram({ name, alt, caption }: { name: keyof typeof SIZE; alt: string; caption?: string }) {

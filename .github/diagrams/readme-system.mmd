@@ -36,6 +36,9 @@ flowchart LR
   WORKER ==>|"2 · then act"| EVM
   WORKER -->|"proofs"| SUPRA
   WORKER -->|"decide"| AI
-  EVM --> SCHED
+  WEB -->|"Ask · voice"| AI
+  EVM -->|"DCA backstop"| SCHED
+  WORKER -->|"round sweeps"| SCHED
+  PEOPLE -.->|"treasury moves"| SCHED
   EVM -->|"checks"| LINK
   EVM -->|"swaps · loans"| DEFI
