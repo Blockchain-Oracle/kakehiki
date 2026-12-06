@@ -18,8 +18,9 @@ import { useConnections } from "@/wallet/active-account";
 import { AssetLogo } from "./asset-logo";
 import { faces } from "./chart-faces";
 import { EndsIn } from "./ends-in";
-import { formatAgo, formatCents, formatPrice, formatSigned, priceAge } from "./format";
+import { formatAgo, formatCents, formatPrice, priceAge } from "./format";
 import { seriesHref } from "./model";
+import { NeedsLine } from "./needs-line";
 import { NotUpdating } from "./not-updating";
 import { type ProofRound, ProofSheet } from "./proof-sheet";
 import { ReviewCall } from "./review-call";
@@ -304,15 +305,6 @@ function RoundSummary({ series, nowMs }: { series: SeriesNow; nowMs: number }) {
   const strike = series.live.strike?.price ?? null;
   const spot = series.spot;
   const age = priceAge(series.spotMs, nowMs);
-  const delta = strike !== null && spot !== null ? spot - strike : null;
-  const needs =
-    delta === null
-      ? null
-      : delta < 0
-        ? SERIES.upNeeds(formatSigned(-delta, strike ?? undefined))
-        : delta > 0
-          ? SERIES.downNeeds(formatSigned(-delta, strike ?? undefined))
-          : SERIES.tied;
   return (
     <dl className="grid grid-cols-2 gap-4 sm:flex sm:gap-10">
       <div>
@@ -324,17 +316,7 @@ function RoundSummary({ series, nowMs }: { series: SeriesNow; nowMs: number }) {
             <span className="text-neutral3">{MARKETS.openingPrice}</span>
           )}
         </dd>
-        {needs ? (
-          <dd
-            // In the colour of the side it names: "Down needs" in Down's red, never the leader's green.
-            className={cn(
-              "text-body-3 tabular-nums",
-              !delta ? "text-neutral2" : delta < 0 ? "text-up" : "text-down",
-            )}
-          >
-            {needs}
-          </dd>
-        ) : null}
+        <NeedsLine strike={strike} spot={spot} />
       </div>
       <div>
         <dt className="text-body-3 text-neutral2">{MARKETS.livePrice}</dt>

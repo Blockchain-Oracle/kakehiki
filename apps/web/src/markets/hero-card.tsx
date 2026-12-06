@@ -12,8 +12,9 @@ import { useShell } from "@/shell/shell-state";
 import { AssetLogo } from "./asset-logo";
 import type { ChartFace } from "./chart-faces";
 import { EndsIn } from "./ends-in";
-import { formatPrice, formatSigned, priceAge } from "./format";
+import { formatPrice, priceAge } from "./format";
 import { seriesHref } from "./model";
+import { NeedsLine } from "./needs-line";
 import type { SeriesNow } from "./series-now";
 import { SideButtons } from "./side-buttons";
 import { WindowChart } from "./window-chart";
@@ -47,7 +48,6 @@ export function HeroCard({
   const clock = useClock();
   const { asset, cadence, live, spot } = series;
   const strike = live.strike?.price ?? null;
-  const delta = spot !== null && strike !== null ? spot - strike : null;
   const age = priceAge(series.spotMs, nowMs);
   const cadenceLabel = MARKETS.cadence[cadence];
   const { requestSwitch } = useNetworkSwitch();
@@ -99,6 +99,7 @@ export function HeroCard({
               <span className="text-neutral3">{MARKETS.openingPrice}</span>
             )}
           </dd>
+          <NeedsLine strike={strike} spot={spot} />
         </div>
         <div className="min-w-0">
           <dt className="text-body-3 text-neutral2">{MARKETS.livePrice}</dt>
@@ -106,11 +107,6 @@ export function HeroCard({
             <span className="truncate text-heading-3 text-neutral1 tabular-nums">
               {spot !== null ? formatPrice(spot) : MARKETS.noPrice}
             </span>
-            {delta !== null ? (
-              <span className={cn("text-body-3 tabular-nums", delta >= 0 ? "text-up" : "text-down")}>
-                {formatSigned(delta, spot ?? delta)}
-              </span>
-            ) : null}
             {age ? <span className="text-body-3 text-warning-ink tabular-nums">{age}</span> : null}
           </dd>
         </div>
