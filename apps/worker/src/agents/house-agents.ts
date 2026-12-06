@@ -14,6 +14,7 @@ import { EvmSigner, PRIORITY, publicClient, tokenRelationship } from "@kakehiki/
 import { and, eq, gte } from "drizzle-orm";
 import { erc20Abi, type Hex } from "viem";
 import type { Market, Role } from "../market";
+import { topUpFloats } from "./float";
 import { agentClient } from "./identity";
 import { PUBLISH_STEPS } from "./provision";
 
@@ -94,6 +95,8 @@ export class HouseAgents {
     try {
       await this.seed();
       await this.sign();
+      const floats = await topUpFloats(this.db, this.network, this.role, [this.role.accountId]);
+      if (floats.lastError) throw new Error(floats.lastError);
       this.lastError = null;
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : String(error);
