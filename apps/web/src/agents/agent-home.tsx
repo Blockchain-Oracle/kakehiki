@@ -43,17 +43,35 @@ import {
   useMemoryEdit,
 } from "./api";
 import { AgentSideLimits } from "./create-agent";
+import { GuardianOverview, GuardianTab } from "./guardian-tab";
 import { BuysTab, JobOverview, JobRules, OrdersTab } from "./job-tabs";
 import { prepareRevokePolicy, prepareSetPolicy } from "./policy";
 import { isJobAgent } from "./publish-jobs";
 import { PUBLISH_STEPS_COUNT, PublishProgress } from "./publish-progress";
 
-const TABS = ["overview", "buys", "orders", "decisions", "memory", "rules", "calls", "identity"] as const;
+const TABS = [
+  "overview",
+  "buys",
+  "orders",
+  "loan",
+  "decisions",
+  "memory",
+  "rules",
+  "calls",
+  "identity",
+] as const;
 type Tab = (typeof TABS)[number];
 
-/** A News trader's calls, a Smart DCA agent's buys, an Order manager's orders: each kind's own work tab. */
+/** A News trader's calls, a Smart DCA agent's buys, an Order manager's orders, a guardian's loan: its work tab. */
 function tabsFor(kind: AgentView["kind"]): readonly Tab[] {
-  const work: Tab = kind === "smart_dca" ? "buys" : kind === "order_manager" ? "orders" : "calls";
+  const work: Tab =
+    kind === "smart_dca"
+      ? "buys"
+      : kind === "order_manager"
+        ? "orders"
+        : kind === "liquidation_guardian"
+          ? "loan"
+          : "calls";
   return ["overview", work, "decisions", "memory", "rules", "identity"];
 }
 const UNIT = 10 ** USDC_DECIMALS;
@@ -166,6 +184,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
         {tab === "calls" ? <Calls agent={agent} /> : null}
         {tab === "buys" ? <BuysTab agent={agent} isOwner={isOwner} /> : null}
         {tab === "orders" ? <OrdersTab agent={agent} isOwner={isOwner} /> : null}
+        {tab === "loan" ? <GuardianTab agent={agent} isOwner={isOwner} /> : null}
         {tab === "identity" ? <Identity agent={agent} /> : null}
       </div>
     </div>
@@ -555,7 +574,11 @@ function Overview({
   };
   return (
     <div className="flex flex-col gap-6">
-      {isJobAgent(agent) ? <JobOverview agent={agent} stats={s ?? null} /> : null}
+      {agent.kind === "liquidation_guardian" ? (
+        <GuardianOverview agent={agent} stats={s ?? null} />
+      ) : isJobAgent(agent) ? (
+        <JobOverview agent={agent} stats={s ?? null} />
+      ) : null}
       <div
         className={cn(
           "flex flex-col gap-3 rounded-20 border border-surface3 p-5",

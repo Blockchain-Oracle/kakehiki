@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { Mark } from "@/components/brand/Logo";
 import { AGENTS, AUTONOMY_COPY, ENFORCER, HOME } from "@/copy/agents";
-import { DCA_COPY, fmt, ORDERS_COPY } from "@/copy/jobs";
+import { DCA_COPY, fmt, GUARDIAN_COPY, ORDERS_COPY } from "@/copy/jobs";
 import { FlowStatus } from "@/flow/flow-status";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { formatUsd } from "@/format";
@@ -749,6 +749,20 @@ export function JobRulesLine({ agent, budgetLeftUsd }: { agent: AgentView; budge
       </p>
     );
   }
+  if (agent.kind === "liquidation_guardian" && agent.guardian) {
+    const g = agent.guardian;
+    return (
+      <p className="text-body-2 text-neutral1">
+        {GUARDIAN_COPY.home.rules(
+          g.trigger.toFixed(2),
+          g.target.toFixed(2),
+          GUARDIAN_COPY.inputs.sources[g.source].toLowerCase(),
+          formatUsd(agent.limits?.perTradeUsd ?? 0),
+          formatUsd(budgetLeftUsd ?? agent.limits?.budgetUsd ?? 0),
+        )}
+      </p>
+    );
+  }
   if (agent.kind === "order_manager" && agent.orders) {
     const o = agent.orders;
     return (
@@ -775,6 +789,7 @@ export function JobRules({ agent }: { agent: AgentView }) {
   const budget = useBudget(agent.id, agent.accountId !== null);
   const b = budget.data;
   const plan = b?.job?.kind === "smart_dca" ? b.job.plan : null;
+  const guard = b?.job?.kind === "liquidation_guardian" ? b.job.guard : null;
   const rows: { label: string; value: string; who: (keyof typeof ENFORCER)[] }[] = [];
   if (agent.kind === "smart_dca" && agent.dca) {
     const d = agent.dca;
@@ -833,6 +848,40 @@ export function JobRules({ agent }: { agent: AgentView }) {
       },
     );
   }
+  if (agent.kind === "liquidation_guardian" && agent.guardian) {
+    const g = agent.guardian;
+    rows.push(
+      {
+        label: GUARDIAN_COPY.home.trigger,
+        value: (guard?.trigger ?? g.trigger).toFixed(2),
+        who: ["contract"],
+      },
+      { label: GUARDIAN_COPY.home.target, value: (guard?.target ?? g.target).toFixed(2), who: ["contract"] },
+      { label: GUARDIAN_COPY.inputs.source, value: GUARDIAN_COPY.inputs.sources[g.source], who: ["gate"] },
+      {
+        label: GUARDIAN_COPY.home.perAction,
+        value: formatUsd(guard?.perActionUsd ?? agent.limits?.perTradeUsd ?? 0),
+        who: ["contract"],
+      },
+      {
+        label: GUARDIAN_COPY.budget.total,
+        value: guard
+          ? GUARDIAN_COPY.home.budgetValue(formatUsd(guard.budgetLeftUsd), formatUsd(guard.spentUsd))
+          : formatUsd(agent.limits?.budgetUsd ?? 0),
+        who: ["contract", "hedera"],
+      },
+      ...(g.source !== "repay"
+        ? [
+            {
+              label: GUARDIAN_COPY.budget.hbar,
+              value: `${g.hbarForTopUps} HBAR as WHBAR`,
+              who: ["hedera"] as (keyof typeof ENFORCER)[],
+            },
+          ]
+        : []),
+      { label: "Checks", value: "Every 30 seconds; it acts only under the trigger", who: ["gate"] },
+    );
+  }
   rows.push({
     label: AUTONOMY_COPY[agent.autonomy].label,
     value: AUTONOMY_COPY[agent.autonomy].line,
@@ -843,10 +892,14 @@ export function JobRules({ agent }: { agent: AgentView }) {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <section className="flex flex-col gap-3 rounded-20 border border-surface3 p-5">
         <h2 className="text-subheading-1">{HOME.rules.title}</h2>
-        <JobRulesLine agent={agent} budgetLeftUsd={plan?.budgetLeftUsd ?? null} />
+        <JobRulesLine agent={agent} budgetLeftUsd={plan?.budgetLeftUsd ?? guard?.budgetLeftUsd ?? null} />
         {b && !b.live && agent.state !== "publishing" ? (
           <p className="rounded-12 bg-warning-secondary p-3 text-body-3 text-warning-ink">
-            {agent.kind === "smart_dca" ? DCA_COPY.home.noPlan : ORDERS_COPY.home.noGrant}
+            {agent.kind === "smart_dca"
+              ? DCA_COPY.home.noPlan
+              : agent.kind === "liquidation_guardian"
+                ? GUARDIAN_COPY.home.states.off
+                : ORDERS_COPY.home.noGrant}
           </p>
         ) : null}
         <dl className="flex flex-col">
@@ -879,7 +932,11 @@ export function JobRules({ agent }: { agent: AgentView }) {
           <div className="flex flex-col gap-1">
             <span className="text-heading-3 tabular-nums">{formatUsd(b.allowanceUsd)}</span>
             <span className="text-body-3 text-neutral2">
-              {agent.kind === "smart_dca" ? DCA_COPY.budget.spender : ORDERS_COPY.budget.spender}
+              {agent.kind === "smart_dca"
+                ? DCA_COPY.budget.spender
+                : agent.kind === "liquidation_guardian"
+                  ? GUARDIAN_COPY.budget.spender
+                  : ORDERS_COPY.budget.spender}
             </span>
             <HashscanLink
               href={hashscanContract(agent.net, b.job.spender.id)}

@@ -290,6 +290,11 @@ function measureOf(row: BoardRow): { value: number | null; sub: string } {
       value: s.measure?.value ?? null,
       sub: AGENTS.kindMeasure.order_manager.sub(s.measure?.samples ?? 0),
     };
+  if (row.agent.kind === "liquidation_guardian")
+    return {
+      value: s.measure?.value ?? null,
+      sub: AGENTS.kindMeasure.liquidation_guardian.sub(s.measure?.samples ?? 0, s.measure?.liquidations ?? 0),
+    };
   return { value: s.returnPct, sub: signedUsd(s.pnlUsd) };
 }
 
@@ -336,7 +341,7 @@ function PodiumCard({ row, place }: { row: BoardRow; place: 1 | 2 | 3 }) {
 function BoardTable({ rows, mine }: { rows: BoardRow[]; mine: Set<string> }) {
   const kind = rows[0]?.agent.kind;
   const head =
-    kind === "smart_dca" || kind === "order_manager"
+    kind === "smart_dca" || kind === "order_manager" || kind === "liquidation_guardian"
       ? { label: AGENTS.kindMeasure[kind].column, hint: AGENTS.kindMeasure[kind].hint }
       : { label: AGENTS.columns.measure, hint: AGENTS.measureHint };
   const [now, setNow] = useState(0);

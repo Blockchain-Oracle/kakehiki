@@ -3,12 +3,14 @@
  * - Smart DCA: how far its average cost is under the period's average price (the 7-day average HBAR price);
  * - Order manager: its average fill against the price when each order was first placed (the oracle price in the
  *   decision that placed it), weighted by size.
- * Positive is better for both. Cached for a minute per agent: boards and homes read it often, the chain changes slowly.
+ * - Liquidation guardian: the share of its repays and top-ups that lifted the loan's health back over its trigger,
+ *   with the loan's liquidations beside it.
+ * Positive is better for all. Cached for a minute per agent: boards and homes read it often, the chain changes slowly.
  */
 import { hbarStats } from "@kakehiki/agents";
 import { SMART_DCA } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
-import { agentOrders, dcaRuns, findDcaPlan, type OrderHistory } from "@kakehiki/hedera";
+import { agentOrders, dcaRuns, findDcaPlan, type OrderHistory, positionHistory } from "@kakehiki/hedera";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Hex } from "viem";
 import { db } from "./db";
@@ -25,8 +27,10 @@ export interface KindMeasure {
   samples: number;
   /** Dollars bought, or filled. */
   volumeUsd: number;
-  /** HBAR bought (DCA) or moved (orders). */
+  /** HBAR bought (DCA), moved (orders) or added as collateral (guardian). */
   hbar: number;
+  /** A guardian's loan liquidated this week. */
+  liquidations?: number;
 }
 
 const TTL_MS = 60_000;
@@ -40,7 +44,9 @@ export async function jobMeasures(
   const out = new Map<string, KindMeasure>();
   await Promise.all(
     rows
-      .filter((r) => r.kind === "smart_dca" || r.kind === "order_manager")
+      .filter(
+        (r) => r.kind === "smart_dca" || r.kind === "order_manager" || r.kind === "liquidation_guardian",
+      )
       .map(async (row) => {
         const hit = cache.get(row.id);
         if (hit && nowMs - hit.atMs < TTL_MS) {
@@ -49,13 +55,48 @@ export async function jobMeasures(
         }
         const measure = await (row.kind === "smart_dca"
           ? dcaMeasure(row, nowMs)
-          : ordersMeasure(row, nowMs)
+          : row.kind === "order_manager"
+            ? ordersMeasure(row, nowMs)
+            : guardianMeasure(row, nowMs)
         ).catch(() => EMPTY);
         cache.set(row.id, { atMs: nowMs, measure });
         out.set(row.id, measure);
       }),
   );
   return out;
+}
+
+async function guardianMeasure(row: AgentRow, nowMs: number): Promise<KindMeasure> {
+  if (!row.ownerEvm || !row.evmAddress) return EMPTY;
+  const agent = row.evmAddress.toLowerCase();
+  const trigger = (row.settings as { guardian?: { trigger?: number } }).guardian?.trigger ?? 1.25;
+  const events = await positionHistory(row.net, row.ownerEvm as Hex, nowMs);
+  let samples = 0;
+  let rescued = 0;
+  let usd = 0;
+  let hbar = 0;
+  let liquidations = 0;
+  for (const e of events) {
+    if (e.kind === "liquidated") liquidations += 1;
+    if (
+      (e.kind === "guardian-repaid" || e.kind === "guardian-topped-up") &&
+      e.agent.toLowerCase() === agent
+    ) {
+      samples += 1;
+      usd += e.usd;
+      if (e.kind === "guardian-topped-up") hbar += e.hbar;
+      if (e.healthAfter >= trigger) rescued += 1;
+    }
+  }
+  return {
+    value: samples ? rescued / samples : null,
+    mine: null,
+    benchmark: null,
+    samples,
+    volumeUsd: usd,
+    hbar,
+    liquidations,
+  };
 }
 
 async function dcaMeasure(row: AgentRow, nowMs: number): Promise<KindMeasure> {
