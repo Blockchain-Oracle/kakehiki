@@ -207,7 +207,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
           agent.kind === "treasury" ? (
             <TreasuryRules agent={agent} />
           ) : isJobAgent(agent) ? (
-            <JobRules agent={agent} />
+            <JobRules agent={agent} isOwner={isOwner} />
           ) : (
             <Rules agent={agent} isOwner={isOwner} />
           )
@@ -1326,7 +1326,11 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
       value: limits?.stopAfterLosses ? CREATE.limits.losses(limits.stopAfterLosses) : HOME.rules.off,
       who: ["gate"],
     },
-    { label: AUTONOMY_COPY[agent.autonomy].label, value: AUTONOMY_COPY[agent.autonomy].line, who: ["gate"] },
+    {
+      label: AUTONOMY_COPY[agent.autonomy].label,
+      value: AUTONOMY_COPY[agent.autonomy][isOwner ? "line" : "seen"],
+      who: ["gate"],
+    },
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -1385,7 +1389,7 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
                 />
               </div>
               <span className="text-body-3 text-neutral2">
-                {HOME.rules.allowance(formatUsd(b.allowanceUsd))}
+                {HOME.rules.allowance(formatUsd(b.allowanceUsd), isOwner)}
               </span>
             </div>
             {isOwner && agent.state !== "deleted" ? (

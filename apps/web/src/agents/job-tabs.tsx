@@ -785,7 +785,7 @@ export function JobRulesLine({ agent, budgetLeftUsd }: { agent: AgentView; budge
  * to it (DcaScheduler's bounds and budget, the order vault's grant, a Hedera schedule, or its own rules), and the USDC
  * its contract may still draw on.
  */
-export function JobRules({ agent }: { agent: AgentView }) {
+export function JobRules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
   const budget = useBudget(agent.id, agent.accountId !== null);
   const b = budget.data;
   const plan = b?.job?.kind === "smart_dca" ? b.job.plan : null;
@@ -884,7 +884,7 @@ export function JobRules({ agent }: { agent: AgentView }) {
   }
   rows.push({
     label: AUTONOMY_COPY[agent.autonomy].label,
-    value: AUTONOMY_COPY[agent.autonomy].line,
+    value: AUTONOMY_COPY[agent.autonomy][isOwner ? "line" : "seen"],
     who: ["gate"],
   });
 

@@ -26,10 +26,23 @@ export const KIND: Record<AgentKind | "house", { name: string; line: string }> =
   house: { name: "House", line: "The market's counterparty" },
 };
 
-export const AUTONOMY_COPY: Record<Autonomy, { label: string; line: string }> = {
-  watch: { label: "Watch only", line: "Decides and records why, never sends" },
-  ask: { label: "Ask me first", line: "Asks you before each call; you approve or decline" },
-  auto: { label: "On its own", line: "Calls within your limits without asking" },
+/** `line` speaks to the owner; `seen` is the same rule as anyone else reads it on the agent's page. */
+export const AUTONOMY_COPY: Record<Autonomy, { label: string; line: string; seen: string }> = {
+  watch: {
+    label: "Watch only",
+    line: "Decides and records why, never sends",
+    seen: "Decides and records why, never sends",
+  },
+  ask: {
+    label: "Ask me first",
+    line: "Asks you before each call; you approve or decline",
+    seen: "Asks its owner before each call; they approve or decline",
+  },
+  auto: {
+    label: "On its own",
+    line: "Calls within your limits without asking",
+    seen: "Calls within its owner's limits without asking",
+  },
 };
 
 export const STATE_COPY: Record<string, { label: string; tone: "live" | "warn" | "off" | "busy" }> = {
@@ -589,7 +602,8 @@ export const HOME = {
     budget: "Budget",
     enforced: "enforced by Hedera",
     usedToday: (used: string, cap: string) => `${used} of ${cap} today`,
-    allowance: (left: string) => `${left} left in your spending limit`,
+    allowance: (left: string, mine: boolean) =>
+      `${left} left in ${mine ? "your" : "its owner's"} spending limit`,
     add: "Add",
     lower: "Lower",
     revoke: "Revoke",
