@@ -8,6 +8,7 @@ import { cn } from "@/kit/cn";
 const TABS = [
   { href: "/portfolio", label: PORTFOLIO.tabs.overview },
   { href: "/portfolio/calls", label: PORTFOLIO.tabs.calls },
+  { href: "/portfolio/orders", label: PORTFOLIO.tabs.orders },
   { href: "/portfolio/activity", label: PORTFOLIO.tabs.activity },
 ] as const;
 

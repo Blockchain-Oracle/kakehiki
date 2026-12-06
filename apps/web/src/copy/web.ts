@@ -293,7 +293,7 @@ export const FLOW = {
 export const PORTFOLIO = {
   title: "Portfolio",
   line: "What you hold, and everything you sent, allowed and called",
-  tabs: { overview: "Overview", calls: "Calls", activity: "Activity" },
+  tabs: { overview: "Overview", calls: "Calls", orders: "Orders", activity: "Activity" },
   totalValue: "Total value",
   tokens: "Tokens",
   columns: { token: "Token", amount: "Amount", value: "Value" },
