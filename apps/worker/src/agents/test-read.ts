@@ -3,6 +3,7 @@ import { AGENT_FLOAT, agentDraftSchema, type EntityId, NETWORK_CONFIG, type Netw
 import { type Db, schema } from "@kakehiki/db";
 import { tokenRelationship } from "@kakehiki/hedera";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { testJobRead } from "./jobs";
 import type { MarketView } from "./market-view";
 
 const USDC = 1e6;
@@ -83,6 +84,7 @@ export class TestReads {
       .from(schema.agentTestReads)
       .where(and(eq(schema.agentTestReads.state, "done"), gte(schema.agentTestReads.createdAt, day)));
     if ((today?.n ?? 0) >= PER_DAY) throw new Error("agent-brain-budget: today's test reads are used up");
+    if (draft.kind !== "news_trader") return testJobRead(this.db, this.network, draft);
 
     const nowMs = Date.now();
     const inputs = { ...draft.inputs, persona: draft.persona, instructions: draft.instructions };
