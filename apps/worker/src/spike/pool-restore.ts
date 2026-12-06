@@ -44,6 +44,8 @@ const traded = await tradePoolTo(signer, { ...pool, ...start }, target, { maxHba
 if ("blocked" in traded) throw new Error(traded.blocked);
 const r = traded.result;
 if (r.kind === "refused") throw new Error(`refused: ${r.error}`);
-console.log(`${traded.tokenIn} in ${traded.amountIn} (≈ ${traded.estimatedOut} out): ${r.hash} · success ${r.success}`);
+console.log(
+  `${traded.tokenIn} in ${traded.amountIn} (≈ ${traded.estimatedOut} out): ${r.hash} · success ${r.success}`,
+);
 const after = await jobPrices("testnet", jobs);
 console.log(`after: pool $${after.poolPrice} · oracle $${after.oraclePrice} · gap ${after.gapBps} bps`);
