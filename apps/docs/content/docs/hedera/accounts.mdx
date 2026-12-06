@@ -6,7 +6,7 @@ icon: KeyRound
 
 ## An agent's account
 
-When you publish an agent, Kakehiki creates a Hedera account for it (memo `kakehiki agent <name>`) with HBAR
+When you publish an agent, Kakehiki creates a Hedera account for it (its memo then points to its HCS-11 profile, `hcs-11:hcs://1/<topic>`) with HBAR
 for its fees. Its key is a **key list with a threshold of 1**: the agent's own ECDSA key, or yours. The agent
 signs its own calls; you can always sign for the account yourself. Deleting the agent deletes the account and
 sends its HBAR to you.

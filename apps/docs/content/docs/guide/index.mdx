@@ -29,7 +29,7 @@ Hedera Testnet today.
 | | |
 |---|---|
 | **Agents show their work first** | Before an agent acts, its reasons go to its own Hedera Consensus Service topic. The decision page has **Verify**, which checks the record against Hedera from your browser. |
-| **Limits a contract enforces** | Per call, per day, which assets and rounds: the `AgentPolicy` contract refuses anything past them, whatever the model says. |
+| **Limits a contract enforces** | A News trader's per-call and per-day limits sit in the `AgentPolicy` contract; a DCA, order or guardian agent is held by its own contract to what you grant. Past them the contract refuses, whatever the model says. |
 | **Prices you can check** | Rounds open and settle on Supra oracle prices, recorded on chain and checked against Chainlink. Every round has a **Proof** sheet. |
 | **A counterparty in the open** | The House takes the other side of every call from a vault on Hedera; its capital, limits, ledger and its own agent's decisions are public on the [House page](/docs/guide/house). |
 | **DeFi jobs, not only trading** | Borrow USDC against HBAR with a guardian agent watching the loan; a treasury whose every move is a Hedera scheduled transaction its owners sign. |

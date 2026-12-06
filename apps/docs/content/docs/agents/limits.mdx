@@ -15,7 +15,7 @@ icon: ShieldCheck
 | A guardian's per-action limit and budget, a DCA plan's sizes, an order's size | the job's own contract (`MorphoGuardian`, `DcaScheduler`, `OrderVault`), signed by you |
 
 A News trader runs these checks in order before every call: the round is open, one call per round, the
-smallest stake, per call and today's budget (`AgentPolicy`), your allowance (Hedera), the House's per-call cap,
+smallest stake, per call and today's budget (`AgentPolicy`), your allowance (Hedera), your USDC balance (Hedera), the House's per-call cap,
 the House taking new risk, HBAR for its fees, losses in a row, and its edge over the price.
 
 ## Its keys

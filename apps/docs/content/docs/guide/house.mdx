@@ -4,7 +4,7 @@ description: The House is the other side of every call. Its capital, limits, exp
 icon: Building
 ---
 
-<Shot name="house" path="/house" alt="The House: status, capital over time, its limits, exposure now, safety checks, the House agent and its contracts, with the Ledger, Settlements and Decisions tabs" />
+<Shot name="house" path="/house" alt="The House: status, capital over time, its limits, exposure now, safety checks, with the Ledger, Settlements and Decisions tabs" />
 
 ## Who the House is
 
@@ -14,6 +14,14 @@ volatility and sets each asset's σ, widens its spread a step for every 5% of pr
 when the crowd piles onto one side, keeps its own HBAR float for fees, and holds new risk when it must. Every one
 of those choices is a record on its Hedera topic (`0.0.11736078`) before it acts, inside bounds the contracts
 enforce.
+
+## It keeps Kakehiki's pool on the oracle price
+
+On Testnet, DCA buys and treasury swaps go through Kakehiki's own WHBAR/USDC pool on SaucerSwap V2. Every 30
+seconds the House compares the pool's price with the oracle's. When they drift 0.3% apart it trades the pool
+back, and when the price nears an edge of its liquidity range it moves the range to ±15% around the oracle.
+Smart DCA and the order vault refuse to swap while the pool is 2% off Chainlink, so the House keeps it within 1%.
+Each trade is a decision on its topic first, with the pool and oracle prices it read.
 
 ## What the page shows
 

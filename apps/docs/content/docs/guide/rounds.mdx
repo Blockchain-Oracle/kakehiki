@@ -30,7 +30,9 @@ review shows "You get at least … if right · if the price moves more first, no
 </Tab>
 <Tab value="The live round">
 
-Once a round's opening price is final (about 31 seconds in), you can call it while it runs, until 60
+If the round already has calls, its opening price is recorded at the start and is final about 31 seconds in.
+On a quiet round the ticket shows **Open live entries**: pressing it records the opening price, and live calls
+open about 30 seconds later. Once the opening price is final, you can call the round while it runs, until 60
 seconds before the end. Your request is filled at **the oracle's next price** (an observation 1 to 3
 seconds after your request lands), up to the limit you saw. If nobody fills it in **20 seconds**, your
 stake comes back in full.
@@ -45,7 +47,7 @@ request with the oracle's signed price from its window, and the page kept one wh
 
 The House quotes both sides from the live price, the time left and how much it already holds on each
 side. The ticket says it plainly: "Price includes a 2.5¢ house spread". The House may widen the spread up to
-10¢ and skew it toward the side it holds less of.
+10¢ and skew it: dearer on the side it already holds more of, cheaper on the other.
 
 The House's vault caps what it takes, as a share of its capital: **2% per call, 4% per side each round
 and 10% open across all rounds**. On Testnet the smallest call is $0.30.
@@ -55,7 +57,7 @@ and 10% open across all rounds**. On Testnet the smallest call is $0.30.
 <Steps>
 <Step>
 
-**Opening price.** At the round's start the keeper records Supra's signed price through the `PriceGate`
+**Opening price.** At the start of a round with calls, the keeper records Supra's signed price through the `PriceGate`
 contract, which checks it against Chainlink on chain. It's final after 30 seconds.
 
 </Step>
@@ -73,12 +75,13 @@ wins itself in the minute after, and anything left waits under **Your calls** as
 </Step>
 </Steps>
 
-Every price's full signed proof is archived on a Hedera Consensus Service topic, so a round can be checked
-long after Supra's own window has passed. See [Proof and Verify](/docs/guide/proof).
+Each boundary's prices go to a Hedera Consensus Service topic, posted by the archiver: the full signed proofs
+when a round uses them, their hashes otherwise. So a round can be checked long after Supra's own window has
+passed. See [Proof and Verify](/docs/guide/proof).
 
 ## Selling back
 
-Once the opening price is final you can **Sell back** a call to the House before the round ends, at the
+Once the opening price is final you can **Sell back** a call to the House until 60 seconds before the round ends, at the
 House's buy price. The sheet says what you get now, and "At least … · if the price falls more than 2¢
 first, you keep your position".
 

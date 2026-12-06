@@ -4,7 +4,7 @@ description: A shared Hedera account several owners control. Every move is a Hed
 icon: Vault
 ---
 
-<Shot name="treasury-account" path="/treasury/0.0.11755854" alt="The Kakehiki ops treasury: its balances, Propose, its proposals, owners, history and the Treasury agent card" />
+<Shot name="treasury-account" path="/treasury/0.0.11755854" alt="The Kakehiki ops treasury: its balances, Send to it, its proposals, owners, history and the Treasury agent card" />
 
 ## What a treasury is
 
@@ -14,15 +14,15 @@ on Hedera, and the network runs it the moment enough signatures are in. Nothing 
 
 ## Create one
 
-<Shot name="treasury-new" path="/treasury/new" alt="Create a treasury: name, owners, signatures needed, who can cancel, and review" />
+<Shot name="treasury-new" path="/treasury/new" alt="Create a treasury: connect a wallet first" />
 
 **Create a treasury** walks five steps:
 
 <Steps>
 <Step>**Name**, 3 to 32 characters.</Step>
 <Step>**Owners**, 2 to 5, by Hedera account ID. Each must be a single ECDSA or Ed25519 key (not a key list, not a hollow account).</Step>
-<Step>**Signatures needed**, chosen as "2 of 3" and so on.</Step>
-<Step>**Who can cancel a proposal**: the app, or an owner who uses Kabila or a test account (HashPack can't sign a cancel).</Step>
+<Step>**Threshold**: how many owners must sign, chosen as "2 of 3" and so on.</Step>
+<Step>**Cancel key**: who can cancel a proposal, the app or an owner who uses Kabila or a test account (HashPack can't sign a cancel).</Step>
 <Step>**Review**: creating it costs about $0.05. Add its **first HBAR** right after.</Step>
 </Steps>
 
@@ -42,7 +42,7 @@ A proposal expires after **1 hour, 24 hours, 3 days or 7 days** (24 hours by def
 
 ## Sign it
 
-<Shot name="treasury-move" path="/treasury/0.0.11755854/0.0.11755856" alt="One proposal: the move, its reasons, who has signed, and Approve and Cancel" />
+<Shot name="treasury-move" path="/treasury/0.0.11755854/0.0.11755856" alt="An executed proposal: the move, who signed, and its schedule on Hedera" />
 
 Each proposal has its own page: the move, the reasons, "Signed by 1 of 2 · 2 needed", **Approve** and
 **Cancel**, and its HashScan links. MetaMask accounts can approve proposals, not create a treasury or

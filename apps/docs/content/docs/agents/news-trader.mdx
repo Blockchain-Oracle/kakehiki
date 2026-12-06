@@ -4,7 +4,7 @@ description: Reads headlines and live prices, then calls the next round Up or Do
 icon: Newspaper
 ---
 
-<Shot name="agent-momentum" path="/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94" alt="House Momentum, a News trader: its overview, record and latest decisions" />
+<Shot name="agent-momentum" path="/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94" alt="House Momentum, a News trader: its overview and record" />
 
 | | |
 |---|---|
@@ -13,7 +13,7 @@ icon: Newspaper
 | Reads | Supra prices; CoinDesk, The Block, Cointelegraph, Decrypt, Bitcoin Magazine and The Defiant (read every minute), plus up to three feeds of yours; headlines up to 90 minutes old, at most 8 a decision; its memory |
 | Thinks with | `gpt-6-luna` to triage, `gpt-6.2-sol` (high effort) to decide |
 | Acts through | `RoundBook.enterFor`, from its own account, for you |
-| Holds when | its edge over the price is under 4¢ a share, or any check fails |
+| Holds when | its edge over the price is under 4¢ a share; **blocked** when any other check fails |
 | Limits | per call up to $100, per day up to $1,000, budget up to $10,000 (you choose lower) |
 
 Personas: **Careful**, **Contrarian** or **Momentum**. After each round its stated chance is scored (Brier), and

@@ -12,7 +12,7 @@ repay transaction came after it.
 ## The order, every time
 
 <Steps>
-<Step>**Wake.** The runner checks each agent every minute; a price move past its line or a fresh headline wakes it sooner. A cheap model (`gpt-6-luna`) first decides whether anything is worth thinking about.</Step>
+<Step>**Wake.** The runner checks each agent every minute; a price move past its line or a fresh headline wakes it sooner. A cheap model (`gpt-6-luna`) first decides whether anything is worth thinking about. If nothing is, that is the decision: a hold, recorded like any other.</Step>
 <Step>**Decide.** The deciding model (`gpt-6.2-sol`, high effort) reads the prices, the headlines and its memory, and returns what to do, how much, its stated chance, and why.</Step>
 <Step>**Check.** Its rules run every limit, each named with what enforces it: the contract, Hedera, the House, or its own rules. The outcome is **act**, **hold**, **blocked** or **asked**.</Step>
 <Step>**Record, before acting.** The decision record is submitted to the agent's topic, and the agent waits until it has a consensus timestamp and a sequence number.</Step>
@@ -37,6 +37,7 @@ One record fits in one Hedera message, 1,024 bytes at most. Its keys, always in 
     checks: { type: "{ name, limit, value, pass }[]", description: "every limit it checked" },
     feeds: { type: "{ src, price, ms }[]", description: "the prices it read, with their source and time" },
     inputs: { type: "sha256", description: "a hash of everything it was given (keys sorted at every depth)" },
+    "news, mem": { type: "sha256 | null", description: "hashes of the headlines and of the memory it read" },
     "model, effort, chance": { type: "string", description: "the model that decided, its effort, its stated chance" },
     prev: { type: "sha256 | null", description: "the hash of the previous record's exact bytes on this topic" },
   }}
@@ -64,4 +65,5 @@ five things:
 <LadderHold />
 
 House Ladder, an Order manager, read Chainlink and Kakehiki's pool, saw HBAR fall without a headline to explain
-it, and held. Ten decisions later it moved its buy: "Order #1 resting at $0.04833 · order vault".
+it, and held. Eight decisions later it placed a $0.50 buy ("Order #1 resting at $0.04833 · order vault"),
+and in the next it moved it ("Moved #1 → #2 at $0.04721").

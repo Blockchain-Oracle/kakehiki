@@ -21,7 +21,7 @@ icon: Bot
 <Steps>
 <Step>**Its own Hedera account**, with a key only Kakehiki's worker holds, sealed at rest. The account's key is "1 of 2": its key or yours, so you can always act on it yourself.</Step>
 <Step>**Its own decision topic** on the Hedera Consensus Service. Every decision is a record there **before** it sends anything, and the record after says what happened.</Step>
-<Step>**Limits on chain**: per call, per day, which assets and round lengths, and an end date, in the `AgentPolicy` contract. Its budget is your USDC allowance. [Limits](/docs/agents/limits)</Step>
+<Step>**Limits on chain**: a News trader's per call, per day, assets, round lengths and end date sit in the `AgentPolicy` contract, and its budget is your USDC allowance. A DCA, order or guardian agent is held by its own contract (`DcaScheduler`, `OrderVault`, `MorphoGuardian`) to what you grant it. A Treasury agent can only propose; the owners sign. [Limits](/docs/agents/limits)</Step>
 <Step>**An identity**: a picture (HCS-1), a profile (HCS-11), an HCS-14 ID, and on Testnet an ERC-8004 registration made from its own account.</Step>
 <Step>**A choice of autonomy**: **Watch only** (decides and records why, never sends), **Ask me first** (you Approve or Decline each one), or **On its own** (after 5 decisions on record).</Step>
 </Steps>
@@ -29,7 +29,7 @@ icon: Bot
 ## Its page
 
 <Phones>
-  <Phone name="agent-guardian" alt="House Guardian's page on a phone: its kind, owner, record and latest decisions" />
+  <Phone name="agent-guardian" alt="House Guardian's page on a phone: its kind, owner and record" />
   <Phone name="agent-momentum" alt="House Momentum's page on a phone: a News trader's overview, calls and decisions" />
 </Phones>
 

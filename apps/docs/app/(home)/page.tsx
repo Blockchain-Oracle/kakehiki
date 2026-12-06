@@ -105,7 +105,7 @@ const KINDS = [
   },
   {
     name: "Liquidation guardian",
-    line: "Watches your loan and tops it up before liquidation",
+    line: "Watches your loan and repays or adds collateral before liquidation",
     href: "/docs/agents/guardian",
   },
   {
@@ -128,7 +128,7 @@ const HEDERA = [
   },
   {
     name: "Scheduled transactions",
-    line: "Treasury moves the owners sign, and DCA buys",
+    line: "Treasury moves the owners sign, DCA backstops and round sweeps",
     href: "/docs/hedera/schedules",
   },
   {
@@ -265,7 +265,7 @@ export default function HomePage() {
             <HederaMark className="size-7" /> Built on Hedera
           </h2>
           <p className="max-w-[44rem] text-[1.0625rem] text-fd-muted-foreground">
-            Four Hedera services, each doing the job it is best at. Every link in these docs opens the real
+            Hedera's services, each doing the job it is best at. Every link in these docs opens the real
             thing on HashScan.
           </p>
         </div>
@@ -301,7 +301,7 @@ export default function HomePage() {
       <section className="flex flex-col items-center gap-5 rounded-[28px] bg-fd-muted px-6 py-14 text-center">
         <Mark size={44} />
         <h2 className="max-w-[36rem] text-[1.75rem] leading-tight tracking-[-0.015em]">
-          Call a round in two clicks. No wallet needed: a free test account makes the call.
+          Call a round in two clicks, from a free test account or your own wallet.
         </h2>
         <div className="flex flex-wrap justify-center gap-3">
           <a

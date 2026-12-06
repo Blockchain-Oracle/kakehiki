@@ -42,7 +42,7 @@ A refusal is always the same shape, with a status of 409, 403 or 429:
   "ok": false,
   "condition": "network-not-live",
   "copy": "Mainnet markets open once the vault is funded",
-  "fix": "step:switch-network:testnet",
+  "fix": { "kind": "step", "step": "switch-network", "arg": "testnet" },
   "fixCopy": "Switch to Testnet"
 }
 ```
