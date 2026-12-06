@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   AccountAllowanceApproveTransaction,
   AccountId,
@@ -104,8 +105,23 @@ export function limit(bucket: string, cap: number, net: Network): Response | nul
   return refuse(condition("rate-limited", net, { s }), { retryAfter: s });
 }
 
-export const readLimit = (request: Request, net: Network) =>
-  limit(`ip:${ipHash(request)}`, READS_PER_MIN, net);
+/**
+ * Who a read counts against: the caller's IP, or, for a request the MCP server relays with the shared secret, the MCP
+ * client it names (else every MCP user would share the MCP server's one address).
+ */
+function callerBucket(request: Request): string {
+  const secret = process.env.KAKEHIKI_RELAY_SECRET;
+  const client = request.headers.get("x-kakehiki-client");
+  const relay = request.headers.get("x-kakehiki-relay");
+  if (secret && client && relay && same(relay, secret)) return `relay:${client.slice(0, 80)}`;
+  return `ip:${ipHash(request)}`;
+}
+
+const digest = (s: string) => createHash("sha256").update(s).digest();
+const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
+
+export const readLimit = (request: Request, net: Network): Response | null =>
+  limit(callerBucket(request), READS_PER_MIN, net);
 
 const cents = (price: number) => Math.round(price * 10_000) / 100;
 const lastPrice = (board: Board, asset: Asset): [number, number] | null => {
