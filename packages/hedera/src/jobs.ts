@@ -315,7 +315,11 @@ export async function dcaRuns(network: Network, planId: number, nowMs = Date.now
   for (const log of logs) {
     let ev: { eventName: string; args: Record<string, unknown> };
     try {
-      ev = decodeEventLog({ abi: dcaSchedulerAbi, data: log.data, topics: log.topics }) as unknown as typeof ev;
+      ev = decodeEventLog({
+        abi: dcaSchedulerAbi,
+        data: log.data,
+        topics: log.topics,
+      }) as unknown as typeof ev;
     } catch {
       continue;
     }
@@ -341,10 +345,12 @@ export async function dcaRuns(network: Network, planId: number, nowMs = Date.now
         decisionSeq: Number(a.decisionSeq),
         ...at,
       });
-    else if (ev.eventName === "GasAdded") runs.push({ kind: "gas-added", hbar: Number(a.amount) / TINYBARS, ...at });
+    else if (ev.eventName === "GasAdded")
+      runs.push({ kind: "gas-added", hbar: Number(a.amount) / TINYBARS, ...at });
     else if (ev.eventName === "GasCharged")
       runs.push({ kind: "gas-charged", hbar: (Number(a.gas) * Number(a.gasPrice)) / TINYBARS, ...at });
-    else if (ev.eventName === "BackstopFailed") runs.push({ kind: "backstop-failed", dueS: Number(a.due), ...at });
+    else if (ev.eventName === "BackstopFailed")
+      runs.push({ kind: "backstop-failed", dueS: Number(a.due), ...at });
     else if (ev.eventName === "PlanStopped")
       runs.push({
         kind: "stopped",

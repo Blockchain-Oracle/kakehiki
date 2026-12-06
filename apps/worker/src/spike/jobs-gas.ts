@@ -11,7 +11,9 @@ const owner = process.argv[2];
 if (!owner) throw new Error("usage: jobs-gas.ts <owner 0.0.x>");
 const jobs = JOBS.testnet;
 if (!jobs) throw new Error("no jobs deployment");
-const account = (await (await fetch(`${NETWORK_CONFIG.testnet.mirrorUrl}/api/v1/accounts/${owner}`)).json()) as {
+const account = (await (
+  await fetch(`${NETWORK_CONFIG.testnet.mirrorUrl}/api/v1/accounts/${owner}`)
+).json()) as {
   evm_address: Hex;
 };
 const from = account.evm_address;
@@ -36,7 +38,16 @@ await estimate(
   encodeFunctionData({
     abi: dcaSchedulerAbi,
     functionName: "open",
-    args: [agent, 500_000n, 5_000n, 20_000n, 86_400n, now + 3_600n, 5_000_000n, BigInt(DCA_RULES.backstopGas)],
+    args: [
+      agent,
+      500_000n,
+      5_000n,
+      20_000n,
+      86_400n,
+      now + 3_600n,
+      5_000_000n,
+      BigInt(DCA_RULES.backstopGas),
+    ],
   }),
   deposit,
 );

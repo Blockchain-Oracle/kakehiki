@@ -6,7 +6,9 @@
  */
 import {
   DCA_RULES,
+  dcaFirstDue,
   dcaSchedulerAbi,
+  dcaDepositTinybars as depositFor,
   JOBS,
   type JobsDeployment,
   type Network,
@@ -48,8 +50,7 @@ export function jobsOn(network: Network): JobsDeployment {
 
 /** The HBAR deposit a new plan pays ahead: its backstop runs at the contract's reserve gas price, in tinybars. */
 export function dcaDepositTinybars(network: Network): bigint {
-  const jobs = jobsOn(network);
-  return BigInt(DCA_RULES.backstopGas) * BigInt(jobs.reserveGasPrice) * BigInt(SMART_DCA.backstopRuns);
+  return depositFor(jobsOn(network).reserveGasPrice, SMART_DCA.backstopRuns);
 }
 
 /** The relay's estimate plus 20% for this account's call, or the measured fallback. */
@@ -182,11 +183,4 @@ export function prepareCancelOrder(signer: Signer, orderId: number): Promise<Pre
 }
 
 /** The first buy's second: the next `atUtcHour`:00 at least ten minutes away (hourly plans: the next whole hour). */
-export function firstDue(periodS: number, atUtcHour: number, nowMs = Date.now()): number {
-  const now = Math.floor(nowMs / 1000);
-  const soonest = now + 600;
-  if (periodS <= 3_600) return Math.ceil(soonest / 3_600) * 3_600;
-  const day = Math.floor(soonest / 86_400) * 86_400;
-  const at = day + atUtcHour * 3_600;
-  return at >= soonest ? at : at + 86_400;
-}
+export const firstDue = dcaFirstDue;

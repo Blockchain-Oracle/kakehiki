@@ -2,20 +2,36 @@ import { PrivateKey, TokenAssociateTransaction } from "@hiero-ledger/sdk";
 import {
   type Asset,
   agentPolicyAbi,
+  DCA_RULES,
+  dcaDepositTinybars,
+  dcaFirstDue,
+  dcaSchedulerAbi,
   type EntityId,
   entityIdToEvmAddress,
+  JOBS,
   NETWORK_CONFIG,
   type Network,
+  orderVaultAbi,
   type Persona,
+  SMART_DCA,
   usd,
 } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
-import { EvmSigner, PRIORITY, publicClient, tokenRelationship } from "@kakehiki/hedera";
+import {
+  EvmSigner,
+  findDcaPlan,
+  grantLive,
+  PRIORITY,
+  publicClient,
+  readGrant,
+  tokenRelationship,
+} from "@kakehiki/hedera";
 import { and, eq, gte } from "drizzle-orm";
 import { erc20Abi, type Hex } from "viem";
 import type { Market, Role } from "../market";
 import { topUpFloats } from "./float";
 import { agentClient } from "./identity";
+import type { DcaInputs, OrdersInputs } from "./jobs";
 import { PUBLISH_STEPS } from "./provision";
 
 const POLICY_STEP = PUBLISH_STEPS.indexOf("policy");
@@ -67,6 +83,58 @@ export const HOUSE_TRADERS: readonly HouseTrader[] = [
     roll: 7,
   },
 ];
+
+interface HouseJob {
+  name: string;
+  kind: "smart_dca" | "order_manager";
+  bio: string;
+  persona: Persona;
+  instructions: string;
+  budgetUsd: number;
+  roll: number;
+  dca?: Omit<DcaInputs, "atUtcHour">;
+  orders?: OrdersInputs;
+}
+
+/**
+ * The House's own DeFi jobs (flows/defi-jobs.md §1–2), owned and signed for by the agents role like its traders, so
+ * the Smart DCA and Order manager boards are never empty: a daily HBAR buyer and a buy order kept under the price.
+ */
+export const HOUSE_JOBS: readonly HouseJob[] = [
+  {
+    name: "House Saver",
+    kind: "smart_dca",
+    bio: "The House's Smart DCA: buys HBAR once a day, more when it's under its 7-day average",
+    persona: "careful",
+    instructions:
+      "Skip a day when the pool is far from Chainlink's price or the news points to a sharp drop that day.",
+    budgetUsd: 1,
+    roll: 11,
+    dca: { baseUsd: 0.25, minMul: 0.5, maxMul: 2, period: "daily", floorUsd: 0.1 },
+  },
+  {
+    name: "House Ladder",
+    kind: "order_manager",
+    bio: "The House's Order manager: keeps a buy order under HBAR's price and moves it as the price drifts",
+    persona: "careful",
+    instructions:
+      "Widen the buy order when the news is negative for HBAR; keep it close when the market is calm.",
+    budgetUsd: 1,
+    roll: 13,
+    orders: {
+      sides: ["buy"],
+      sizeUsd: 0.5,
+      buyBelowBps: 300,
+      sellAboveBps: 300,
+      moveAfterBps: 200,
+      hbarForSells: 0,
+      venue: "order_vault",
+    },
+  },
+];
+
+const HOUSE_SOURCES = ["coindesk", "theblock", "cointelegraph", "decrypt", "bitcoinmagazine", "defiant"];
+const WEIBARS_PER_TINYBAR = 10n ** 10n;
 
 /** What the House approves the vault for: its agents' budgets together, so one approval lasts the season. */
 const ALLOWANCE_USD = HOUSE_TRADERS.reduce((s, t) => s + t.budgetUsd, 0);
@@ -146,6 +214,38 @@ export class HouseAgents {
       });
       console.log(`[house-agents:${this.network}] seeded ${t.name}`);
     }
+    if (!JOBS[this.network]) return;
+    for (const j of HOUSE_JOBS) {
+      if (names.has(j.name)) continue;
+      const perTrade = j.dca ? j.dca.baseUsd * j.dca.maxMul : (j.orders?.sizeUsd ?? 0);
+      await this.db.insert(schema.agents).values({
+        net: this.network,
+        ownerAccount: this.role.accountId,
+        ownerEvm: this.signer.address.toLowerCase(),
+        kind: j.kind,
+        name: j.name,
+        autonomy: "auto",
+        state: "publishing",
+        isHouse: true,
+        limits: { perTradeUsd: perTrade, perDayUsd: perTrade * 4, budgetUsd: j.budgetUsd, expiresDay: 0 },
+        settings: {
+          bio: j.bio,
+          picture: { kind: "face", roll: j.roll },
+          inputs: {
+            assets: ["HBAR"],
+            cadences: [],
+            sources: HOUSE_SOURCES,
+            moveBps: 0,
+            persona: j.persona,
+            instructions: j.instructions,
+          },
+          // Its first buy at the next whole hour, then daily at that hour.
+          ...(j.dca ? { dca: { ...j.dca, atUtcHour: (new Date().getUTCHours() + 1) % 24 } } : {}),
+          ...(j.orders ? { orders: j.orders } : {}),
+        },
+      });
+      console.log(`[house-agents:${this.network}] seeded ${j.name}`);
+    }
   }
 
   /** The owner's two signatures for each House agent the provisioner has brought this far. */
@@ -166,6 +266,14 @@ export class HouseAgents {
     const policy = this.market.contracts.AgentPolicy.address as Hex;
     for (const row of ready) {
       if (!row.evmAddress) continue;
+      if (row.kind === "smart_dca") {
+        await this.openPlan(row);
+        continue;
+      }
+      if (row.kind === "order_manager") {
+        await this.grantOrders(row);
+        continue;
+      }
       const active = (await publicClient(this.network).readContract({
         address: policy,
         abi: agentPolicyAbi,
@@ -200,6 +308,82 @@ export class HouseAgents {
         throw new Error(`${row.name}: AgentPolicy.set ${sent.kind === "refused" ? sent.error : "reverted"}`);
       console.log(`[house-agents:${this.network}] ${row.name}: policy set ${sent.hash}`);
     }
+  }
+
+  /** A House Smart DCA agent's plan on DcaScheduler, as its owner opens it in the app: USDC limit, then `open`. */
+  private async openPlan(row: typeof schema.agents.$inferSelect): Promise<void> {
+    const jobs = JOBS[this.network];
+    const d = (row.settings as { dca?: DcaInputs }).dca;
+    if (!jobs || !d) return;
+    // One plan per House agent: once opened (even if it later stopped), its owner decides, not this loop.
+    if (await findDcaPlan(this.network, row.evmAddress as Hex, this.signer.address)) return;
+    const budgetUsd = (row.limits as { budgetUsd: number }).budgetUsd;
+    await this.approve(jobs.DcaScheduler.address, budgetUsd);
+    const periodS = SMART_DCA.periods.find((p) => p.id === d.period)?.seconds ?? 86_400;
+    const deposit = dcaDepositTinybars(jobs.reserveGasPrice, SMART_DCA.backstopRuns);
+    const sent = await this.signer.send(
+      {
+        address: jobs.DcaScheduler.address,
+        abi: dcaSchedulerAbi,
+        functionName: "open",
+        args: [
+          row.evmAddress as Hex,
+          usd(d.baseUsd),
+          BigInt(Math.round(d.minMul * 10_000)),
+          BigInt(Math.round(d.maxMul * 10_000)),
+          BigInt(periodS),
+          BigInt(dcaFirstDue(periodS, d.atUtcHour)),
+          usd(budgetUsd),
+          BigInt(DCA_RULES.backstopGas),
+        ],
+        value: deposit * WEIBARS_PER_TINYBAR,
+        gas: 2_000_000n,
+      },
+      PRIORITY.admin,
+    );
+    if (sent.kind !== "mined" || !sent.success)
+      throw new Error(`${row.name}: DcaScheduler.open ${sent.kind === "refused" ? sent.error : "reverted"}`);
+    console.log(`[house-agents:${this.network}] ${row.name}: plan opened ${sent.hash}`);
+  }
+
+  /** A House Order manager's grant on the order vault: USDC limit for its buys, then `grant`. */
+  private async grantOrders(row: typeof schema.agents.$inferSelect): Promise<void> {
+    const jobs = JOBS[this.network];
+    const o = (row.settings as { orders?: OrdersInputs }).orders;
+    if (!jobs || !o) return;
+    if (grantLive(await readGrant(this.network, this.signer.address, row.evmAddress as Hex))) return;
+    const budgetUsd = (row.limits as { budgetUsd: number }).budgetUsd;
+    if (o.sides.includes("buy")) await this.approve(jobs.OrderVault.address, budgetUsd);
+    const sent = await this.signer.send(
+      {
+        address: jobs.OrderVault.address,
+        abi: orderVaultAbi,
+        functionName: "grant",
+        args: [row.evmAddress as Hex, usd(o.sizeUsd), 0n],
+      },
+      PRIORITY.admin,
+    );
+    if (sent.kind !== "mined" || !sent.success)
+      throw new Error(`${row.name}: OrderVault.grant ${sent.kind === "refused" ? sent.error : "reverted"}`);
+    console.log(`[house-agents:${this.network}] ${row.name}: grant set ${sent.hash}`);
+  }
+
+  /** The agents role's USDC limit for one of the job contracts, raised to at least `usdAmount`. */
+  private async approve(spender: Hex, usdAmount: number): Promise<void> {
+    const usdc = entityIdToEvmAddress(NETWORK_CONFIG[this.network].usdc) as Hex;
+    const allowed = (await publicClient(this.network).readContract({
+      address: usdc,
+      abi: erc20Abi,
+      functionName: "allowance",
+      args: [this.signer.address, spender],
+    })) as bigint;
+    if (allowed >= usd(usdAmount)) return;
+    const sent = await this.signer.send(
+      { address: usdc, abi: erc20Abi, functionName: "approve", args: [spender, usd(usdAmount)] },
+      PRIORITY.admin,
+    );
+    if (sent.kind !== "mined" || !sent.success)
+      throw new Error(`approve ${spender}: ${sent.kind === "refused" ? sent.error : "reverted"}`);
   }
 
   /** The House agents' shared spending limit to the vault, associating USDC with the agents role first if needed. */
