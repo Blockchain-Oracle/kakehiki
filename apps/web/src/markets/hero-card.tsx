@@ -31,6 +31,7 @@ export function HeroCard({
   line,
   visitor,
   faces,
+  stake,
 }: {
   series: SeriesNow;
   net: Network;
@@ -40,6 +41,8 @@ export function HeroCard({
   visitor: boolean;
   /** The live round's calls, as faces on its line. */
   faces?: readonly ChartFace[];
+  /** Passed on to Up and Down, so the ticket opens with this stake already in. */
+  stake?: number;
 }) {
   const clock = useClock();
   const { asset, cadence, live, spot } = series;
@@ -123,7 +126,7 @@ export function HeroCard({
         label={MARKETS.seeSeries(asset, cadenceLabel)}
       />
 
-      <SideButtons series={series} stop={blocked} size="hero" fix={fix} tour />
+      <SideButtons series={series} stop={blocked} size="hero" fix={fix} tour={!stake} stake={stake} />
       {blocked ? null : (
         <p className="text-body-3 text-neutral2 tabular-nums">
           <Parts parts={partsOf(line)} />

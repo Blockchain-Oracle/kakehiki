@@ -5,6 +5,7 @@ import {
   FileText,
   HandCoins,
   History,
+  Info,
   Landmark,
   type LucideIcon,
   ShieldCheck,
@@ -62,6 +63,12 @@ export const YOUR_PLACES: readonly Place[] = [
 
 /** The product menu's other links. */
 export const MENU_LINKS: readonly Place[] = [
+  {
+    href: "/welcome",
+    label: "About Kakehiki",
+    blurb: "What it is, the live round, the agents and where it runs on Hedera",
+    icon: Info,
+  },
   {
     href: "/house",
     label: "House",

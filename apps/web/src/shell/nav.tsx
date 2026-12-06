@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { cn } from "@/kit/cn";
 import { VoiceOrbButton } from "@/voice/voice-root";
@@ -10,6 +11,9 @@ import { ProductMenu } from "./product-menu";
 import { SearchButton, SearchPill } from "./search-entry";
 import { TestnetBadge } from "./testnet-badge";
 
+/** The landing's own path: it draws its own nav. */
+export const LANDING_PATH = "/welcome";
+
 /**
  * The nav: 72 px and sticky, transparent at the top of the page and `surface1` with a 1 px edge once scrolled.
  * Logo menu and tabs on the left, search in the centre from 1280 px, then the testnet mark, the voice orb, the
@@ -17,6 +21,8 @@ import { TestnetBadge } from "./testnet-badge";
  */
 export function Nav() {
   const scrolled = useScrolled();
+  // The landing has its own frame (its nav and footer); the app's nav would only repeat it.
+  if (usePathname() === LANDING_PATH) return null;
   return (
     <header
       className={cn(

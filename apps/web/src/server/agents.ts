@@ -688,3 +688,37 @@ export async function readThinkingPaid(agentId: string, limit = 14): Promise<Thi
     state: r.state,
   }));
 }
+
+export interface LiveAgent {
+  agent: AgentView;
+  last: DecisionView | null;
+}
+
+/**
+ * The live agents on a network with each one's newest decision, most recent first: the landing's "Agents calling now".
+ * One pass: `DISTINCT ON` keeps each agent's highest decision number.
+ */
+export async function readLiveAgents(net: Network, limit = 6): Promise<LiveAgent[]> {
+  const rows = await db()
+    .select()
+    .from(schema.agents)
+    .where(
+      and(eq(schema.agents.net, net), eq(schema.agents.state, "active"), isNull(schema.agents.deletedAt)),
+    );
+  if (rows.length === 0) return [];
+  const newest = await db()
+    .selectDistinctOn([schema.decisions.agentId])
+    .from(schema.decisions)
+    .where(
+      inArray(
+        schema.decisions.agentId,
+        rows.map((r) => r.id),
+      ),
+    )
+    .orderBy(schema.decisions.agentId, desc(schema.decisions.n));
+  const byAgent = new Map(newest.map((d) => [d.agentId, decisionView(d)]));
+  return rows
+    .map((row) => ({ agent: toView(row), last: byAgent.get(row.id) ?? null }))
+    .sort((a, b) => (b.last?.atMs ?? 0) - (a.last?.atMs ?? 0))
+    .slice(0, limit);
+}
