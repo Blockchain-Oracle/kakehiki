@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
+    "dev:archiver": "HEALTH_PORT=8081 tsx watch src/archiver.ts",
     "build": "node scripts/build.mjs",
     "start": "node --enable-source-maps dist/bundle/main.mjs",
-    "typecheck": "tsc --noEmit"
+    "start:archiver": "node --enable-source-maps dist/bundle/archiver.mjs",
+    "create-role": "tsx src/setup/create-role.ts",
+    "typecheck": "tsc --noEmit",
+    "top-up": "tsx src/setup/top-up.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "catalog:",
@@ -15,10 +19,12 @@
     "@kakehiki/core": "workspace:*",
     "@kakehiki/db": "workspace:*",
     "@kakehiki/hedera": "workspace:*",
+    "drizzle-orm": "catalog:",
     "openai": "catalog:",
     "pg-boss": "catalog:",
     "viem": "catalog:",
-    "ws": "catalog:"
+    "ws": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

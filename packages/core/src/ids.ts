@@ -9,3 +9,10 @@ export function entityIdToEvmAddress(id: EntityId): `0x${string}` {
   }
   return `0x${num.toString(16).padStart(40, "0")}`;
 }
+
+/** The entity id behind a long-zero EVM address (a token or contract's own address), or null for any other address. */
+export function evmAddressToEntityId(address: `0x${string}`): EntityId | null {
+  const hex = address.slice(2).toLowerCase();
+  if (hex.length !== 40 || !/^0{24}[0-9a-f]{16}$/.test(hex)) return null;
+  return `0.0.${Number.parseInt(hex.slice(24), 16)}` as EntityId;
+}

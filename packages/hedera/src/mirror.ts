@@ -1,0 +1,190 @@
+import { type EntityId, NETWORK_CONFIG, type Network } from "@kakehiki/core";
+import type { Hex } from "viem";
+import { z } from "zod";
+
+/**
+ * Mirror node REST reads (context/01-hedera-platform/networks-and-endpoints.md). The mirror trails consensus by a
+ * few seconds, so a read of something just created goes through `untilMirrored`.
+ */
+export async function mirrorGet<S extends z.ZodType>(
+  network: Network,
+  path: string,
+  schema: S,
+): Promise<z.infer<S> | null> {
+  const response = await fetch(`${NETWORK_CONFIG[network].mirrorUrl}/api/v1${path}`, {
+    headers: { accept: "application/json" },
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Mirror node ${path}: HTTP ${response.status}`);
+  return schema.parse(await response.json());
+}
+
+const entityId = z.string().regex(/^\d+\.\d+\.\d+$/) as unknown as z.ZodType<EntityId>;
+
+const callErrorSchema = z.object({
+  _status: z.object({ messages: z.array(z.object({ data: z.string().optional() })) }),
+});
+
+/**
+ * The revert data of a call as the mirror node's own EVM runs it, or null if it succeeds there. The relay's
+ * `eth_estimateGas` and `eth_call` answer a revert with `CONTRACT_REVERT_EXECUTED` and drop the data; this endpoint
+ * keeps it, so the contract's own error can be named.
+ */
+export async function mirrorRevertData(
+  network: Network,
+  call: { from: Hex; to: Hex; data: Hex },
+): Promise<Hex | null> {
+  const response = await fetch(`${NETWORK_CONFIG[network].mirrorUrl}/api/v1/contracts/call`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ ...call, estimate: false, block: "latest" }),
+  });
+  if (response.ok) return null;
+  const parsed = callErrorSchema.safeParse(await response.json().catch(() => null));
+  const data = parsed.success ? parsed.data._status.messages[0]?.data : undefined;
+  return data && /^0x[0-9a-fA-F]{8,}$/.test(data) ? (data as Hex) : null;
+}
+
+const contractResultSchema = z.object({
+  result: z.string(),
+  error_message: z.string().nullable().optional(),
+});
+
+/**
+ * What a mined transaction reverted with, from the mirror node's record of it (a receipt from the relay carries no
+ * revert data): the raw revert data, or the network's status when there is none; null if it succeeded.
+ */
+export async function minedRevertData(network: Network, hash: Hex): Promise<string | null> {
+  const record = await untilMirrored(`transaction ${hash}`, () =>
+    mirrorGet(network, `/contracts/results/${hash}`, contractResultSchema),
+  );
+  return record.result === "SUCCESS" ? null : record.error_message || record.result;
+}
+
+const contractSchema = z.object({ contract_id: entityId, evm_address: z.string() });
+
+/** The Hedera id (`0.0.x`) of the contract at an EVM address, or null while the mirror hasn't seen it. */
+export async function contractIdOf(network: Network, address: Hex): Promise<EntityId | null> {
+  const contract = await mirrorGet(network, `/contracts/${address}`, contractSchema);
+  return contract?.contract_id ?? null;
+}
+
+const accountSchema = z.object({
+  account: entityId,
+  evm_address: z.string().nullable(),
+  balance: z.object({ balance: z.number() }),
+});
+
+/** An account's EVM address and HBAR balance (tinybars), or null while the mirror hasn't seen it. */
+export async function accountInfo(
+  network: Network,
+  account: EntityId,
+): Promise<{ evmAddress: Hex | null; tinybars: number } | null> {
+  const found = await mirrorGet(network, `/accounts/${account}`, accountSchema);
+  if (!found) return null;
+  return {
+    evmAddress: (found.evm_address?.toLowerCase() as Hex | undefined) ?? null,
+    tinybars: found.balance.balance,
+  };
+}
+
+const tokenRelationshipsSchema = z.object({
+  tokens: z.array(
+    z.object({
+      token_id: entityId,
+      balance: z.number(),
+      automatic_association: z.boolean(),
+      freeze_status: z.string(),
+    }),
+  ),
+});
+
+export type TokenRelationship = z.infer<typeof tokenRelationshipsSchema>["tokens"][number];
+
+/** An account's or contract's relationship with one token, or null when it is not associated. */
+export async function tokenRelationship(
+  network: Network,
+  account: EntityId,
+  token: EntityId,
+): Promise<TokenRelationship | null> {
+  const page = await mirrorGet(
+    network,
+    `/accounts/${account}/tokens?token.id=${token}`,
+    tokenRelationshipsSchema,
+  );
+  return page?.tokens.find((t) => t.token_id === token) ?? null;
+}
+
+const rateSchema = z.object({ cent_equivalent: z.number().int(), hbar_equivalent: z.number().int() });
+const exchangeRateSchema = z.object({ current_rate: rateSchema, next_rate: rateSchema });
+
+/**
+ * Tinybars for a fee priced in tinycents, at the network's exchange rate (the rate contracts read on chain, updated
+ * hourly). Returns the larger of the current and next rate's answer, so a fee paid at the turn of the hour is still
+ * covered; the payer refunds what is left over.
+ */
+export async function tinycentsToTinybars(network: Network, tinycents: bigint): Promise<bigint> {
+  const rates = await mirrorGet(network, "/network/exchangerate", exchangeRateSchema);
+  if (!rates) throw new Error(`The ${network} mirror node has no exchange rate`);
+  const at = ({ cent_equivalent, hbar_equivalent }: z.infer<typeof rateSchema>) =>
+    (tinycents * BigInt(hbar_equivalent) + BigInt(cent_equivalent) - 1n) / BigInt(cent_equivalent);
+  const [current, next] = [at(rates.current_rate), at(rates.next_rate)];
+  // biome-ignore lint/complexity/useMathMinMax: Math.max throws on bigints
+  return current > next ? current : next;
+}
+
+/**
+ * Dollars per HBAR at the network's own exchange rate: the rate the network charges fees at (the fee schedule is in
+ * dollars), not HBAR's market price. A fee in HBAR times this is what the trade really cost in dollars.
+ */
+export async function networkUsdPerHbar(network: Network): Promise<number> {
+  const rates = await mirrorGet(network, "/network/exchangerate", exchangeRateSchema);
+  if (!rates) throw new Error(`The ${network} mirror node has no exchange rate`);
+  return rates.current_rate.cent_equivalent / rates.current_rate.hbar_equivalent / 100;
+}
+
+const transactionsSchema = z.object({
+  transactions: z.array(z.object({ consensus_timestamp: z.string(), result: z.string(), name: z.string() })),
+});
+const topicMessageSchema = z.object({ topic_id: entityId, sequence_number: z.number().int() });
+
+/**
+ * Where a topic message sent under `transactionId` landed: its sequence number, `"failed"` when the network took
+ * the transaction but refused it, or null when the mirror node has no such transaction (it never reached consensus).
+ */
+export async function topicMessageByTransaction(
+  network: Network,
+  topicId: EntityId,
+  transactionId: string,
+): Promise<number | "failed" | null> {
+  const [account, validStart] = transactionId.split("@");
+  if (!account || !validStart) throw new Error(`Not a transaction id: ${transactionId}`);
+  const found = await mirrorGet(
+    network,
+    `/transactions/${account}-${validStart.replace(".", "-")}`,
+    transactionsSchema,
+  );
+  const tx = found?.transactions.find((t) => t.name === "CONSENSUSSUBMITMESSAGE");
+  if (!tx) return null;
+  if (tx.result !== "SUCCESS") return "failed";
+  const message = await mirrorGet(network, `/topics/messages/${tx.consensus_timestamp}`, topicMessageSchema);
+  if (!message || message.topic_id !== topicId) return "failed";
+  return message.sequence_number;
+}
+
+/** Repeats `read` until it returns a value; fails after `timeoutMs`. */
+export async function untilMirrored<T>(
+  what: string,
+  read: () => Promise<T | null>,
+  timeoutMs = 60_000,
+  everyMs = 2_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await read();
+    if (value !== null) return value;
+    if (Date.now() > deadline)
+      throw new Error(`The mirror node still doesn't show ${what} after ${timeoutMs / 1000} s`);
+    await new Promise((resolve) => setTimeout(resolve, everyMs));
+  }
+}

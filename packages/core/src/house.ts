@@ -1,0 +1,98 @@
+/**
+ * The House agent's rules (A9, A10, D49): how it measures σ, widens its spread and holds new risk as its balance
+ * falls, keeps its own HBAR float, and, on testnet, keeps our pool at the oracle. The contracts bound every lever
+ * (`RoundBook.MIN_SIGMA_BPS`…`MAX_SIGMA_BPS`, `BASE_SPREAD`…`MAX_SPREAD`, `BASE_SKEW`…`MAX_SKEW`, `MAX_TILT`); these
+ * decide where inside the bounds.
+ * Every choice is written to the House's HCS topic before it acts.
+ */
+export const HOUSE_RULES = {
+  /** How often the House looks at σ, its spread, its hold and its float. */
+  everyS: 60,
+  sigma: {
+    /** σ is the standard deviation of the oracle's log returns over this window, annualised (the deploy's method). */
+    windowS: 3_600,
+    sampleS: 10,
+    /** Fewer returns than this (50 minutes of the window) and σ stays as it is. */
+    minSamples: 300,
+    /** σ changes on chain only when the measure is this far from it (relative), */
+    changeBps: 1_500,
+    /** and at most once per asset in this long. */
+    minIntervalS: 300,
+  },
+  /**
+   * The spread follows what the House has lost of its principal (NAV against principal). Each step's spread is the
+   * WAD fraction added to the fair price; the last step is `MAX_SPREAD`.
+   */
+  spreadSteps: [
+    { lossBps: 0, spread: 0.025 },
+    { lossBps: 500, spread: 0.04 },
+    { lossBps: 1_000, spread: 0.06 },
+    { lossBps: 1_500, spread: 0.08 },
+    { lossBps: 2_000, spread: 0.1 },
+  ],
+  /**
+   * The skew ceiling (what a side pays on top at its full exposure cap) follows the same loss of principal, from
+   * `BASE_SKEW` to `MAX_SKEW`; each step's value is a WAD fraction in whole millionths, as the contract keeps it.
+   */
+  skewSteps: [
+    { lossBps: 0, skew: 0.05 },
+    { lossBps: 500, skew: 0.06 },
+    { lossBps: 1_000, skew: 0.075 },
+    { lossBps: 1_500, skew: 0.09 },
+    { lossBps: 2_000, skew: 0.1 },
+  ],
+  /**
+   * One step steeper on an asset whose entries in the last hour leaned this far to one side (by stake), over at
+   * least this many entries: a crowd on one side is the risk the skew prices.
+   */
+  oneSided: { windowS: 3_600, minEntries: 6, share: 0.75 },
+  /**
+   * The next lane's tie tilt per series (D38): what a tie is worth to Up at the oracle's price, the feed's half step
+   * and σ (`quote.ts` `tieTilt`), within `RoundBook.MAX_TILT`. It follows σ and the price level, so the House resets
+   * it when the computed value is this far (WAD) from the chain's, from a price no older than `oracleMaxAgeS`.
+   */
+  tilt: { changeWad: 0.0025, oracleMaxAgeS: 10 },
+  /**
+   * An asset whose oracle is this far from a fresh Chainlink is in a fast market, where the oracle's lag costs the
+   * House most (spike.md #19): its spread goes one step wider.
+   */
+  fastMarketBps: 100,
+  hold: {
+    /** Hold new risk at this loss of principal (the vault's own floor stops it at 30%), */
+    lossBps: 2_500,
+    /** or this fall in NAV within 24 h (the vault's own breaker is 20%), */
+    drawdown24hBps: 1_500,
+    /** and take risk again only once back under these. */
+    resumeLossBps: 2_000,
+    resumeDrawdown24hBps: 1_000,
+  },
+  float: {
+    /** The House swaps USDC for HBAR when its float falls under this, */
+    lowHbar: 25,
+    /** up to this, */
+    targetHbar: 50,
+    /** and holds new risk when it is under this and can't refill: without HBAR it can't record prices or pay. */
+    criticalHbar: 5,
+    /** The least it accepts for its USDC, against the oracle's HBAR price. */
+    slippageBps: 100,
+  },
+  /**
+   * The least a gas-paid trade (a float swap or a pool trade) may move, in dollars. One costs ≈ $0.075 in gas
+   * (≈ 900,000 gas on SaucerSwap's router, measured 5 Dec) once the router holds a standing allowance. Under this it
+   * would buy less than about five times its own cost: swaps of $0.03–0.06 lost 0.5–1.2 HBAR each, net of their gas
+   * (House topic 0.0.11736078, 03:11–03:46 UTC), and drained the float they were meant to refill.
+   */
+  minTradeUsd: 0.4,
+  pool: {
+    /** Testnet only (A10): how often the House compares our pool with the oracle. */
+    everyS: 30,
+    /** It trades the pool back to the oracle when it is this far off, */
+    driftBps: 30,
+    /** and moves its position when the oracle is within this of an edge of the range. */
+    edgeBps: 300,
+    /** The new range: this far either side of the oracle (D48). */
+    rangeBps: 1_500,
+    /** A pool trade or a range move uses an oracle price no older than this; with an older one it waits. */
+    oracleMaxAgeS: 10,
+  },
+} as const;

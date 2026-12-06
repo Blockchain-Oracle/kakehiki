@@ -2,8 +2,26 @@
   "name": "@kakehiki/contracts",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "forge build",
-    "test": "forge test"
+    "test": "forge test",
+    "abis": "tsx scripts/abis.ts",
+    "typecheck": "tsc --noEmit -p scripts",
+    "deploy:testnet": "tsx scripts/deploy.ts --network testnet",
+    "deploy:mainnet": "tsx scripts/deploy.ts --network mainnet",
+    "set-house": "tsx scripts/set-house.ts",
+    "seed-vault": "tsx scripts/seed-vault.ts",
+    "seed-pool": "tsx scripts/seed-pool.ts",
+    "withdraw-vault": "tsx scripts/withdraw-vault.ts"
+  },
+  "devDependencies": {
+    "@kakehiki/core": "workspace:*",
+    "@kakehiki/hedera": "workspace:*",
+    "@types/node": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "viem": "catalog:",
+    "zod": "catalog:"
   }
 }

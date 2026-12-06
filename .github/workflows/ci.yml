@@ -18,6 +18,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # The contracts' parity tests read these fixtures; a change to quote.ts or market.ts must regenerate them.
+      - run: pnpm --filter @kakehiki/core fixtures
+      - run: git diff --exit-code -- packages/contracts/test/fixtures packages/contracts/config
 
   contracts:
     runs-on: ubuntu-latest
@@ -29,5 +32,17 @@ jobs:
         with:
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
-      - run: forge build
+      - run: forge fmt --check
+      # Fails when any contract is over the 24,576-byte runtime limit, which Hedera enforces as Ethereum does.
+      - run: forge build --sizes
+      - run: forge lint -D notes
       - run: forge test
+      # The app's ABIs come from this build; a contract change must regenerate them.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run abis
+      - run: git diff --exit-code -- ../core/src/abis.ts

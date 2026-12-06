@@ -8,26 +8,19 @@ export const cadenceEnum = pgEnum("cadence", Object.keys(CADENCES) as [keyof typ
 export const sideEnum = pgEnum("side", ["up", "down"]);
 export const laneEnum = pgEnum("lane", ["next", "live"]);
 
-/** Round and position states: product-fidelity/01-product.md §3. */
-export const roundStateEnum = pgEnum("round_state", [
-  "next",
-  "live",
-  "closing",
-  "ended",
-  "settled",
-  "voided",
-]);
-export const positionStateEnum = pgEnum("position_state", [
-  "requested",
+/** On-chain states (RoundBook): a round is open until settled or voided; a position is open until handled. */
+export const roundStatusEnum = pgEnum("round_status", ["open", "settled", "voided"]);
+/** `lost` is the one state not on chain: an open position on the losing side of a settled round. */
+export const positionStatusEnum = pgEnum("position_status", [
   "open",
-  "live",
-  "won_paid",
-  "won_to_collect",
-  "lost",
+  "paid",
+  "claimable",
   "refunded",
-  "not_filled",
-  "sold_back",
+  "sold",
+  "lost",
 ]);
+export const requestKindEnum = pgEnum("request_kind", ["entry", "sell"]);
+export const requestStatusEnum = pgEnum("request_status", ["pending", "filled", "not_filled", "expired"]);
 
 export const accountKindEnum = pgEnum("account_kind", ["test", "native", "evm"]);
 
@@ -37,6 +30,8 @@ export const agentKindEnum = pgEnum("agent_kind", [
   "order_manager",
   "liquidation_guardian",
   "treasury",
+  /** The House: the market's counterparty, run by us, an agent like the rest (A9). */
+  "house",
 ]);
 export const autonomyEnum = pgEnum("autonomy", ["watch", "ask", "auto"]);
 export const agentStateEnum = pgEnum("agent_state", [
@@ -73,3 +68,6 @@ export const flowStateEnum = pgEnum("flow_state", [
 ]);
 export const actorEnum = pgEnum("actor", ["person", "test_account", "agent", "house", "keeper"]);
 export const surfaceEnum = pgEnum("surface", ["web", "voice", "push", "api", "mcp", "worker"]);
+
+/** An HCS record's way out: written before it is sent, sent under one transaction id, confirmed with its sequence. */
+export const hcsRecordStateEnum = pgEnum("hcs_record_state", ["queued", "confirmed"]);

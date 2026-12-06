@@ -1,55 +1,128 @@
-import { NETWORKS } from "@kakehiki/core";
+/**
+ * The keeper process: on each network, the Supra feed (stored for charts and kept for proofs), the contract
+ * indexer, and, where the House account is configured, the House keeper and its void-sweep schedules; plus the
+ * market status (oracle age, Chainlink band, vault, breakers) and Coinbase candles. The archiver runs apart
+ * (src/archiver.ts) with its own key and its own feed.
+ */
+import { HOUSE_RULES, NETWORKS } from "@kakehiki/core";
 import { createDb, runMigrations, savePrices } from "@kakehiki/db";
+import { EvmSigner } from "@kakehiki/hedera";
+import { DecisionLog } from "./agents/decisions";
+import { Journal } from "./agents/journal";
+import { startIndexer } from "./chain/indexer";
 import { createHealthState, startHealthServer } from "./health";
-import { startPricePoller } from "./prices/poller";
+import { HouseAgent, houseAgentId } from "./house/agent";
+import { HOUSE_POLICY, Keeper } from "./keeper/keeper";
+import { SweepScheduler } from "./keeper/sweeps";
+import { every } from "./loop";
+import { checkRole, marketOf, roleFromEnv } from "./market";
+import { startCandles } from "./market/candles";
+import { MarketStatus } from "./market/status";
+import { startPriceFeed } from "./prices/feed";
+import { ProofStore } from "./prices/proof-store";
 import { proofToRows } from "./prices/rows";
 
-const LOG_EVERY_MS = 10_000;
+const KEEPER_EVERY_MS = 1_000;
+const HOUSE_EVERY_MS = HOUSE_RULES.everyS * 1000;
+const POOL_EVERY_MS = HOUSE_RULES.pool.everyS * 1000;
+const SWEEPS_EVERY_MS = 30_000;
+const STATUS_EVERY_MS = 5_000;
+const TINYBARS_PER_HBAR = 100_000_000;
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is not set");
 const { db, pool } = createDb(databaseUrl);
-await runMigrations(db);
+await runMigrations(db, pool);
 console.log("[worker] database migrated");
 
 const health = createHealthState();
 const stopHealth = startHealthServer(health, pool);
+const stops: (() => void)[] = [startCandles(db)];
+const closers: (() => void)[] = [];
 
-const lastLogged = new Map<string, number>();
-const savedSinceLog = new Map<string, number>();
+for (const network of NETWORKS) {
+  const store = new ProofStore();
+  stops.push(startPriceFeed(network, store, health, (proof) => savePrices(db, proofToRows(network, proof))));
 
-const stops = NETWORKS.map((network) =>
-  startPricePoller(network, {
-    async onProof(proof) {
-      const rows = proofToRows(network, proof);
-      const saved = await savePrices(db, rows);
-      savedSinceLog.set(network, (savedSinceLog.get(network) ?? 0) + saved);
-      if (rows.length > 0) {
-        health.lastObservedMs[network] = Math.max(...rows.map((row) => row.observedMs));
-      }
+  const market = marketOf(network);
+  const status = new MarketStatus(db, network, market, store);
+  stops.push(every(STATUS_EVERY_MS, () => status.tick()));
+  health.sections[`status:${network}`] = () => ({
+    version: market?.version ?? null,
+    lastError: status.lastError,
+  });
+  if (!market) {
+    console.log(`[worker:${network}] no deployment: prices and status only`);
+    continue;
+  }
 
-      const now = Date.now();
-      if (now - (lastLogged.get(network) ?? 0) < LOG_EVERY_MS) return;
-      lastLogged.set(network, now);
-      const line = rows
-        .map(
-          (row) =>
-            `${row.asset} ${Number(row.price) / 10 ** row.decimals} (${proof.receivedAtMs - row.observedMs} ms old)`,
-        )
-        .join(" · ");
-      console.log(`[prices:${network}] ${line} · ${savedSinceLog.get(network)} rows saved`);
-      savedSinceLog.set(network, 0);
-    },
-    onError(network, error) {
-      const message = error instanceof Error ? error.message : String(error);
-      health.lastError[network] = { atMs: Date.now(), message };
-      console.error(`[prices:${network}]`, message);
-    },
-  }),
-);
+  const role = roleFromEnv("HOUSE", network);
+  let keeper: Keeper | null = null;
+  const indexer = startIndexer(db, market, () => void keeper?.tick());
+  stops.push(indexer.stop);
+  health.sections[`indexer:${network}`] = () => indexer.health;
+
+  if (!role) {
+    console.warn(
+      `[worker:${network}] KAKEHIKI_HOUSE_${network.toUpperCase()}_* not set: indexing only, no keeper`,
+    );
+    continue;
+  }
+  const signer = new EvmSigner(network, role.privateKey);
+  const tinybars = await checkRole("House", role, signer.address);
+  console.log(
+    `[worker:${network}] House ${role.accountId} (${signer.address}) · ${(tinybars / TINYBARS_PER_HBAR).toFixed(2)} HBAR · ` +
+      `market ${market.version}`,
+  );
+  const house = new Keeper(db, market, role, signer, store, HOUSE_POLICY);
+  keeper = house;
+  stops.push(every(KEEPER_EVERY_MS, () => house.tick()));
+  health.sections[`keeper:${network}`] = () => ({
+    ...house.health,
+    account: role.accountId,
+    backlog: signer.backlog,
+  });
+
+  const sweeps = new SweepScheduler(db, market, role);
+  stops.push(every(SWEEPS_EVERY_MS, () => sweeps.tick()));
+  closers.push(() => sweeps.close());
+  health.sections[`sweeps:${network}`] = () => ({ lastError: sweeps.lastError });
+
+  // The House as an agent (A9): its choices go to its own HCS topic before it acts; without a topic it doesn't act.
+  if (!role.topicId) {
+    console.warn(
+      `[worker:${network}] KAKEHIKI_HOUSE_${network.toUpperCase()}_TOPIC not set: the House keeps, but doesn't price`,
+    );
+    continue;
+  }
+  const journal = new Journal(db, role, role.topicId);
+  closers.push(() => journal.close());
+  await journal
+    .flush()
+    .catch((error: unknown) =>
+      console.error(
+        `[house:${network}] records still queued:`,
+        error instanceof Error ? error.message : error,
+      ),
+    );
+  const agentId = await houseAgentId(db, role, signer.address);
+  const agent = new HouseAgent(
+    db,
+    market,
+    role,
+    signer,
+    store,
+    new DecisionLog(db, journal, agentId, role.accountId, network),
+  );
+  stops.push(every(HOUSE_EVERY_MS, () => agent.tick()));
+  // Our testnet pool has nobody else to keep it at the oracle (A10); mainnet uses SaucerSwap's own.
+  if (network === "testnet") stops.push(every(POOL_EVERY_MS, () => agent.poolTick()));
+  health.sections[`house:${network}`] = () => ({ ...agent.health, topic: role.topicId });
+}
 
 const shutdown = async () => {
   for (const stop of stops) stop();
+  for (const close of closers) close();
   await stopHealth();
   await pool.end();
   process.exit(0);
