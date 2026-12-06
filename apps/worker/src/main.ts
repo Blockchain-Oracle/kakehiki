@@ -17,6 +17,7 @@ import { createDb, savePrices } from "@kakehiki/db";
 import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
 import { Reconciler } from "./activity/reconciler";
+import { Away } from "./agents/away";
 import { DecisionLog } from "./agents/decisions";
 import { HouseAgents } from "./agents/house-agents";
 import { HouseGuardian } from "./agents/house-guardian";
@@ -64,6 +65,8 @@ const THINKING_EVERY_MS = 600_000;
 const POLICY_EVERY_MS = 10_000;
 /** Owners' cancel asks are carried out, and waiting treasury proposals read back, this often. */
 const TREASURY_EVERY_MS = 10_000;
+/** How often the away job looks for events to push (asks also go the moment they are raised). */
+const AWAY_EVERY_MS = 15_000;
 const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
 /** Each finished day of the House's books is posted to its topic on the first pass after it settles. */
 const TINYBARS_PER_HBAR = 100_000_000;
@@ -118,6 +121,10 @@ for (const network of NETWORKS) {
 
   // Agents (S03): published by the provisioner from the agents role (our operator pays each new account), live once
   // their owner's policy is on chain, run by the runner from their own sealed keys.
+  // Pushes for what happens while people are away (A1): every kind, whether or not this worker runs agents.
+  const pusher = new Pusher(db);
+  const away = new Away(db, network, pusher);
+  stops.push(every(AWAY_EVERY_MS, () => away.tick()));
   const agentsRole = roleFromEnv("AGENTS", network);
   if (agentsRole && hasMasterKey()) {
     const provisioner = new Provisioner(db, network, agentsRole, APP_URL);
@@ -127,17 +134,8 @@ for (const network of NETWORKS) {
     const houseAgents = new HouseAgents(db, network, market, agentsRole);
     stops.push(every(POLICY_EVERY_MS, () => houseAgents.tick()));
     const view = new MarketView(db, network, market);
-    const pusher = new Pusher(db);
     const runner = new AgentRunner(db, network, market, view, (ask) => {
-      void pusher
-        .send(ask.net, ask.owner, "asks", {
-          title: `${ask.name} wants to`,
-          body: ask.summary,
-          url: `/agents/${ask.agentId}`,
-          tag: `ask-${ask.askId}`,
-          ask: { agentId: ask.agentId, askId: ask.askId },
-        })
-        .catch((error: unknown) => console.error(`[push:${network}]`, error));
+      void away.ask(ask.askId).catch((error: unknown) => console.error(`[push:${network}]`, error));
     });
     stops.push(every(AGENTS_EVERY_MS, () => runner.tick()));
     const thinking = new ThinkingPayer(db, network, view);
@@ -151,6 +149,7 @@ for (const network of NETWORKS) {
       policy: watch.lastError,
       houseAgents: houseAgents.lastError,
       push: pusher.lastError,
+      away: { sent: away.sent, error: away.lastError },
       thinking: thinking.lastError,
       testReads: testReads.lastError,
     });
