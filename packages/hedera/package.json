@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hiero-ledger/proto": "catalog:",
     "@hiero-ledger/sdk": "catalog:",
     "@kakehiki/core": "workspace:*",
     "viem": "catalog:",

@@ -10,3 +10,4 @@ export * from "./saucerswap";
 export * from "./sdk";
 export * from "./signer";
 export * from "./supra";
+export * from "./treasury";
