@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { CreateAgent } from "@/agents/create-agent";
+import { CREATE } from "@/copy/agents";
+import { draftOf } from "@/server/agent-actions";
+import { agentRow } from "@/server/agents";
+
+export const metadata: Metadata = {
+  title: `${CREATE.title} · Kakehiki`,
+  description:
+    "Make an AI agent that reads the news and live prices and calls rounds for you, within limits Hedera enforces.",
+};
+
+type Search = Promise<{ copy?: string }>;
+
+/** Create agent; `?copy=<id>` fills it from that agent's kind, inputs and limits (A6), never its memory or picture. */
+export default async function NewAgentRoute({ searchParams }: { searchParams: Search }) {
+  const { copy } = await searchParams;
+  const source = copy ? await agentRow(copy).catch(() => null) : null;
+  return (
+    <main className="mx-auto w-full max-w-[1200px] px-4 pt-6 pb-24 sm:px-6 lg:pt-8">
+      <CreateAgent copy={source ? { draft: draftOf(source), name: source.name } : null} />
+    </main>
+  );
+}
