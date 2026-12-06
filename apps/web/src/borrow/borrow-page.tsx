@@ -5,7 +5,7 @@ import { agentFaceDataUri } from "@kakehiki/core/faces";
 import { HandCoins, Landmark, Minus, Plus, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Hex } from "viem";
 import { pictureUrl } from "@/agents/api";
 import { useClock } from "@/clock/use-clock";
@@ -58,6 +58,7 @@ export function BorrowPlace() {
   const view = useBorrow(network, owner);
   const snapshot = useAccountSnapshot(active);
   const [mode, setMode] = useState<BorrowMode | null>(null);
+  const seed = useVoiceSeed(view.data, active !== null, setMode);
 
   const data = view.data;
   const viewed = viewing
@@ -138,6 +139,7 @@ export function BorrowPlace() {
           account={active}
           network={network}
           snapshot={snapshot.data ?? null}
+          seed={seed}
         />
       ) : null}
     </div>
@@ -691,4 +693,38 @@ function Positions({ view, owner }: { view: BorrowView; owner: Hex | null }) {
       </div>
     </section>
   );
+}
+
+/**
+ * A voice card's link (`?do=repay&usd=3`, `?do=add&hbar=10`) opens the matching modal once the position has loaded,
+ * with the amounts heard filled in for the person to check and sign.
+ */
+function useVoiceSeed(
+  data: BorrowView | undefined,
+  connected: boolean,
+  open: (mode: BorrowMode) => void,
+): { usd: number | null; hbar: number | null; all: boolean } | null {
+  const params = useSearchParams();
+  const action = params.get("do");
+  const [seed] = useState(() => {
+    if (action !== "repay" && action !== "add") return null;
+    const num = (key: string) => {
+      const n = Number(params.get(key));
+      return Number.isFinite(n) && n > 0 && n < 1e7 ? n : null;
+    };
+    return {
+      mode: action as BorrowMode,
+      usd: num("usd"),
+      hbar: num("hbar"),
+      all: params.get("all") === "true",
+    };
+  });
+  const opened = useRef(false);
+  const hasPosition = !!data?.position && (data.position.collateralHbar > 0 || data.position.debtUsd > 0);
+  useEffect(() => {
+    if (!seed || opened.current || !connected || !data?.market || !hasPosition) return;
+    opened.current = true;
+    open(seed.mode);
+  }, [seed, connected, data, hasPosition, open]);
+  return seed;
 }

@@ -3,6 +3,7 @@
 import { type Autonomy, CONDITIONS, ERC8004_IDENTITY, SEASON, USDC_DECIMALS } from "@kakehiki/core";
 import { useQuery } from "@tanstack/react-query";
 import {
+  AudioLines,
   ChevronRight,
   Copy,
   MoreHorizontal,
@@ -18,6 +19,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { AGENTS, AUTONOMY_COPY, CREATE, DECISION, ENFORCER, HOME, KIND, STATE_COPY } from "@/copy/agents";
+import { VOICE_COPY } from "@/copy/voice";
 import { FlowStatus } from "@/flow/flow-status";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { formatUsd } from "@/format";
@@ -30,6 +32,8 @@ import { Segmented } from "@/kit/segmented";
 import { Modal } from "@/kit/sheet";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
 import { notify } from "@/shell/alerts";
+import { voiceActionDone } from "@/voice/cards";
+import { openVoiceFor } from "@/voice/voice-root";
 import { setSpendingLimit } from "@/wallet/account-actions";
 import { useConnections } from "@/wallet/active-account";
 import { useOwner } from "@/wallet/owner-session";
@@ -250,7 +254,9 @@ export function KindChip({ agent }: { agent: Pick<AgentView, "kind" | "isHouse">
 
 function Header({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
   const control = useAgentControl(agent.id, agent.net);
-  const [deleting, setDeleting] = useState(false);
+  const params = useSearchParams();
+  // A voice card's "Delete {name}" opens the same modal (`?do=delete`), with the name still to type.
+  const [deleting, setDeleting] = useState(() => params.get("do") === "delete");
   const deleted = agent.state === "deleted";
   const share = async () => {
     const url = `${window.location.origin}/agents/${agent.id}`;
@@ -312,6 +318,12 @@ function Header({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {!deleted ? (
+            <Button emphasis="secondary" size="small" onClick={() => openVoiceFor(agent.id)}>
+              <AudioLines aria-hidden />
+              {VOICE_COPY.talkTo(agent.name)}
+            </Button>
+          ) : null}
           <Button emphasis="tertiary" size="small" onClick={() => void share()}>
             <Share2 aria-hidden />
             {HOME.share}
@@ -347,7 +359,9 @@ function Header({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
           ) : null}
         </div>
       </div>
-      {deleting ? <DeleteModal agent={agent} onClose={() => setDeleting(false)} /> : null}
+      {deleting && isOwner && !deleted ? (
+        <DeleteModal agent={agent} onClose={() => setDeleting(false)} />
+      ) : null}
     </header>
   );
 }
@@ -1239,7 +1253,12 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
   const budget = useBudget(agent.id, agent.accountId !== null);
   const b = budget.data;
   const limits = agent.limits;
-  const [modal, setModal] = useState<"budget" | "limits" | "revoke" | null>(null);
+  const params = useSearchParams();
+  // A voice card's "Set {name}'s budget to $20" opens the budget modal with that amount (`?do=budget&usd=20`).
+  const seedUsd = params.get("do") === "budget" ? Number(params.get("usd")) || null : null;
+  const [modal, setModal] = useState<"budget" | "limits" | "revoke" | null>(() =>
+    params.get("do") === "budget" && isOwner ? "budget" : null,
+  );
   const rows: { label: string; value: string; who: (keyof typeof ENFORCER)[] }[] = [
     {
       label: HOME.rules.perTrade,
@@ -1367,7 +1386,7 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
         <BudgetModal
           agent={agent}
           kind={modal}
-          allowanceUsd={b.allowanceUsd}
+          allowanceUsd={modal === "budget" && seedUsd ? seedUsd : b.allowanceUsd}
           onClose={() => setModal(null)}
         />
       ) : null}
@@ -1464,6 +1483,10 @@ function BudgetModal({
         },
         { done: HOME.rules.budgetDone, failed: HOME.rules.failed },
       );
+      voiceActionDone("budget", {
+        state: end.phase === "done" ? "done" : "failed",
+        result: end.phase === "done" ? HOME.rules.budgetDone : HOME.rules.failed,
+      });
       if (end.phase === "done") onClose();
       return;
     }
@@ -1744,6 +1767,7 @@ function DeleteModal({ agent, onClose }: { agent: AgentView; onClose: () => void
     try {
       await deleteAgent(agent.id, typed);
       notify({ title: HOME.deleteModal.done(agent.name) });
+      voiceActionDone("delete", { result: HOME.deleteModal.done(agent.name) });
       onClose();
       router.refresh();
     } catch (e) {

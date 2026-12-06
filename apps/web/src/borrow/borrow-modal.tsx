@@ -12,10 +12,11 @@ import { Button, ButtonLink } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { Modal } from "@/kit/sheet";
 import { TokenLogo } from "@/kit/token-logo";
+import { voiceActionDone } from "@/voice/cards";
 import { allowToken, canReceive } from "@/wallet/account-actions";
 import type { ActiveAccount } from "@/wallet/active-account";
 import type { AccountSnapshot } from "@/wallet/mirror";
-import { signsNative } from "@/wallet/sign";
+import { hashscanTx, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
 import type { BorrowView } from "./api";
 import { HealthBar } from "./borrow-page";
@@ -65,6 +66,7 @@ export function BorrowModal({
   account,
   network,
   snapshot,
+  seed,
 }: {
   mode: BorrowMode;
   onClose: () => void;
@@ -72,15 +74,17 @@ export function BorrowModal({
   account: ActiveAccount;
   network: Network;
   snapshot: AccountSnapshot | null;
+  /** Amounts a voice card heard ("Repay three dollars"), filled in for the person to check and sign. */
+  seed?: { usd: number | null; hbar: number | null; all: boolean } | null;
 }) {
   const market = view.market;
   const queryClient = useQueryClient();
   const session = useWalletConnectSession();
   const hbarId = useId();
   const usdId = useId();
-  const [hbarText, setHbarText] = useState("");
-  const [usdText, setUsdText] = useState("");
-  const [repayAll, setRepayAll] = useState(false);
+  const [hbarText, setHbarText] = useState(seed?.hbar ? String(seed.hbar) : "");
+  const [usdText, setUsdText] = useState(seed?.usd && !seed.all ? String(seed.usd) : "");
+  const [repayAll, setRepayAll] = useState(seed?.all === true);
   const [run, setRun] = useState<{ steps: Step[]; at: number; done: boolean } | null>(null);
   const flow = useMoneyAction({ network, accountId: account.accountId, action: "borrow" });
   if (!market) return null;
@@ -233,6 +237,7 @@ export function BorrowModal({
   const sign = async () => {
     if (!holdings) return;
     const steps = stepsFor(mode, change, holdings, position);
+    let lastTx: string | null = null;
     for (let i = 0; i < steps.length; i++) {
       setRun({ steps, at: i, done: false });
       const step = steps[i] as Step;
@@ -246,9 +251,19 @@ export function BorrowModal({
         quietDone: !last,
         failed: M.failed,
       });
-      if (end.phase !== "done") return;
+      if (end.phase !== "done") {
+        if (mode === "repay" || mode === "add")
+          voiceActionDone(mode === "repay" ? "repay" : "top-up", { state: "failed", result: M.failed });
+        return;
+      }
+      lastTx = end.txId;
     }
     setRun({ steps, at: steps.length, done: true });
+    if (mode === "repay" || mode === "add")
+      voiceActionDone(mode === "repay" ? "repay" : "top-up", {
+        result: M.done[mode],
+        href: lastTx ? hashscanTx(network, lastTx) : null,
+      });
     // The relay answers reads from the mirror node, a few seconds behind consensus: read now and again shortly.
     void queryClient.invalidateQueries({ queryKey: ["borrow", network] });
     setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["borrow", network] }), MIRROR_LAG_MS);

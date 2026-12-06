@@ -100,8 +100,8 @@ function closedOn(
 }
 
 /**
- * The ticket's state, once per series page: the side, amount and lane chosen (a `?side=` and `?round=` link sets the
- * first two), the account's readiness, what the House can take, the checks as you type and the button's label. The
+ * The ticket's state, once per series page: the side, amount and lane chosen (a `?side=`, `?round=` and `?usd=` link sets
+ * them), the account's readiness, what the House can take, the checks as you type and the button's label. The
  * rail, the inline ticket and the phone sheet all draw from it, and the review reads it.
  */
 export function useTicket(input: {
@@ -122,7 +122,11 @@ export function useTicket(input: {
     const r = params.get("round");
     return r === "live" || r === "next" ? r : null;
   });
-  const [amountText, setAmountText] = useState("");
+  // A voice card's link carries the amount it heard (`?usd=`).
+  const [amountText, setAmountText] = useState(() => {
+    const usd = Number(params.get("usd"));
+    return Number.isFinite(usd) && usd > 0 && usd <= 1_000 ? String(usd) : "";
+  });
   const [reviewOpen, setReviewOpen] = useState(false);
 
   // Unchosen, the ticket follows the lane that takes calls now.

@@ -27,6 +27,7 @@ import { Modal } from "@/kit/sheet";
 import { TokenLogo } from "@/kit/token-logo";
 import { useOnline } from "@/live/online";
 import { notify } from "@/shell/alerts";
+import { voiceActionDone } from "@/voice/cards";
 import { allowUsdc, setSpendingLimit } from "@/wallet/account-actions";
 import { hashscanTx, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
@@ -453,6 +454,10 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
         external: { label: FLOW.onHashScan, url: hashscanTx(net, end.txId) },
         icon,
       });
+      voiceActionDone("call", {
+        result: REVIEW.called(sideName(hold.side), dollars(hold.stake), series.asset, window),
+        href: hashscanTx(net, end.txId),
+      });
       ticket.setAmountText("");
       return close();
     }
@@ -508,6 +513,10 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
         external: link,
         icon,
       });
+      voiceActionDone("call", {
+        result: REVIEW.called(side, dollars(end.cost), series.asset, w.window),
+        href: link?.url ?? null,
+      });
       if (here) ticket.setReviewOpen(false);
     } else {
       notify({
@@ -516,6 +525,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
         external: link,
         icon,
       });
+      voiceActionDone("call", { state: "failed", result: endCopy(end, w.stake), href: link?.url ?? null });
       if (here) setStage({ kind: "ended", end, txId: end.txHash ?? w.txId });
     }
   }, [watch.data, watching, net, series.asset, stage, ticket]);

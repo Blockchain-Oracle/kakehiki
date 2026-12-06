@@ -15,6 +15,7 @@ import { AccountAvatar } from "@/kit/account-avatar";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
+import { voiceActionDone } from "@/voice/cards";
 import { useOwner } from "@/wallet/owner-session";
 import { hashscanAt, hashscanTx } from "@/wallet/sign";
 import { askCancel, type ProposalView, type TreasuryView } from "./api";
@@ -65,6 +66,10 @@ export function useProposalActions(view: TreasuryView, p: ProposalView) {
       { done: P.signDone, failed: P.signFailed },
     );
     if (end.phase === "failed" && end.code === "SCHEDULE_ALREADY_EXECUTED") setNote(P.alreadyExecuted);
+    if (end.phase === "done")
+      voiceActionDone("treasury-sign", { result: P.signDone, href: hashscanTx(network, end.txId) });
+    else if (end.phase === "failed")
+      voiceActionDone("treasury-sign", { state: "failed", result: P.signFailed });
     refresh();
     // The mirror shows the signature a few seconds after consensus.
     setTimeout(refresh, 4_000);
