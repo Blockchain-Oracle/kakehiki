@@ -156,6 +156,8 @@ export const AGENTS = {
     },
   },
   brierHint: "Brier score of its stated chances: lower is better calibrated",
+  noCallsYet:
+    "None of these agents has called a round in this window: each held, with its reason on Hedera. Open one to read why; return and calibration count from its first call.",
   unranked: (min: number, n: number) => `Ranked after ${min} decisions · ${n} so far`,
   unrankedHeading: (min: number) => `Not ranked yet · ranked after ${min} decisions`,
   kindSoon: (kind: string) =>
@@ -662,6 +664,9 @@ export const HOME = {
   calls: {
     empty: "No calls yet",
     emptyBody: "When it calls a round, the call shows here with its result.",
+    heldBody: (n: number) =>
+      `It has held ${n === 1 ? "once" : `${n} times`} so far, each time with its reason on Hedera. When it calls a round, the call shows here with its result.`,
+    toDecisions: "Read why it held →",
   },
   identity: {
     account: "Hedera account",

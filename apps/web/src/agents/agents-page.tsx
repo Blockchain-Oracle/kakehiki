@@ -255,6 +255,9 @@ function Leaderboard({
             </ol>
           ) : null}
           {ranked.length > 0 ? <BoardTable rows={ranked} mine={mine} /> : null}
+          {kind === "news_trader" && rows.every((r) => r.stats.calls === 0) ? (
+            <p className="max-w-[640px] text-body-3 text-neutral2">{AGENTS.noCallsYet}</p>
+          ) : null}
           {unranked.length > 0 ? (
             <section className="flex flex-col gap-2">
               <h2 className="text-body-3 text-neutral2">

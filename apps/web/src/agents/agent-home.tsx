@@ -212,7 +212,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
             <Rules agent={agent} isOwner={isOwner} />
           )
         ) : null}
-        {tab === "calls" ? <Calls agent={agent} /> : null}
+        {tab === "calls" ? <Calls agent={agent} held={stats?.held ?? 0} /> : null}
         {tab === "buys" ? <BuysTab agent={agent} isOwner={isOwner} /> : null}
         {tab === "orders" ? <OrdersTab agent={agent} isOwner={isOwner} /> : null}
         {tab === "loan" ? <GuardianTab agent={agent} isOwner={isOwner} /> : null}
@@ -1618,7 +1618,7 @@ function BudgetModal({
   );
 }
 
-function Calls({ agent }: { agent: AgentView }) {
+function Calls({ agent, held }: { agent: AgentView; held: number }) {
   const clock = useClock();
   const query = useQuery({
     queryKey: ["agent", agent.id, "calls"],
@@ -1647,7 +1647,26 @@ function Calls({ agent }: { agent: AgentView }) {
   if (query.isPending) return <RowsSkeleton label={HOME.tabs.calls} />;
   if (query.isError) return <RetryNote text={HOME.tabs.calls} onRetry={() => void query.refetch()} />;
   const calls = query.data.calls;
-  if (calls.length === 0) return <EmptyNote title={HOME.calls.empty} body={HOME.calls.emptyBody} />;
+  if (calls.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <EmptyNote
+          className="self-stretch"
+          title={HOME.calls.empty}
+          body={held > 0 ? HOME.calls.heldBody(held) : HOME.calls.emptyBody}
+        />
+        {held > 0 ? (
+          <Link
+            href={`/agents/${agent.id}?tab=decisions`}
+            scroll={false}
+            className="text-body-3 text-accent1 hover:underline focus-visible:underline"
+          >
+            {HOME.calls.toDecisions}
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <ol className="flex flex-col">
       {calls.map((c) => {
