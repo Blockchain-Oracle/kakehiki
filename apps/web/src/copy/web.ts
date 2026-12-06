@@ -302,7 +302,15 @@ export const FLOW = {
 export const PORTFOLIO = {
   title: "Portfolio",
   line: "What you hold, and everything you sent, allowed and called",
-  tabs: { overview: "Overview", calls: "Calls", orders: "Orders", activity: "Activity" },
+  tabs: { overview: "Overview", calls: "Calls", borrow: "Borrow", orders: "Orders", activity: "Activity" },
+  borrow: {
+    manage: "Manage on Borrow",
+    empty: "No loan on this network",
+    emptyBody:
+      "Borrow USDC against your HBAR on the Borrow page; your position, its guardian and its history show here.",
+    open: "Borrow",
+    readFailed: "Couldn't read your loan from Morpho",
+  },
   totalValue: "Total value",
   tokens: "Tokens",
   columns: { token: "Token", amount: "Amount", value: "Value" },

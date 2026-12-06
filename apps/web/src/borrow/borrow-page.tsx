@@ -384,7 +384,7 @@ function EmptyCard({
   );
 }
 
-function GuardianCard({
+export function GuardianCard({
   view,
   network,
   hasDebt,
