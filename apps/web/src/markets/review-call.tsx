@@ -9,7 +9,7 @@ import {
   NETWORK_NAMES,
   SPENDING_LIMIT,
 } from "@kakehiki/core";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Timer, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Clock } from "@/clock/clock";
@@ -28,7 +28,7 @@ import { TokenLogo } from "@/kit/token-logo";
 import { useOnline } from "@/live/online";
 import { notify } from "@/shell/alerts";
 import { voiceActionDone } from "@/voice/cards";
-import { allowUsdc, setSpendingLimit } from "@/wallet/account-actions";
+import { allowUsdc, readSpendingLimit, setSpendingLimit } from "@/wallet/account-actions";
 import { hashscanTx, signsNative } from "@/wallet/sign";
 import { useWalletConnectSession } from "@/wallet/WalletProvider";
 import { AssetLogo } from "./asset-logo";
@@ -187,6 +187,7 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
     },
   });
   const accountId = account?.accountId ?? null;
+  const queryClient = useQueryClient();
   const allowFlow = useMoneyAction({ network: net, accountId, action: "allow-usdc" });
   const limitFlow = useMoneyAction({ network: net, accountId, action: "spending-limit" });
   const callFlow = useMoneyAction({ network: net, accountId, action: "call" });
@@ -382,6 +383,17 @@ export function ReviewCall({ ticket }: { ticket: TicketState }) {
         { done: SPENDING.done(usdcAmount(limitUnits)), failed: SPENDING.failed },
       );
       if (end.phase !== "done") return setStage({ kind: "stopped", step: "limit" });
+      // The dry run and the limit read both go through the mirror node, a few seconds behind consensus: wait until it
+      // shows the new limit, so the dry run doesn't refuse a call the limit now covers and Try again doesn't ask for
+      // the limit a second time (6 Dec 16:16 UTC: refused with no reason, then a second approval on Try again).
+      if (accountId) {
+        const stake = hold.stake;
+        const seen = await untilFound(async () => {
+          const units = await readSpendingLimit(net, accountId as EntityId);
+          return units >= stake ? units : null;
+        });
+        queryClient.setQueryData(["allowance", net, accountId], seen ?? limitUnits);
+      }
     }
 
     setStage({ kind: "running", step: "call" });

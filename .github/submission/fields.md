@@ -30,7 +30,7 @@ The other side of every call is the House: a vault run by its own agent, with it
 
 **One decision, end to end.** On 6 Dec HBAR fell 1.8% in an hour and the House's loan reached health 1.55, under its guardian's 1.60 trigger. The guardian decided to repay $0.06 of USDC, five limits passed, decision record #1 reached consensus on topic 0.0.11755525, and only then did it call `MorphoGuardian.repayFor` from its own account; execution record #2 names that transaction.
 
-**Try it with no wallet:** https://kakehiki.xyz/demo?judge=ethglobal-48fa35 makes a real Testnet account in your browser, funded with test HBAR and USDC. HashPack, Kabila, MetaMask and any WalletConnect wallet work too.
+**Try it with no wallet:** https://kakehiki.xyz/demo makes a real Testnet account in your browser, funded with test HBAR and USDC. HashPack, Kabila, MetaMask and any WalletConnect wallet work too.
 
 - App: https://kakehiki.xyz
 - Every feature with its newest transactions: https://kakehiki.xyz/demo
@@ -56,7 +56,7 @@ The other side of every call is the House: a vault run by its own agent, with it
 | Field | Value |
 |---|---|
 | GitHub repository | https://github.com/Blockchain-Oracle/kakehiki (make it public before submitting) |
-| Live demo | https://kakehiki.xyz/demo?judge=ethglobal-48fa35 |
+| Live demo | https://kakehiki.xyz/demo |
 | Demo video | Abu's recording, 2–4 minutes, from `spec/demo/2026-12-06-kakehiki-demo-script.md`, uploaded as a file on the project page (the organisers: cloud recording, YouTube or similar links "will not work") |
 
 ## Images
