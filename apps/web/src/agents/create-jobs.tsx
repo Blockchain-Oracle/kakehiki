@@ -6,6 +6,7 @@
  * picks these by kind; the form pieces are the same as the News trader's.
  */
 import {
+  AGENT_FLOAT,
   type AgentDraft,
   type EntityId,
   JOBS,
@@ -639,7 +640,7 @@ export function OrdersBudgetStep({
                 React.ReactNode,
               ][])
             : []),
-          [CREATE.budget.fees, CREATE.budget.feesValue(8)],
+          [CREATE.budget.fees, CREATE.budget.feesValue(AGENT_FLOAT.startHbar)],
         ]}
         can={ORDERS_COPY.budget.canItems}
         never={ORDERS_COPY.budget.neverItems}

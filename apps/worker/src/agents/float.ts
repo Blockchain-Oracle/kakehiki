@@ -1,5 +1,5 @@
 import { Hbar, HbarUnit, PrivateKey, TransferTransaction } from "@hiero-ledger/sdk";
-import { AGENT_FLOAT, type EntityId, type Network } from "@kakehiki/core";
+import { type EntityId, floatOf, type Network } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
 import { accountInfo } from "@kakehiki/hedera";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -40,9 +40,10 @@ export async function topUpFloats(
   for (const row of rows) {
     const settings = row.settings as { floatTopUpAt?: number };
     if (nowMs - (settings.floatTopUpAt ?? 0) < ONCE_PER_MS) continue;
+    const float = floatOf(row.kind);
     const info = await accountInfo(network, row.accountId as EntityId).catch(() => null);
-    if (!info || info.tinybars >= AGENT_FLOAT.topUpBelowHbar * TINYBARS) continue;
-    const tinybars = Math.round(AGENT_FLOAT.topUpToHbar * TINYBARS - info.tinybars);
+    if (!info || info.tinybars >= float.topUpBelowHbar * TINYBARS) continue;
+    const tinybars = Math.round(float.topUpToHbar * TINYBARS - info.tinybars);
     const key = PrivateKey.fromStringECDSA(payer.privateKey.replace(/^0x/, ""));
     const client = agentClient(network, payer.accountId as EntityId, key);
     try {

@@ -11,11 +11,11 @@ import {
   TransactionId,
 } from "@hiero-ledger/sdk";
 import {
-  AGENT_FLOAT,
   type EntityId,
   ERC8004_IDENTITY,
   entityIdToEvmAddress,
   erc8004IdentityAbi,
+  floatOf,
   type Network,
 } from "@kakehiki/core";
 import { agentFaceSvg } from "@kakehiki/core/faces";
@@ -173,7 +173,7 @@ export class Provisioner {
           await this.note(row.id, { accountTxId: id.toString(), ownerKeyInThreshold: owner !== null });
           const tx = new AccountCreateTransaction()
             .setTransactionId(id)
-            .setInitialBalance(new Hbar(AGENT_FLOAT.startHbar))
+            .setInitialBalance(new Hbar(floatOf(row.kind).startHbar))
             .setAccountMemo(`kakehiki agent ${row.name}`.slice(0, 100));
           if (owner) tx.setKeyWithoutAlias(KeyList.of(key.publicKey, owner).setThreshold(1));
           else tx.setKeyWithoutAlias(key.publicKey);

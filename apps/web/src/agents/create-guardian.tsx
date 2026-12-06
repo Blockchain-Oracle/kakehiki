@@ -11,6 +11,7 @@ import {
   BORROW_RULES,
   collateralToTarget,
   GUARDIAN,
+  GUARDIAN_FLOAT,
   NEWS_SOURCES,
   type Network,
   repayToTarget,
@@ -361,7 +362,7 @@ export function GuardianBudgetStep({
             G.budget.guard,
             G.budget.guardValue(h2(g.trigger), h2(g.target), formatUsd(limits.perTradeUsd), ends),
           ],
-          [CREATE.budget.fees, CREATE.budget.feesValue(8)],
+          [CREATE.budget.fees, CREATE.budget.feesGuardian(GUARDIAN_FLOAT.startHbar)],
         ]}
         can={G.budget.canItems}
         never={G.budget.neverItems}

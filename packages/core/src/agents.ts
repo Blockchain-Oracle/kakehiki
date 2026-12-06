@@ -106,6 +106,28 @@ export const AGENT_FLOAT = {
   minToActHbar: 0.6,
 } as const;
 
+/**
+ * A Liquidation guardian spends only when it rescues: one `repayFor` or `topUpFor` (≈ 0.1 HBAR at its estimated gas)
+ * and its two HCS records, ≈ 0.15 HBAR measured on testnet. Its watching is reads, which cost nothing, so it starts
+ * with enough for about a dozen rescues, more than its budget allows at the default size per action.
+ */
+export const GUARDIAN_FLOAT = {
+  startHbar: 2.5,
+  topUpBelowHbar: 1.2,
+  topUpToHbar: 2.5,
+  perRescueHbar: 0.15,
+} as const;
+
+/** The HBAR float an agent of this kind starts with and is topped up to. */
+export function floatOf(kind: string): {
+  startHbar: number;
+  topUpBelowHbar: number;
+  topUpToHbar: number;
+  minToActHbar: number;
+} {
+  return kind === "liquidation_guardian" ? { ...AGENT_FLOAT, ...GUARDIAN_FLOAT } : AGENT_FLOAT;
+}
+
 /** The News trader's inputs and their defaults (flows/agents.md §5). */
 export const NEWS_TRADER = {
   defaultAssets: ["BTC", "ETH"] as Asset[],

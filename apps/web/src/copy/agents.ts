@@ -2,7 +2,7 @@
  * Every word on the agent screens (flows/agents.md, surfaces/web.md §Agents, §Agent home, §Decision page, §Create
  * agent). Plain, in the owner's terms: what it does, who enforces each limit, what was sent.
  */
-import type { AgentKind, Autonomy } from "@kakehiki/core";
+import { AGENT_FLOAT, type AgentKind, type Autonomy, GUARDIAN_FLOAT } from "@kakehiki/core";
 
 export const KIND: Record<AgentKind | "house", { name: string; line: string }> = {
   news_trader: { name: "News trader", line: "Reads headlines and live prices, calls rounds" },
@@ -251,6 +251,8 @@ export const CREATE = {
     ],
     fees: "HBAR for its fees",
     feesValue: (hbar: number) => `${hbar} HBAR from Kakehiki · about a week of decisions and calls`,
+    feesGuardian: (hbar: number) =>
+      `${hbar} HBAR from Kakehiki · about ${Math.floor((hbar - AGENT_FLOAT.minToActHbar) / GUARDIAN_FLOAT.perRescueHbar)} rescues with both records; watching costs nothing`,
   },
   test: {
     title: "Run it once on live data",
