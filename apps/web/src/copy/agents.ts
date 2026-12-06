@@ -504,6 +504,14 @@ export const HOME = {
   } as Record<string, string>,
   callEntered: "Entered",
   callPaid: "Paid",
+  /** The House on its own agent page: no season or calls of its own, so what it does and its counts instead. */
+  houseOverview: {
+    title: "What the House does",
+    body: "It takes the other side of every call, tunes each series' prices and keeps Kakehiki's pool on the oracle price, each change on its topic before it acts. Its capital, limits, exposure and every payout are on the House page.",
+    acted: "Acted",
+    held: "Held or blocked",
+    open: "Open the House page",
+  },
   stats: {
     result: "Season result",
     ret: "Return",

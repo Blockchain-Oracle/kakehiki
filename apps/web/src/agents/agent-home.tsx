@@ -149,7 +149,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
   return (
     <div className="flex flex-col gap-6">
       <Header agent={agent} isOwner={isOwner} />
-      <StatusLine agent={agent} />
+      <StatusLine agent={agent} lastActiveMs={stats?.lastActiveMs ?? null} />
       {canSignIn ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-20 bg-surface2 p-4">
           <p className="text-body-3 text-neutral1">{HOME.signIn}</p>
@@ -238,13 +238,16 @@ export function StatePill({ state }: { state: string }) {
   );
 }
 
+/** The House's own agent row: its kind is "house" in the table, outside the kinds people make. */
+const isHouseItself = (agent: Pick<AgentView, "kind">) => (agent.kind as string) === "house";
+
 export function KindChip({ agent }: { agent: Pick<AgentView, "kind" | "isHouse"> }) {
   return (
     <span className="inline-flex items-center gap-1">
       <span className="rounded-8 bg-surface2 px-1.5 py-0.5 text-button-4 text-neutral2">
         {KIND[agent.kind].name}
       </span>
-      {agent.isHouse ? (
+      {agent.isHouse && !isHouseItself(agent) ? (
         <span className="rounded-8 bg-accent2 px-1.5 py-0.5 text-button-4 text-accent1-ink">
           {AGENTS.house}
         </span>
@@ -423,7 +426,7 @@ function toastRefusal(error: unknown) {
   notify({ title: HOME.refused[code] ?? HOME.refused.unavailable });
 }
 
-function StatusLine({ agent }: { agent: AgentView }) {
+function StatusLine({ agent, lastActiveMs }: { agent: AgentView; lastActiveMs: number | null }) {
   const clock = useClock();
   let line: string;
   if (agent.state === "publishing")
@@ -431,9 +434,10 @@ function StatusLine({ agent }: { agent: AgentView }) {
       Math.min(agent.publishStep + 1, PUBLISH_STEPS_COUNT),
       PUBLISH_STEPS_COUNT,
     );
-  else if (agent.state === "active")
-    line = agent.lastCheckMs ? AGENTS.status.active(ago(agent.lastCheckMs)) : AGENTS.status.activeNew;
-  else if (agent.state === "paused") line = AGENTS.status.paused;
+  else if (agent.state === "active") {
+    const checked = agent.lastCheckMs ?? (isHouseItself(agent) ? lastActiveMs : null);
+    line = checked ? AGENTS.status.active(ago(checked)) : AGENTS.status.activeNew;
+  } else if (agent.state === "paused") line = AGENTS.status.paused;
   else if (agent.state === "stopped")
     line =
       agent.stoppedWhy === "deleting"
@@ -539,6 +543,28 @@ export function AskCard({
   );
 }
 
+/** The House's own agent page: what it does, its decision counts, and the House page for its money (D46). */
+function HouseOverview({ stats }: { stats: AgentAnswer["stats"] | null }) {
+  const c = HOME.houseOverview;
+  return (
+    <div className="flex flex-col gap-4 rounded-20 border border-surface3 p-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-subheading-1">{c.title}</h2>
+        <p className="max-w-[70ch] text-body-2 text-neutral2">{c.body}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <Stat label={HOME.stats.decisions} value={String(stats?.decisions ?? 0)} />
+        <Stat label={c.acted} value={String(stats?.acted ?? 0)} />
+        <Stat label={c.held} value={String((stats?.held ?? 0) + (stats?.blocked ?? 0))} />
+      </div>
+      <ButtonLink href="/house" emphasis="secondary" size="small" className="w-fit">
+        {c.open}
+        <ChevronRight aria-hidden />
+      </ButtonLink>
+    </div>
+  );
+}
+
 function Stat({
   label,
   value,
@@ -612,6 +638,7 @@ function Overview({
   const control = useAgentControl(agent.id, agent.net);
   const [confirmAuto, setConfirmAuto] = useState(false);
   const s = stats;
+  const house = isHouseItself(agent);
   const setAutonomy = (next: Autonomy) => {
     if (next === "auto") {
       setConfirmAuto(true);
@@ -627,11 +654,13 @@ function Overview({
         <TreasuryOverview agent={agent} stats={s ?? null} />
       ) : isJobAgent(agent) ? (
         <JobOverview agent={agent} stats={s ?? null} />
+      ) : house ? (
+        <HouseOverview stats={s ?? null} />
       ) : null}
       <div
         className={cn(
           "flex flex-col gap-3 rounded-20 border border-surface3 p-5",
-          isJobAgent(agent) && "hidden",
+          (isJobAgent(agent) || house) && "hidden",
         )}
       >
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -652,7 +681,7 @@ function Overview({
           <Sparkline points={s?.spark ?? [0, 0]} className="h-16 w-48" />
         </div>
       </div>
-      <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4", isJobAgent(agent) && "hidden")}>
+      <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4", (isJobAgent(agent) || house) && "hidden")}>
         <Stat
           label={HOME.stats.brier}
           value={s?.brier === null || !s ? "–" : s.brier.toFixed(3)}
@@ -664,7 +693,7 @@ function Overview({
         <Stat label={HOME.stats.calls} value={`${s?.won ?? 0}/${s?.resolved ?? 0}`} hint="won / resolved" />
         <Stat label={HOME.stats.thinking} value={`$${(s?.thinkingUsd ?? 0).toFixed(3)}`} />
       </div>
-      {s && !s.ranked ? (
+      {s && !s.ranked && !house ? (
         <p className="text-body-3 text-neutral2">{AGENTS.unranked(SEASON.minDecisionsToRank, s.decisions)}</p>
       ) : null}
       {isOwner && agent.state !== "deleted" ? (
@@ -709,7 +738,7 @@ function Overview({
         </div>
       ) : null}
       {isOwner || agent.isHouse ? <AskAgentCard agent={agent} /> : null}
-      <ThinkingPaidCard agent={agent} rows={thinking} />
+      {house ? null : <ThinkingPaidCard agent={agent} rows={thinking} />}
       <Modal
         open={confirmAuto}
         onOpenChange={setConfirmAuto}
