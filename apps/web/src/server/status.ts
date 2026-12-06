@@ -1,0 +1,303 @@
+import { currentDeployment, type Network } from "@kakehiki/core";
+import { latestPrices, readFunderStatus, readMarketStatus, schema } from "@kakehiki/db";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { MCP_URL } from "./api-v1";
+import { db } from "./db";
+
+/**
+ * The Status page (S10 row 4, D62's Decision 3): each service's last sign of life, read from a row it already writes,
+ * judged against that service's own rhythm. Nothing here pings the worker: Status shows the same truth the product
+ * runs on, so a stopped service turns amber, then red, on its own.
+ */
+export type ServiceState = "ok" | "slow" | "down" | "off" | "unknown";
+export type ServiceId =
+  | "prices"
+  | "house"
+  | "settlement"
+  | "archive"
+  | "agents"
+  | "funder"
+  | "push"
+  | "api"
+  | "mcp";
+
+export interface ServiceStatus {
+  id: ServiceId;
+  state: ServiceState;
+  /** Its newest sign of life (a stored price, a status write, a settled round…), when there is one. */
+  lastMs: number | null;
+  /** Numbers the line under it needs: ages, counts, a version. */
+  facts: Record<string, string | number | null>;
+}
+
+export interface StatusReport {
+  net: Network;
+  /** False until the network has a market deployed: its market services say Not running. */
+  live: boolean;
+  atMs: number;
+  services: ServiceStatus[];
+}
+
+/** Each service's rhythm: amber after `slow`, red after `down` (ms since its last sign of life). */
+export const RHYTHM = {
+  // The ticket's own stale line: a price older than 5 s is shown as old, past 8 s calls stop (model.ts).
+  prices: { slow: 5_000, down: 8_000 },
+  // The worker writes market status every 5 s.
+  house: { slow: 15_000, down: 60_000 },
+  // A round is final 30 s after its end; settling it takes a transaction or two.
+  settlementGrace: 90_000,
+  settlementDown: 5 * 60_000,
+  // Each live agent is woken every 60 s.
+  agents: { slow: 3 * 60_000, down: 10 * 60_000 },
+  // The funder writes its stock every second.
+  funder: { slow: 60_000, down: 120_000 },
+  // Boundaries come every 5 minutes; the archiver keeps each within seconds of it.
+  boundaryMs: 5 * 60_000,
+  archiveGrace: 30_000,
+} as const;
+
+const READ_MS = 2_500;
+
+function byAge(ageMs: number, rhythm: { slow: number; down: number }): ServiceState {
+  return ageMs > rhythm.down ? "down" : ageMs > rhythm.slow ? "slow" : "ok";
+}
+
+async function bounded<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("status read timed out")), READ_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function mcpHealth(): Promise<{ ok: boolean; version: string | null; ms: number }> {
+  const started = Date.now();
+  try {
+    const res = await fetch(new URL("/health", MCP_URL), {
+      signal: AbortSignal.timeout(READ_MS),
+      cache: "no-store",
+    });
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; version?: string };
+    return { ok: res.ok && body.ok === true, version: body.version ?? null, ms: Date.now() - started };
+  } catch {
+    return { ok: false, version: null, ms: Date.now() - started };
+  }
+}
+
+/** A read that failed or ran out of time: its service says Unknown, the rest still answer. */
+const FAILED = Symbol("failed");
+type Read<T> = T | typeof FAILED;
+
+async function part<T>(name: string, read: () => Promise<T>): Promise<Read<T>> {
+  try {
+    return await bounded(read());
+  } catch (error) {
+    console.error(`status: ${name} read failed`, error);
+    return FAILED;
+  }
+}
+
+const ok = <T>(read: Read<T>): read is T => read !== FAILED;
+
+/** A page read slower than this makes App and API Slow. */
+const API_SLOW_MS = 1_500;
+
+/**
+ * Every service on a network, as of now. Each one reads on its own, so a table that can't be read makes only its
+ * service Unknown (never green), and the rest still answer.
+ */
+export async function readStatus(net: Network, nowMs = Date.now()): Promise<StatusReport> {
+  const version = currentDeployment(net)?.version ?? null;
+  const live = version !== null;
+  const database = (() => {
+    try {
+      return db();
+    } catch (error) {
+      console.error("status: no database", error);
+      return null;
+    }
+  })();
+  const query = <T>(name: string, read: (d: NonNullable<typeof database>) => Promise<T>) =>
+    database ? part(name, () => read(database)) : Promise.resolve(FAILED);
+
+  const started = Date.now();
+  const [prices, market, funder, overdue, settled, archive, agents, push, mcp] = await Promise.all([
+    query("prices", (d) => latestPrices(d, net)),
+    query("market", (d) => readMarketStatus(d, net)),
+    query("funder", (d) => readFunderStatus(d, net)),
+    query("overdue", (d) =>
+      version
+        ? d
+            .select({
+              n: sql<number>`count(*)::int`,
+              oldest: sql<number | null>`min(${schema.rounds.endMs})`,
+            })
+            .from(schema.rounds)
+            .where(
+              and(
+                eq(schema.rounds.net, net),
+                eq(schema.rounds.version, version),
+                eq(schema.rounds.status, "open"),
+                lt(schema.rounds.endMs, nowMs - RHYTHM.settlementGrace),
+              ),
+            )
+        : Promise.resolve([{ n: 0, oldest: null }]),
+    ),
+    query("settled", (d) =>
+      version
+        ? d
+            .select({ last: sql<number | null>`max(${schema.rounds.finishedAtMs})` })
+            .from(schema.rounds)
+            .where(and(eq(schema.rounds.net, net), eq(schema.rounds.version, version)))
+        : Promise.resolve([{ last: null }]),
+    ),
+    query("archive", (d) =>
+      d
+        .select({ last: sql<number | null>`max(${schema.boundaryProofs.boundaryMs})` })
+        .from(schema.boundaryProofs)
+        .where(eq(schema.boundaryProofs.net, net)),
+    ),
+    query("agents", (d) =>
+      d
+        .select({
+          live: sql<number>`count(*) filter (where ${schema.agents.state} = 'active')::int`,
+          last: sql<number | null>`max((${schema.agents.settings}->>'lastCheckMs')::bigint)`,
+        })
+        .from(schema.agents)
+        .where(and(eq(schema.agents.net, net), isNull(schema.agents.deletedAt))),
+    ),
+    query("push", (d) =>
+      d
+        .select({ last: sql<Date | null>`max(${schema.pushSent.sentAt})` })
+        .from(schema.pushSent)
+        .where(eq(schema.pushSent.net, net)),
+    ),
+    mcpHealth(),
+  ]);
+  const readMs = Date.now() - started;
+  const unknown = (id: ServiceId): ServiceStatus => ({ id, state: "unknown", lastMs: null, facts: {} });
+  const services: ServiceStatus[] = [];
+
+  // Prices: the stalest asset's newest second decides.
+  if (!ok(prices)) services.push(unknown("prices"));
+  else {
+    const stalest = prices.length > 0 ? Math.min(...prices.map((p) => p.ms)) : null;
+    services.push({
+      id: "prices",
+      state: stalest === null ? (live ? "down" : "off") : byAge(nowMs - stalest, RHYTHM.prices),
+      lastMs: stalest,
+      facts: { assets: prices.length },
+    });
+  }
+
+  // The House's worker: market status, every 5 s.
+  let houseState: ServiceState = "unknown";
+  if (!ok(market)) services.push(unknown("house"));
+  else {
+    const houseMs = market?.updatedAtMs ?? null;
+    houseState = !live || houseMs === null ? "off" : byAge(nowMs - houseMs, RHYTHM.house);
+    services.push({ id: "house", state: houseState, lastMs: houseMs, facts: {} });
+  }
+
+  // Settlement: rounds past their end and grace, still open.
+  if (!ok(overdue) || !ok(settled)) services.push(unknown("settlement"));
+  else {
+    const n = overdue[0]?.n ?? 0;
+    const oldest = overdue[0]?.oldest ?? null;
+    const lastSettled = settled[0]?.last ? Number(settled[0].last) : null;
+    services.push({
+      id: "settlement",
+      state: !live
+        ? "off"
+        : n === 0
+          ? "ok"
+          : oldest !== null && nowMs - Number(oldest) > RHYTHM.settlementDown
+            ? "down"
+            : "slow",
+      lastMs: lastSettled,
+      facts: { overdue: n },
+    });
+  }
+
+  // The archiver: has it kept the latest boundary (with a little grace) or the one before?
+  if (!ok(archive)) services.push(unknown("archive"));
+  else {
+    const archived = archive[0]?.last ? Number(archive[0].last) : null;
+    const expected = Math.floor((nowMs - RHYTHM.archiveGrace) / RHYTHM.boundaryMs) * RHYTHM.boundaryMs;
+    services.push({
+      id: "archive",
+      state:
+        archived === null
+          ? "off"
+          : archived >= expected
+            ? "ok"
+            : archived >= expected - RHYTHM.boundaryMs
+              ? "slow"
+              : "down",
+      lastMs: archived,
+      facts: {},
+    });
+  }
+
+  // Agents: the newest check of any live agent.
+  if (!ok(agents)) services.push(unknown("agents"));
+  else {
+    const liveAgents = agents[0]?.live ?? 0;
+    const lastCheck = agents[0]?.last ? Number(agents[0].last) : null;
+    services.push({
+      id: "agents",
+      state: liveAgents === 0 ? "off" : lastCheck === null ? "down" : byAge(nowMs - lastCheck, RHYTHM.agents),
+      lastMs: lastCheck,
+      facts: { live: liveAgents },
+    });
+  }
+
+  // The test funder: off without its key (no row), red when its stock can't cover a grant.
+  if (!ok(funder)) services.push(unknown("funder"));
+  else {
+    const funderMs = funder?.updatedAt.getTime() ?? null;
+    services.push({
+      id: "funder",
+      state:
+        !funder || funderMs === null
+          ? "off"
+          : funder.grantsLeft <= 0
+            ? "down"
+            : byAge(nowMs - funderMs, RHYTHM.funder),
+      lastMs: funderMs,
+      facts: { grantsLeft: funder?.grantsLeft ?? null },
+    });
+  }
+
+  // Push runs inside the House's worker: it is as alive as that worker, and off without its keys.
+  if (!process.env.VAPID_PUBLIC_KEY) services.push({ id: "push", state: "off", lastMs: null, facts: {} });
+  else if (!ok(push) || houseState === "unknown") services.push(unknown("push"));
+  else {
+    const pushed = push[0]?.last ? new Date(push[0].last).getTime() : null;
+    services.push({ id: "push", state: houseState, lastMs: pushed, facts: {} });
+  }
+
+  // This site: down when it can't read its database at all, slow when the reads drag.
+  const reads = [prices, market, funder, overdue, settled, archive, agents, push];
+  const allFailed = reads.every((r) => r === FAILED);
+  services.push({
+    id: "api",
+    state: allFailed ? "down" : readMs > API_SLOW_MS ? "slow" : "ok",
+    lastMs: nowMs,
+    facts: { readMs: allFailed ? null : readMs },
+  });
+
+  services.push({
+    id: "mcp",
+    state: mcp.ok ? "ok" : "down",
+    lastMs: mcp.ok ? nowMs : null,
+    facts: { version: mcp.version, ms: mcp.ms },
+  });
+  return { net, live, atMs: nowMs, services };
+}
