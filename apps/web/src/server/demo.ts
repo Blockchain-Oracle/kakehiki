@@ -684,7 +684,8 @@ async function decisionRows(
         key: `decision-${x.id}`,
         title: house?.title ?? decisionTitle(view),
         asset: house ? house.asset : asAsset(market.split(" ")[0] ?? ""),
-        by: agent && agent.kind !== "house" ? { id: agent.id, name: agent.name } : null,
+        // The House section is all the House's; elsewhere every row names who acted, the House included.
+        by: agent && !(house && agent.kind === "house") ? { id: agent.id, name: agent.name } : null,
         outcome: null,
         detail: house ? house.detail : publicWhy(view.why),
         older: false,
