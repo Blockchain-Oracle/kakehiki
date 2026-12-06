@@ -758,6 +758,8 @@ export const DECISION = {
     topUp: (hbar: string, health: string) => `Add ${hbar} HBAR of collateral, bringing health to ${health}`,
   },
   proof: "Proof on Hedera",
+  /** The round a call was on; it opens the series, whose Past rounds hold its result and proof. */
+  round: (series: string, window: string) => `${series} round of ${window}`,
   verify: "Verify",
   verifying: "Checking with Hedera…",
   matches: "Matches Hedera",

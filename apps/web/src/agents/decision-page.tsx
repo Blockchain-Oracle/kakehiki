@@ -1,16 +1,26 @@
 "use client";
 
-import { NEWS_SOURCES } from "@kakehiki/core";
-import { Check as CheckIcon, ChevronLeft, ChevronRight, ExternalLink, ShieldCheck, X } from "lucide-react";
+import { type Asset, type Cadence, NEWS_SOURCES } from "@kakehiki/core";
+import {
+  ArrowRight,
+  Check as CheckIcon,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { DECISION, ENFORCER, HOME } from "@/copy/agents";
+import { MARKETS } from "@/copy/web";
 import { Button, ButtonLink } from "@/kit/button";
 import { CheckFigures } from "@/kit/check-figures";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { RetryNote, RowsSkeleton } from "@/kit/states";
+import { seriesHref } from "@/markets/model";
 import type { Check } from "@/markets/verify-round";
 import { hashscanTopic, hashscanTx } from "@/wallet/sign";
 import { type AgentView, type DecisionDetail, pictureUrl, useDecision } from "./api";
@@ -441,6 +451,24 @@ function ChecksCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
   );
 }
 
+/** The round a call was on (`ASSET:cadence:startS`), opening its series, where Past rounds hold its result and proof. */
+function RoundLink({ roundKey }: { roundKey: string }) {
+  const clock = useClock();
+  const [asset, cadence, start] = roundKey.split(":") as [Asset, Cadence, string];
+  const startMs = Number(start) * 1000;
+  if (!(cadence in MARKETS.cadence) || !Number.isFinite(startMs)) return null;
+  const endMs = startMs + (cadence === "15m" ? 900_000 : 300_000);
+  return (
+    <Link
+      href={seriesHref(asset, cadence)}
+      className="inline-flex items-center gap-1 self-start text-body-3 text-accent1 hover:underline focus-visible:underline"
+    >
+      {DECISION.round(`${asset} ${MARKETS.cadence[cadence]}`, clock.window(startMs, endMs))}
+      <ArrowRight aria-hidden className="size-3.5" />
+    </Link>
+  );
+}
+
 /** A headline's source in words: a built-in source by its name, an owner's feed by its host. */
 function sourceName(source: string): string {
   if (source.startsWith("feed:")) {
@@ -475,7 +503,7 @@ function DidCard({ agent, d }: { agent: AgentView; d: DecisionDetail }) {
             {t}
           </HashscanLink>
         ))}
-      {d.roundKey ? <p className="text-body-4 text-neutral2">Round {d.roundKey}</p> : null}
+      {d.roundKey ? <RoundLink roundKey={d.roundKey} /> : null}
     </Card>
   );
 }
