@@ -1,4 +1,4 @@
-import { agentFaceDataUri } from "@kakehiki/core/faces";
+import { agentFaceSvg } from "@kakehiki/core/faces";
 import { decisionTitle, pct } from "@/agents/format";
 import { AGENTS, DECISION, HOME, KIND } from "@/copy/agents";
 import { MARKETS, SERIES } from "@/copy/web";
@@ -37,6 +37,10 @@ function AssetLogo({ asset, size }: { asset: string; size: number }) {
   );
 }
 
+/** A drawn face as base64: the renderer can't read the URL-encoded `data:` URI the face library makes. */
+const face = (name: string, roll: number) =>
+  `data:image/svg+xml;base64,${Buffer.from(agentFaceSvg(name, { roll })).toString("base64")}`;
+
 /** An agent's picture: its upload when satori can draw it (PNG or JPEG), its drawn face otherwise. */
 export function agentPicture(row: AgentRow): string {
   const picture = (
@@ -44,7 +48,7 @@ export function agentPicture(row: AgentRow): string {
   ).picture;
   if (picture?.kind === "upload" && picture.base64 && /^image\/(png|jpeg)$/.test(picture.mime ?? ""))
     return `data:${picture.mime};base64,${picture.base64}`;
-  return agentFaceDataUri(row.name, { roll: picture?.roll ?? 0 });
+  return face(row.name, picture?.roll ?? 0);
 }
 
 function Label({ children }: { children: string }) {
@@ -251,9 +255,7 @@ export function BoardCard({ rows }: { rows: BoardRow[] }) {
             </span>
             {/* biome-ignore lint/performance/noImgElement: satori draws plain img */}
             <img
-              src={agentFaceDataUri(r.agent.name, {
-                roll: r.agent.picture.kind === "face" ? r.agent.picture.roll : 0,
-              })}
+              src={face(r.agent.name, r.agent.picture.kind === "face" ? r.agent.picture.roll : 0)}
               width={56}
               height={56}
               alt=""
