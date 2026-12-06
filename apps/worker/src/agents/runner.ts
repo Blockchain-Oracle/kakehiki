@@ -1,4 +1,6 @@
 import {
+  AccountDeleteTransaction,
+  AccountId,
   ContractExecuteTransaction,
   ContractId,
   type PrivateKey,
@@ -69,6 +71,14 @@ export interface AgentSettings {
   quietChecks?: number;
   checkNowAt?: number;
   lastBlocked?: Record<string, string>;
+  /** Set by the owner's Forget all; the runner writes "Memory cleared by owner" once for each. */
+  memoryClearedAt?: number;
+  memoryClearedLogged?: number;
+  /** Set by Delete: its last record, then its HBAR back to its owner and its account deleted. */
+  deleteAt?: number;
+  deleteLogged?: boolean;
+  stoppedWhy?: string | null;
+  deleteReceipt?: { tx: string; hbar: string; atMs: number } | null;
 }
 
 export interface AgentLimits {
@@ -126,16 +136,34 @@ export class AgentRunner {
         .where(
           and(
             eq(schema.agents.net, this.network),
-            inArray(schema.agents.state, ["active", "paused"]),
+            inArray(schema.agents.state, ["active", "paused", "stopped"]),
             isNull(schema.agents.deletedAt),
           ),
         );
       const nowMs = Date.now();
       for (const row of rows) {
         if (row.kind !== "news_trader") continue;
+        const s = row.settings as AgentSettings;
+        if (row.state === "stopped" && !s.deleteAt) continue;
+        if (!row.accountId || !row.decisionTopicId) {
+          if (s.deleteAt) await this.markDeleted(row, null);
+          continue;
+        }
         const live = await this.attach(row);
         live.row = row;
-        const s = row.settings as AgentSettings;
+        if (live.busy) continue;
+        if ((s.memoryClearedAt ?? 0) > (s.memoryClearedLogged ?? 0) || s.deleteAt) {
+          live.busy = true;
+          await this.upkeep(live)
+            .catch((error: unknown) => {
+              this.lastError = `${row.name}: ${error instanceof Error ? error.message : String(error)}`;
+              console.error(`[agents:${this.network}] upkeep`, this.lastError);
+            })
+            .finally(() => {
+              live.busy = false;
+            });
+          continue;
+        }
         const due =
           (s.checkNowAt ?? 0) > (s.lastCheckMs ?? 0) ||
           nowMs - (s.lastCheckMs ?? 0) >= AGENT_RULES.checkEveryS * 1000;
@@ -151,8 +179,163 @@ export class AgentRunner {
           });
       }
       await this.expireAsks();
+      await this.grade().catch((error: unknown) => {
+        this.lastError = `grades: ${error instanceof Error ? error.message : String(error)}`;
+      });
     } finally {
       this.ticking = false;
+    }
+  }
+
+  /** The owner's Forget all and Delete, each written to its topic before it takes effect. */
+  private async upkeep(live: Live): Promise<void> {
+    const row = live.row;
+    const s = row.settings as AgentSettings;
+    if ((s.memoryClearedAt ?? 0) > (s.memoryClearedLogged ?? 0)) {
+      await live.log.decide({
+        outcome: "hold",
+        action: "memory_cleared",
+        market: null,
+        size: null,
+        px: null,
+        why: "Memory cleared by its owner: what it knew, saw and learned is forgotten from here on",
+        checks: [],
+        feeds: [],
+        inputs: { clearedAtMs: s.memoryClearedAt },
+        model: null,
+      });
+      await this.patch(row.id, { memoryClearedLogged: s.memoryClearedAt });
+    }
+    if (s.deleteAt) await this.retire(live);
+  }
+
+  /**
+   * Delete (flows/agents.md §8): its last record says so; calls already open stay its owner's and pay them; its HBAR
+   * goes back to its owner as its Hedera account is closed (its own key signs). Its topic and records stay.
+   */
+  private async retire(live: Live): Promise<void> {
+    const row = live.row;
+    const s = row.settings as AgentSettings;
+    if (!s.deleteLogged) {
+      await live.log.decide({
+        outcome: "hold",
+        action: "delete",
+        market: null,
+        size: null,
+        px: null,
+        why: "Deleted by its owner: no new calls; calls already open run to their result and pay its owner; its HBAR goes back to its owner",
+        checks: [],
+        feeds: [],
+        inputs: { deleteAtMs: s.deleteAt },
+        model: null,
+      });
+      await this.patch(row.id, { deleteLogged: true });
+    }
+    const info = await accountInfo(this.network, row.accountId as EntityId);
+    if (!info) {
+      await this.markDeleted(row, null);
+      return;
+    }
+    const client = agentClient(this.network, row.accountId as EntityId, live.key);
+    try {
+      const tx = await new AccountDeleteTransaction()
+        .setAccountId(AccountId.fromString(row.accountId as string))
+        .setTransferAccountId(AccountId.fromString(row.ownerAccount))
+        .freezeWith(client)
+        .sign(live.key);
+      const response = await tx.execute(client);
+      await response.getReceipt(client);
+      await this.markDeleted(row, {
+        tx: response.transactionId.toString(),
+        hbar: (info.tinybars / 1e8).toFixed(8),
+        atMs: Date.now(),
+      });
+    } finally {
+      client.close();
+    }
+  }
+
+  private async markDeleted(row: AgentRow, receipt: AgentSettings["deleteReceipt"]): Promise<void> {
+    await this.db
+      .update(schema.agents)
+      .set({
+        state: "deleted",
+        deletedAt: new Date(),
+        settings: sql`${schema.agents.settings} || ${JSON.stringify({ deleteReceipt: receipt, stoppedWhy: null })}::jsonb`,
+      })
+      .where(eq(schema.agents.id, row.id));
+    const live = this.live.get(row.id);
+    live?.journal.close();
+    this.live.delete(row.id);
+  }
+
+  /**
+   * The next-day grade (A5): once a decision's round is settled, what happened against the alternative, its Brier
+   * score when it stated a chance (A7), and a lesson in its memory that its next decisions read.
+   */
+  private async grade(): Promise<void> {
+    const pending = await this.db
+      .select()
+      .from(schema.decisions)
+      .where(
+        and(
+          eq(schema.decisions.net, this.network),
+          isNull(schema.decisions.grade),
+          sql`${schema.decisions.roundKey} is not null`,
+          sql`${schema.decisions.action} like 'call_%'`,
+        ),
+      )
+      .limit(50);
+    for (const d of pending) {
+      const [asset, cadence, startS] = (d.roundKey as string).split(":");
+      const [round] = await this.db
+        .select()
+        .from(schema.rounds)
+        .where(
+          and(
+            eq(schema.rounds.net, this.network),
+            eq(schema.rounds.version, this.market.version),
+            eq(schema.rounds.asset, asset as Asset),
+            eq(schema.rounds.cadence, cadence as "5m" | "15m"),
+            eq(schema.rounds.startMs, Number(startS) * 1000),
+          ),
+        );
+      if (!round || round.status === "open") continue;
+      const side = d.action === "call_up" ? "up" : "down";
+      const stake = Number((d.inputs as { size?: string }).size ?? 0);
+      const price = Number((d.inputs as { px?: string }).px ?? 0);
+      const market = `${asset} ${cadence}`;
+      let grade: Record<string, unknown>;
+      let lesson: string;
+      if (round.status === "voided" || round.upWon === null) {
+        grade = { result: "Round voided · stake back", voided: true, gradedAtMs: Date.now() };
+        lesson = `${market}: the round was voided, so the ${side === "up" ? "Up" : "Down"} call neither won nor lost`;
+      } else {
+        const won = (side === "up") === round.upWon;
+        const wentUp = round.upWon ? "Up" : "Down";
+        const pays = price > 0 ? stake / price : 0;
+        const pnl = won ? pays - stake : -stake;
+        const sent = d.outcome === "act";
+        const brier = d.chance === null ? null : (d.chance - (won ? 1 : 0)) ** 2;
+        const sure = d.chance === null ? "" : ` at ${Math.round(d.chance * 100)}% sure`;
+        const money = `${pnl >= 0 ? "+" : "−"}$${Math.abs(pnl).toFixed(2)}`;
+        const result = sent
+          ? `${won ? "Won" : "Lost"} · it went ${wentUp} · ${money}`
+          : `Would have ${won ? "won" : "lost"} · it went ${wentUp} · ${money} not taken`;
+        const alternative = sent
+          ? `Holding would have ${won ? `missed $${pnl.toFixed(2)}` : `kept $${stake.toFixed(2)}`}`
+          : `${d.outcome === "asked" ? "Approving" : "Calling"} would have ${won ? `made $${pnl.toFixed(2)}` : `lost $${stake.toFixed(2)}`}`;
+        grade = { result, won, wentUp, pnlUsd: pnl, sent, alternative, brier, gradedAtMs: Date.now() };
+        lesson = `${market}: I ${sent ? "called" : "wanted to call"} ${side === "up" ? "Up" : "Down"}${sure} and it went ${wentUp} (${won ? "right" : "wrong"}${brier === null ? "" : `, Brier ${brier.toFixed(2)}`})${won ? "" : "; weigh that setup lower next time"}`;
+      }
+      await this.db.update(schema.decisions).set({ grade }).where(eq(schema.decisions.id, d.id));
+      await this.db.insert(schema.agentMemory).values({
+        agentId: d.agentId,
+        kind: "learned",
+        text: lesson.slice(0, 240),
+        source: "grade",
+        decisionId: d.id,
+      });
     }
   }
 
