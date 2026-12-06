@@ -107,15 +107,16 @@ export const AGENT_FLOAT = {
 } as const;
 
 /**
- * A Liquidation guardian spends only when it rescues: one `repayFor` or `topUpFor` (≈ 0.1 HBAR at its estimated gas)
- * and its two HCS records, ≈ 0.15 HBAR measured on testnet. Its watching is reads, which cost nothing, so it starts
- * with enough for about a dozen rescues, more than its budget allows at the default size per action.
+ * A Liquidation guardian spends only when it rescues: one `repayFor` or `topUpFor` and its two HCS records, 0.35 HBAR
+ * measured on testnet (the House Guardian's first repay, 6 Dec: 0.326 for the call at its estimated gas, plus the
+ * records). Its watching is reads, which cost nothing, so it starts with enough for five rescues, what its budget
+ * allows at the default size per action ($10 at $2).
  */
 export const GUARDIAN_FLOAT = {
   startHbar: 2.5,
   topUpBelowHbar: 1.2,
   topUpToHbar: 2.5,
-  perRescueHbar: 0.15,
+  perRescueHbar: 0.35,
 } as const;
 
 /** The HBAR float an agent of this kind starts with and is topped up to. */
