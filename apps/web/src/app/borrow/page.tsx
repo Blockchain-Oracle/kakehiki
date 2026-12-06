@@ -1,11 +1,21 @@
 import type { Metadata } from "next";
-import { PLACES_AHEAD } from "@/copy/web";
-import { PlaceAhead } from "@/shell/place-ahead";
+import { Suspense } from "react";
+import { BorrowPlace } from "@/borrow/borrow-page";
+import { BORROW_COPY } from "@/copy/borrow";
+import { RowsSkeleton } from "@/kit/states";
 
-const copy = PLACES_AHEAD.borrow;
+export const metadata: Metadata = {
+  title: `${BORROW_COPY.title} · Kakehiki`,
+  description: BORROW_COPY.description,
+};
 
-export const metadata: Metadata = { title: `${copy.title} · Kakehiki`, description: copy.line };
-
+/** Borrow: USDC against HBAR on Morpho, the position's health, and its Liquidation guardian; `?owner=0x…` reads anyone's. */
 export default function BorrowPage() {
-  return <PlaceAhead copy={copy} />;
+  return (
+    <main className="mx-auto w-full max-w-[1200px] px-4 pt-6 pb-24 sm:px-6 lg:pt-8">
+      <Suspense fallback={<RowsSkeleton label={BORROW_COPY.title} count={4} />}>
+        <BorrowPlace />
+      </Suspense>
+    </main>
+  );
 }
