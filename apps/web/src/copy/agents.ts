@@ -490,6 +490,22 @@ export const HOME = {
     signIn: (wallet: string) => `Sign in ${wallet}`,
     signTest: "Sign with the test account",
   },
+  askAgent: {
+    title: (name: string) => `Ask ${name}`,
+    hint: "It answers from its own records: decisions, limits and memory. It can't act from here.",
+    placeholder: "Ask about its decisions, limits or results",
+    send: "Ask",
+    thinking: "Thinking",
+    you: "You",
+    cost: (usd: string) => `${usd} of its thinking`,
+    suggestions: ["Why did you hold last time?", "How are you doing this season?", "What are your limits?"],
+    refused: {
+      "rate-limited": "Too many questions · try again in a minute",
+      "agent-brain-budget": "It has used today's thinking budget · back at 00:00 UTC",
+      "agent-ask-owner-only": "Only its owner can ask it",
+      unavailable: "It couldn't answer just now · try again",
+    } as Record<string, string>,
+  },
   thinkingPaid: {
     title: "Thinking paid to the House",
     hint: "Each finished UTC day, its model cost goes from its own account to the House in HBAR",

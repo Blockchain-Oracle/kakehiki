@@ -602,6 +602,7 @@ function Overview({
           <p className="text-body-3 text-neutral2">{AUTONOMY_COPY[agent.autonomy].line}</p>
         </div>
       ) : null}
+      {isOwner || agent.isHouse ? <AskAgentCard agent={agent} /> : null}
       <ThinkingPaidCard agent={agent} rows={thinking} />
       <Modal
         open={confirmAuto}
@@ -633,6 +634,143 @@ function Overview({
         </div>
       </Modal>
     </div>
+  );
+}
+
+/** "decision 12" in an answer opens decision 12. */
+function withDecisionLinks(agentId: string, text: string): ReactNode[] {
+  const parts = text.split(/(decision \d+)/gi);
+  return parts.map((part, i) => {
+    const m = /^decision (\d+)$/i.exec(part);
+    return m ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the split of one fixed answer
+      <Link
+        key={i}
+        href={`/agents/${agentId}/decisions/${m[1]}`}
+        className="text-accent1-ink hover:underline"
+      >
+        {part}
+      </Link>
+    ) : (
+      part
+    );
+  });
+}
+
+/** "Ask {name}": questions about it, answered from its own records by the same brain that decides. */
+function AskAgentCard({ agent }: { agent: AgentView }) {
+  const [turns, setTurns] = useState<{ role: "user" | "assistant"; text: string; costUsd?: number }[]>([]);
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ask = async (question: string) => {
+    const q = question.trim();
+    if (q.length < 2 || pending) return;
+    setPending(true);
+    setError(null);
+    const history = turns.map(({ role, text: t }) => ({ role, text: t }));
+    setTurns((all) => [...all, { role: "user", text: q }]);
+    setText("");
+    try {
+      const res = await fetch(`/api/agents/${agent.id}/ask-agent`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: q, history }),
+      });
+      const body = (await res.json()) as { text?: string; costUsd?: number; error?: string };
+      if (!res.ok || !body.text) {
+        setError(HOME.askAgent.refused[body.error ?? ""] ?? HOME.askAgent.refused.unavailable ?? null);
+        setTurns((all) => all.slice(0, -1));
+        setText(q);
+      } else {
+        setTurns((all) => [...all, { role: "assistant", text: body.text as string, costUsd: body.costUsd }]);
+      }
+    } catch {
+      setError(HOME.askAgent.refused.unavailable ?? null);
+      setTurns((all) => all.slice(0, -1));
+      setText(q);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <section
+      className="flex flex-col gap-3 rounded-20 border border-surface3 p-5"
+      aria-label={HOME.askAgent.title(agent.name)}
+    >
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-subheading-1">{HOME.askAgent.title(agent.name)}</h2>
+        <p className="text-body-3 text-neutral2">{HOME.askAgent.hint}</p>
+      </div>
+      {turns.length > 0 ? (
+        <ol className="flex flex-col gap-2" aria-live="polite">
+          {turns.map((t, i) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: a conversation only grows at its end
+              key={i}
+              className={cn(
+                "max-w-[85%] rounded-16 px-3 py-2 text-body-2",
+                t.role === "user"
+                  ? "self-end bg-accent2 text-neutral1"
+                  : "self-start bg-surface2 text-neutral1",
+              )}
+            >
+              {t.role === "assistant" ? withDecisionLinks(agent.id, t.text) : t.text}
+              {t.costUsd !== undefined ? (
+                <span className="block pt-1 text-body-4 text-neutral3">
+                  {HOME.askAgent.cost(`$${t.costUsd.toFixed(4)}`)}
+                </span>
+              ) : null}
+            </li>
+          ))}
+          {pending ? (
+            <li className="self-start rounded-16 bg-surface2 px-3 py-2 text-body-3 text-neutral2">
+              {HOME.askAgent.thinking}…
+            </li>
+          ) : null}
+        </ol>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {HOME.askAgent.suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => void ask(s)}
+              className="rounded-full border border-surface3 px-3 py-1.5 text-button-3 text-neutral2 hover:text-neutral1"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask(text);
+        }}
+      >
+        <label className="sr-only" htmlFor={`ask-${agent.id}`}>
+          {HOME.askAgent.title(agent.name)}
+        </label>
+        <input
+          id={`ask-${agent.id}`}
+          value={text}
+          maxLength={400}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={HOME.askAgent.placeholder}
+          className="min-w-0 flex-1 rounded-16 border border-surface3 bg-surface1 px-4 py-2.5 text-body-2 text-neutral1 outline-none focus:border-accent1"
+        />
+        <Button type="submit" emphasis="secondary" size="medium" disabled={pending || text.trim().length < 2}>
+          {HOME.askAgent.send}
+        </Button>
+      </form>
+      {error ? (
+        <p role="alert" className="text-body-3 text-critical">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
