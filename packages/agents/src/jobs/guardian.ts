@@ -149,18 +149,28 @@ export function planGuardian(terms: GuardianTerms, s: GuardianState): GuardianPl
       value: pick ? usd2(pick.usd) : "—",
       pass: !pick || pick.usd <= terms.budgetLeftUsd + 1e-6,
     },
-    {
-      name: "your USDC · allowed",
-      limit: usd2(needRepay),
-      value: `${usd2(s.usdcHeld)} · ${usd2(s.usdcAllowed)}`,
-      pass: Math.min(s.usdcHeld, s.usdcAllowed) >= Math.min(needRepay, room),
-    },
-    {
-      name: "your WHBAR · allowed",
-      limit: `${needHbar.toFixed(2)} WHBAR`,
-      value: `${s.whbarHeld.toFixed(2)} · ${s.whbarAllowed.toFixed(2)}`,
-      pass: Math.min(s.whbarHeld, s.whbarAllowed) * s.usdPerHbar >= Math.min(needHbar * s.usdPerHbar, room),
-    },
+    // Only the funds it may use: a repay-only guard never reads WHBAR, a collateral-only one never USDC.
+    ...(terms.source !== "collateral"
+      ? [
+          {
+            name: "your USDC · allowed",
+            limit: usd2(needRepay),
+            value: `${usd2(s.usdcHeld)} · ${usd2(s.usdcAllowed)}`,
+            pass: Math.min(s.usdcHeld, s.usdcAllowed) >= Math.min(needRepay, room),
+          },
+        ]
+      : []),
+    ...(terms.source !== "repay"
+      ? [
+          {
+            name: "your WHBAR · allowed",
+            limit: `${needHbar.toFixed(2)} WHBAR`,
+            value: `${s.whbarHeld.toFixed(2)} · ${s.whbarAllowed.toFixed(2)}`,
+            pass:
+              Math.min(s.whbarHeld, s.whbarAllowed) * s.usdPerHbar >= Math.min(needHbar * s.usdPerHbar, room),
+          },
+        ]
+      : []),
   ];
   if (!pick) {
     return {

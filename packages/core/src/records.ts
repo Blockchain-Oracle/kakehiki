@@ -14,6 +14,8 @@ export const MAX_RECORD_BYTES = 1024;
 
 /** The rationale's length on the topic; the full reasoning, when longer, lives in the agent's memory. */
 export const MAX_WHY_CHARS = 200;
+/** However many checks a record carries, its rationale keeps at least this much on the topic. */
+export const MIN_WHY_CHARS = 60;
 
 export type Sha256 = `0x${string}`;
 
@@ -83,9 +85,25 @@ export interface ExecutionFields {
   fill: string | null;
 }
 
-/** The decision record's bytes, keys in their fixed order. Throws when it would not fit one HCS chunk. */
+const clip = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, chars - 1)}…` : text);
+
+/**
+ * The decision record's bytes, keys in their fixed order. A record with many checks gives its rationale up to the
+ * chunk, never under `MIN_WHY_CHARS` (the same fields always give the same bytes, so its hash checks out); it throws
+ * when even that would not fit one HCS chunk.
+ */
 export function decisionRecord(f: DecisionFields, prev: Sha256 | null): string {
-  return fit({
+  let chars = MAX_WHY_CHARS;
+  for (;;) {
+    const body = JSON.stringify(decisionBody(f, clip(f.why, chars), prev));
+    const over = new TextEncoder().encode(body).length - MAX_RECORD_BYTES;
+    if (over <= 0 || chars <= MIN_WHY_CHARS) return checked(body);
+    chars = Math.max(MIN_WHY_CHARS, Math.min(chars, f.why.length) - over);
+  }
+}
+
+function decisionBody(f: DecisionFields, why: string, prev: Sha256 | null): object {
+  return {
     v: RECORD_VERSION,
     t: "decision",
     agent: f.agent,
@@ -96,7 +114,7 @@ export function decisionRecord(f: DecisionFields, prev: Sha256 | null): string {
     market: f.market,
     size: f.size,
     px: f.px,
-    why: f.why.length > MAX_WHY_CHARS ? `${f.why.slice(0, MAX_WHY_CHARS - 1)}…` : f.why,
+    why,
     checks: f.checks.map((c) => ({ name: c.name, limit: c.limit, value: c.value, pass: c.pass })),
     feeds: f.feeds.map((x) => ({ src: x.src, price: x.price, ms: x.ms })),
     inputs: f.inputs,
@@ -107,7 +125,7 @@ export function decisionRecord(f: DecisionFields, prev: Sha256 | null): string {
     ...(f.news !== undefined ? { news: f.news } : {}),
     ...(f.mem !== undefined ? { mem: f.mem } : {}),
     prev,
-  });
+  };
 }
 
 export function executionRecord(f: ExecutionFields, prev: Sha256 | null): string {
@@ -186,7 +204,10 @@ export function ledgerRecord(f: LedgerFields, prev: Sha256 | null): string {
 }
 
 function fit(record: object): string {
-  const body = JSON.stringify(record);
+  return checked(JSON.stringify(record));
+}
+
+function checked(body: string): string {
   const bytes = new TextEncoder().encode(body).length;
   if (bytes > MAX_RECORD_BYTES)
     throw new Error(`A record is ${bytes} bytes; one HCS chunk holds ${MAX_RECORD_BYTES}`);
