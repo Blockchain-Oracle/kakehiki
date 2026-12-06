@@ -106,6 +106,26 @@ export function ago(ms: number | null, nowMs = Date.now()): string {
   return AGENTS.ago.d(Math.floor(s / 86_400));
 }
 
+/**
+ * A push or a fix that names a place on this page (`?ask=` an ask, `#limits` the budget card) scrolls it into view
+ * once the page has drawn it: the content is read after load, so the browser's own jump to the hash finds nothing.
+ */
+function useArrivalTarget(targetId: string | null, ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+    const id = targetId ?? (window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : null);
+    if (!id) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      const element = document.getElementById(id);
+      if (element || tries > 20) window.clearInterval(timer);
+      element?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [targetId, ready]);
+}
+
 export function signedUsd(v: number): string {
   return `${v >= 0 ? "+" : "−"}${formatUsd(Math.abs(v))}`;
 }
@@ -135,6 +155,7 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
     active?.accountId === data?.agent.owner ? active : null,
     data?.agent.net ?? "testnet",
   );
+  useArrivalTarget(params.get("ask") ? `ask-${params.get("ask")}` : null, !!data);
 
   if (!data) {
     if (query.isError) return <RetryNote text={HOME.crumb} onRetry={() => void query.refetch()} />;
@@ -509,8 +530,9 @@ export function AskCard({
                 : null;
   return (
     <div
+      id={`ask-${ask.id}`}
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 rounded-20 border p-4",
+        "flex scroll-mt-24 flex-wrap items-center justify-between gap-3 rounded-20 border p-4",
         waiting ? "border-accent1 bg-accent2" : "border-surface3",
       )}
     >
@@ -1302,7 +1324,7 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <section className="flex flex-col gap-3 rounded-20 border border-surface3 p-5">
+      <section id="limits" className="flex scroll-mt-24 flex-col gap-3 rounded-20 border border-surface3 p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-subheading-1">{HOME.rules.title}</h2>
           {isOwner && agent.evmAddress && agent.state !== "deleted" ? (
