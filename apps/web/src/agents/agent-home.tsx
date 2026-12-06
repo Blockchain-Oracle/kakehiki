@@ -58,7 +58,7 @@ import {
   useMemoryEdit,
 } from "./api";
 import { AgentSideLimits } from "./create-agent";
-import { decisionTitle, pct } from "./format";
+import { decisionBadge, decisionTitle, pct } from "./format";
 import { GuardianOverview, GuardianTab } from "./guardian-tab";
 import { BuysTab, JobOverview, JobRules, OrdersTab } from "./job-tabs";
 import { prepareRevokePolicy, prepareSetPolicy } from "./policy";
@@ -920,13 +920,6 @@ function ThinkingPaidCard({ agent, rows }: { agent: AgentView; rows: AgentAnswer
   );
 }
 
-const OUTCOME_TONE: Record<DecisionView["outcome"], string> = {
-  act: "bg-success-secondary text-success",
-  hold: "bg-surface3 text-neutral2",
-  blocked: "bg-warning-secondary text-warning-ink",
-  asked: "bg-accent2 text-accent1-ink",
-};
-
 function Decisions({ agent, stats }: { agent: AgentView; stats: AgentAnswer["stats"] }) {
   const [filter, setFilter] = useState<DecisionView["outcome"] | "all">("all");
   const query = useDecisions(agent.id, filter);
@@ -1021,8 +1014,8 @@ function DecisionRow({ agent, d }: { agent: AgentView; d: DecisionView }) {
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-body-4 text-neutral2 tabular-nums">#{d.n}</span>
           <span className="text-body-2 text-neutral1">{decisionTitle(d)}</span>
-          <span className={cn("rounded-8 px-1.5 py-0.5 text-button-4", OUTCOME_TONE[d.outcome])}>
-            {HOME.decisions[d.outcome]}
+          <span className={cn("rounded-8 px-1.5 py-0.5 text-button-4", decisionBadge(d).tone)}>
+            {decisionBadge(d).label}
           </span>
           {d.chance !== null ? (
             <span className="text-body-4 text-neutral2 tabular-nums">{Math.round(d.chance * 100)}%</span>

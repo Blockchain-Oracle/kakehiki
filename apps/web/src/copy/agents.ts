@@ -539,6 +539,8 @@ export const HOME = {
     hold: "Held",
     blocked: "Blocked",
     asked: "Asked",
+    /** An act whose transaction didn't land: the badge says so instead of "Acted". */
+    actedBut: (what: string) => `Acted · ${what.toLowerCase()}`,
     empty: "No decisions yet",
     emptyBody: "Its first one lands here within a minute of going live.",
     more: "Show more",

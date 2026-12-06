@@ -20,6 +20,32 @@ export function decisionTitle(d: Pick<DecisionView, "action" | "market" | "size"
   );
 }
 
+const TONE = {
+  act: "bg-success-secondary text-success",
+  hold: "bg-surface3 text-neutral2",
+  blocked: "bg-warning-secondary text-warning-ink",
+  asked: "bg-accent2 text-accent1-ink",
+} as const;
+
+/** Execution states where an "act" sent nothing that landed. */
+const DIDNT_LAND = new Set(["failed", "rejected", "expired", "cancelled"]);
+
+/**
+ * A decision's badge: its outcome, except an act whose transaction was refused, failed, expired or cancelled says so
+ * ("Acted · refused") in the critical tone, so a badge never reads as done when the chain said no.
+ */
+export function decisionBadge(d: Pick<DecisionView, "outcome" | "executionState">): {
+  label: string;
+  tone: string;
+} {
+  if (d.outcome === "act" && d.executionState && DIDNT_LAND.has(d.executionState))
+    return {
+      label: HOME.decisions.actedBut(HOME.execution[d.executionState] ?? d.executionState),
+      tone: "bg-critical-secondary text-critical",
+    };
+  return { label: HOME.decisions[d.outcome], tone: TONE[d.outcome] };
+}
+
 /** A record's own lower-case label ("health vs your trigger") as the page writes labels: its first letter capital. */
 export const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 

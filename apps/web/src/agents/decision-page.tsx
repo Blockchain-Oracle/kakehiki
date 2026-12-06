@@ -14,7 +14,7 @@ import { RetryNote, RowsSkeleton } from "@/kit/states";
 import type { Check } from "@/markets/verify-round";
 import { hashscanTopic, hashscanTx } from "@/wallet/sign";
 import { type AgentView, type DecisionDetail, pictureUrl, useDecision } from "./api";
-import { decisionTitle, pct, sentence } from "./format";
+import { decisionBadge, decisionTitle, pct, sentence } from "./format";
 import { verifyDecision } from "./verify-decision";
 
 type Saw = {
@@ -39,13 +39,6 @@ type Saw = {
   verdict?: { why: string; chance?: number; rejected?: string[]; headlines?: string[]; action: string };
   enforcers?: (keyof typeof ENFORCER)[];
   condition?: string | null;
-};
-
-const OUTCOME_TONE: Record<DecisionDetail["outcome"], string> = {
-  act: "bg-success-secondary text-success",
-  hold: "bg-surface3 text-neutral2",
-  blocked: "bg-warning-secondary text-warning-ink",
-  asked: "bg-accent2 text-accent1-ink",
 };
 
 const bps = (v: number) => `${v >= 0 ? "+" : "−"}${(Math.abs(v) / 100).toFixed(2)}%`;
@@ -116,8 +109,8 @@ function Header({ agent, d }: { agent: AgentView; d: DecisionDetail }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-heading-3 text-neutral1">{decisionTitle(d)}</h1>
-          <span className={cn("rounded-8 px-2 py-0.5 text-button-3", OUTCOME_TONE[d.outcome])}>
-            {HOME.decisions[d.outcome]}
+          <span className={cn("rounded-8 px-2 py-0.5 text-button-3", decisionBadge(d).tone)}>
+            {decisionBadge(d).label}
           </span>
           {d.chance !== null ? (
             <span className="text-body-2 text-neutral2 tabular-nums">{Math.round(d.chance * 100)}% sure</span>
