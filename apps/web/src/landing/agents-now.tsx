@@ -4,7 +4,7 @@ import { NETWORK_CONFIG } from "@kakehiki/core";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { pictureUrl } from "@/agents/api";
-import { decisionTitle } from "@/agents/format";
+import { decisionTitle, plainWhy } from "@/agents/format";
 import { useClock } from "@/clock/use-clock";
 import { KIND } from "@/copy/agents";
 import { LANDING } from "@/copy/landing";
@@ -76,7 +76,7 @@ export function AgentsNow({ rows, nowMs }: { rows: LiveAgent[]; nowMs: number })
                       {decisionTitle(last)}
                       <span className="text-neutral2"> · {clock.ago(last.atMs, now)}</span>
                     </p>
-                    <p className="line-clamp-2 text-body-3 text-neutral2">{last.why}</p>
+                    <p className="line-clamp-2 text-body-3 text-neutral2">{plainWhy(last.why)}</p>
                     {record ? (
                       // Above the row's own link, so it opens HashScan rather than the decision.
                       <span className="relative z-10 self-start">

@@ -22,3 +22,13 @@ export function decisionTitle(d: Pick<DecisionView, "action" | "market" | "size"
 
 /** A record's own lower-case label ("health vs your trigger") as the page writes labels: its first letter capital. */
 export const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/**
+ * A reason as a summary shows it: without the headline-id asides older records wrote into it ("(IDs: none)"). The
+ * decision's own page shows the record word for word.
+ */
+export const plainWhy = (why: string) =>
+  why
+    .replace(/\s*\((?:headline\s+)?ids?:[^)]*\)/gi, "")
+    .replace(/\s+([.,;])/g, "$1")
+    .trim();
