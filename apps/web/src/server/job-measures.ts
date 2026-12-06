@@ -10,7 +10,7 @@
  * Positive is better for all. Cached for a minute per agent: boards and homes read it often, the chain changes slowly.
  */
 import { hbarStats } from "@kakehiki/agents";
-import { SMART_DCA } from "@kakehiki/core";
+import { SMART_DCA, swapSizeOf } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
 import { agentOrders, dcaRuns, findDcaPlan, type OrderHistory, positionHistory } from "@kakehiki/hedera";
 import { and, eq, inArray } from "drizzle-orm";
@@ -33,7 +33,8 @@ export interface KindMeasure {
   hbar: number;
   /** A guardian's loan liquidated this week. */
   liquidations?: number;
-  /** A Treasury agent's executed proposals, and the points of drift from its owners' target they brought back. */
+  /** A Treasury agent's settled and executed proposals, and the points of drift from its owners' target they brought back. */
+  settled?: number;
   executed?: number;
   driftBackPts?: number;
 }
@@ -77,20 +78,10 @@ export async function jobMeasures(
   return out;
 }
 
-type ProposalRow = typeof schema.treasuryProposals.$inferSelect;
-
-/** A swap proposal's dollars and HBAR, at the quote it was made at. */
-function swapSize(p: ProposalRow): { usd: number; hbar: number } {
-  if (p.move.kind !== "swap") return { usd: 0, hbar: 0 };
-  const price = p.quote?.usdPerHbar ?? 0;
-  if (p.move.from === "USDC") {
-    const usd = Number(p.move.amountIn) / 1e6;
-    return { usd, hbar: price > 0 ? usd / price : 0 };
-  }
-  const hbar = Number(p.move.amountIn) / 1e8;
-  return { usd: hbar * price, hbar };
-}
-
+/**
+ * A Treasury agent's measure: the share of its settled proposals the owners executed, the dollars and HBAR its
+ * executed swaps moved, and the points of drift from the owners' target they brought back.
+ */
 async function treasuryMeasure(row: AgentRow): Promise<KindMeasure> {
   const proposals = await db()
     .select()
@@ -119,7 +110,7 @@ async function treasuryMeasure(row: AgentRow): Promise<KindMeasure> {
     if (target === undefined || before == null || after === undefined) continue;
     driftBackPts += Math.abs(before - target) - Math.abs(after - target);
   }
-  const moved = executed.map(swapSize);
+  const moved = executed.map((p) => swapSizeOf(p.move, p.quote ?? null));
   return {
     value: settled.length ? executed.length / settled.length : null,
     mine: null,
@@ -127,6 +118,7 @@ async function treasuryMeasure(row: AgentRow): Promise<KindMeasure> {
     samples: proposals.length,
     volumeUsd: moved.reduce((sum, m) => sum + m.usd, 0),
     hbar: moved.reduce((sum, m) => sum + m.hbar, 0),
+    settled: settled.length,
     executed: executed.length,
     driftBackPts,
   };

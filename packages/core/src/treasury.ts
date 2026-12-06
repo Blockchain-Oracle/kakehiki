@@ -136,6 +136,45 @@ export function ownersSigned(
   return out;
 }
 
+/** A swap proposal's size: dollars at the HBAR price it was proposed at, and HBAR. Any other move sizes zero. */
+export function swapSizeOf(
+  move: ProposalMove,
+  quote: { usdPerHbar: number } | null,
+): { usd: number; hbar: number } {
+  if (move.kind !== "swap") return { usd: 0, hbar: 0 };
+  const price = quote?.usdPerHbar ?? 0;
+  if (move.from === "USDC") {
+    const usd = Number(move.amountIn) / 1e6;
+    return { usd, hbar: price > 0 ? usd / price : 0 };
+  }
+  const hbar = Number(move.amountIn) / 1e8;
+  return { usd: hbar * price, hbar };
+}
+
+/**
+ * What a Treasury agent's day cap and budget have used: its swaps waiting or executed, in dollars (one that expired,
+ * failed or was cancelled moved nothing). The day is the last 24 hours.
+ */
+export function treasuryCapsUsed(
+  proposals: readonly {
+    state: ProposalState;
+    move: ProposalMove;
+    quote: { usdPerHbar: number } | null;
+    createdAtMs: number;
+  }[],
+  nowMs: number,
+): { dayUsd: number; totalUsd: number } {
+  let dayUsd = 0;
+  let totalUsd = 0;
+  for (const p of proposals) {
+    if (p.state !== "waiting" && p.state !== "executed") continue;
+    const { usd } = swapSizeOf(p.move, p.quote);
+    totalUsd += usd;
+    if (p.createdAtMs >= nowMs - 86_400_000) dayUsd += usd;
+  }
+  return { dayUsd, totalUsd };
+}
+
 /** The Treasury agent's terms (flows/agents.md: the treasury, target mix, drift trigger, max move, news). */
 export const TREASURY_AGENT = {
   defaultTargetUsdcPct: 60,

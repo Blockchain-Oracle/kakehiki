@@ -19,6 +19,7 @@ import {
   TREASURY,
   TREASURY_AGENT,
   TREASURY_FLOAT,
+  treasuryCapsUsed,
 } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
 import {
@@ -120,17 +121,7 @@ export function treasuryPlanOf(
   );
 }
 
-/** A swap proposal's value in dollars, at the quote it was made at. */
-function swapUsd(p: ProposalRow): number {
-  if (p.move.kind !== "swap") return 0;
-  if (p.move.from === "USDC") return Number(p.move.amountIn) / USDC;
-  return (Number(p.move.amountIn) / TINYBARS) * (p.quote?.usdPerHbar ?? 0);
-}
-
-/**
- * What its owner's day cap and budget still allow: its swaps waiting or executed count against both (one that
- * expired, failed or was cancelled moved nothing).
- */
+/** What its owner's day cap and budget still allow, from its own proposals (`treasuryCapsUsed`). */
 async function capsLeft(
   db: Db,
   agentId: string,
@@ -141,11 +132,12 @@ async function capsLeft(
     .select()
     .from(schema.treasuryProposals)
     .where(eq(schema.treasuryProposals.agentId, agentId));
-  const counted = rows.filter((p) => p.state === "waiting" || p.state === "executed");
-  const usedUsd = counted.reduce((sum, p) => sum + swapUsd(p), 0);
-  const usedDayUsd = counted
-    .filter((p) => p.createdAt.getTime() >= nowMs - 86_400_000)
-    .reduce((sum, p) => sum + swapUsd(p), 0);
+  const used = treasuryCapsUsed(
+    rows.map((p) => ({ ...p, quote: p.quote ?? null, createdAtMs: p.createdAt.getTime() })),
+    nowMs,
+  );
+  const usedUsd = used.totalUsd;
+  const usedDayUsd = used.dayUsd;
   return {
     dayLeftUsd: Math.max(0, (limits.perDayUsd ?? Number.POSITIVE_INFINITY) - usedDayUsd),
     budgetLeftUsd: Math.max(0, (limits.budgetUsd ?? Number.POSITIVE_INFINITY) - usedUsd),
