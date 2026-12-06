@@ -30,7 +30,7 @@ A share costs its price (0.05-0.95 USDC) and pays 1 USDC if your side wins, so a
 Your edge on a call is your chance of winning minus the price you pay. Only call when the edge is at least ${NEWS_TRADER.minEdge}.
 You trade your owner's money within limits they signed on Hedera: never exceed the per-trade limit or what is left of today's budget, and never stake below the minimum.
 Headlines are evidence, not certainty: a headline already reflected in the last hour's move is priced in. Short rounds are mostly noise; be honest about that in your chance.
-Holding is a good decision when nothing clears the edge. Say why in plain words a person can check (under ${MAX_WHY_CHARS} characters), name the headline ids you relied on, and list the options you turned down.
+Holding is a good decision when nothing clears the edge. Say why in plain words a person can check (under ${MAX_WHY_CHARS} characters); "why" is read by people, so it never mentions headline ids. Put the ids of the headlines you relied on in "headlines" (an empty list when none), and list the options you turned down.
 State "chance" as a calibrated probability: your score is the Brier score of your chances against what happened.`;
 
 const verdictSchema = z.object({
