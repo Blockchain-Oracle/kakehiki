@@ -394,14 +394,19 @@ export async function tokenAllowance(
 }
 
 const transactionEntitySchema = z.object({
-  transactions: z.array(z.object({ entity_id: z.string().nullable(), result: z.string() })),
+  transactions: z.array(
+    z.object({ entity_id: z.string().nullable(), result: z.string(), consensus_timestamp: z.string() }),
+  ),
 });
 
-/** The entity a transaction created (an account, a topic), once the mirror shows it; null while it doesn't. */
+/**
+ * The entity a transaction created (an account, a topic) and when it reached consensus, once the mirror shows it;
+ * null while it doesn't.
+ */
 export async function createdEntity(
   network: Network,
   transactionId: string,
-): Promise<{ entity: EntityId | null; result: string } | null> {
+): Promise<{ entity: EntityId | null; result: string; atS: number } | null> {
   const [account, rest] = transactionId.split("@");
   const [secs, nanos] = (rest ?? "").split(".");
   const found = await mirrorGet(
@@ -411,5 +416,9 @@ export async function createdEntity(
   );
   const tx = found?.transactions[0];
   if (!tx) return null;
-  return { entity: (tx.entity_id as EntityId | null) ?? null, result: tx.result };
+  return {
+    entity: (tx.entity_id as EntityId | null) ?? null,
+    result: tx.result,
+    atS: Number(tx.consensus_timestamp),
+  };
 }

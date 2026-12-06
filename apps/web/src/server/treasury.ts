@@ -130,6 +130,8 @@ export async function registerTreasury(
       cancelBy: input.cancelBy,
       createdBy: payer,
       createTx: txId,
+      // When the account was made on Hedera, not when it was listed here.
+      createdAt: new Date(created.atS * 1000),
     })
     .onConflictDoNothing()
     .returning({ id: schema.treasuries.id });
@@ -386,6 +388,7 @@ export async function registerProposal(
       memo: view.memo,
       proposedBy: view.creator,
       createTx: txId,
+      createdAt: new Date(view.createdAtS * 1000),
       quote: prices ? { usdPerHbar: prices.oraclePrice, atMs: view.createdAtS * 1000 } : null,
       expiresAt: new Date(view.expiresAtS * 1000),
       signers: ownersSigned(treasury.owners, view.signers, view.evmSigners).map((s) => ({
