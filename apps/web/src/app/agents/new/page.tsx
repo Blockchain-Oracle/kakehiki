@@ -9,7 +9,8 @@ import { agentRow } from "@/server/agents";
 
 export const metadata: Metadata = {
   title: `${CREATE.title} · Kakehiki`,
-  description: "Make an AI agent that reads the news and live prices and calls rounds for you, within limits Hedera enforces.",
+  description:
+    "Make an AI agent that reads the news and live prices and calls rounds for you, within limits Hedera enforces.",
 };
 
 type Search = Promise<{ copy?: string }>;

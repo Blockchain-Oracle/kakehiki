@@ -382,7 +382,11 @@ export const HOME = {
     declined: "Declined · nothing was sent",
     failed: "Approved · it couldn't send",
     elsewhere: (on: string) =>
-      on === "push" ? "Approved from a notification" : on === "voice" ? "Approved by voice" : `Approved on ${on}`,
+      on === "push"
+        ? "Approved from a notification"
+        : on === "voice"
+          ? "Approved by voice"
+          : `Approved on ${on}`,
   },
   decisions: {
     all: "All",
