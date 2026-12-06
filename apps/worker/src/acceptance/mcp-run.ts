@@ -160,9 +160,18 @@ async function mirrorResult(id: string): Promise<string> {
   return "not on the mirror yet";
 }
 
+/** The run's key and sign-in, so a failed run still revokes the key it made. */
+let made: { cookie: string; id: string } | null = null;
+const revoke = (m: { cookie: string; id: string }) =>
+  fetch(`${APP}/api/keys/${m.id}?net=${NET}&account=${accountId}`, {
+    method: "DELETE",
+    headers: { cookie: m.cookie },
+  });
+
 async function main(): Promise<void> {
   const cookie = await signIn();
   const key = await makeKey(cookie);
+  made = { cookie, id: key.id };
 
   const init = (await mcp("initialize", {
     protocolVersion: "2025-06-18",
@@ -192,7 +201,9 @@ async function main(): Promise<void> {
     log("3. The draft asks for steps first:");
     for (const step of draft.body.steps as { step: string; copy: string; hedera: Draft }[]) {
       log(`   ${step.step}: "${step.copy}"`);
-      await signAndSend(step.step, step.hedera);
+      const id = await signAndSend(step.step, step.hedera);
+      // As the draft's `next` says: the draft reads a mirror node, so wait for the step to show there first.
+      log(`   Mirror node: ${await mirrorResult(id)}.`);
     }
     draft = await tool("rounds_draft_enter", args, key.key);
   }
@@ -207,10 +218,8 @@ async function main(): Promise<void> {
   const sent = await signAndSend("Call", hedera);
   log(`5. Mirror node: ${await mirrorResult(sent)}.`);
 
-  const revoked = await fetch(`${APP}/api/keys/${key.id}?net=${NET}&account=${accountId}`, {
-    method: "DELETE",
-    headers: { cookie },
-  });
+  const revoked = await revoke(made);
+  made = null;
   const after = await tool("rounds_draft_enter", args, key.key);
   log(
     `   Key ${key.prefix}… revoked (${revoked.status}); a draft with it now: ${after.body.ok ? "accepted (wrong)" : `refused (${after.body.condition})`}.`,
@@ -220,8 +229,9 @@ async function main(): Promise<void> {
 }
 
 main()
-  .catch((error) => {
+  .catch(async (error) => {
     log(`FAILED: ${error instanceof Error ? error.message : String(error)}`);
+    if (made) log(`   The run's key revoked: ${(await revoke(made)).status}.`);
     writeRun("mcp", startedS, lines);
     process.exitCode = 1;
   })

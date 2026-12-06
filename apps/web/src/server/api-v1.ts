@@ -407,7 +407,8 @@ export async function draftEnter(input: DraftInput, nowMs = Date.now()): Promise
       network: net,
       account,
       steps,
-      next: "Sign and send these in order, then call rounds.draft_enter again for the call itself.",
+      // Drafts read the account from a mirror node, a few seconds behind consensus: redrafting at once asks again.
+      next: "Sign and send these in order. Once each shows on a mirror node (a few seconds after it reaches consensus), call rounds.draft_enter again for the call itself.",
     });
 
   const wad = await readQuoteNext(net, asset, cadence, up);
