@@ -536,3 +536,58 @@ export async function readAsks(agentIds: readonly string[]): Promise<AskView[]> 
     atMs: ask.createdAt.getTime(),
   }));
 }
+
+export interface AgentCall {
+  id: number;
+  asset: string;
+  cadence: string;
+  startMs: number;
+  endMs: number;
+  lane: string;
+  side: "up" | "down";
+  stakeUsd: number;
+  payoutUsd: number;
+  paidUsd: number | null;
+  status: string;
+  roundStatus: string;
+  upWon: boolean | null;
+  enteredTx: string;
+  paidTx: string | null;
+  atMs: number;
+}
+
+/** The calls an agent made for its owner, newest first, with their round (the Calls tab). */
+export async function readAgentCalls(net: Network, evm: string, limit = 60): Promise<AgentCall[]> {
+  const rows = await db()
+    .select({ p: schema.positions, r: schema.rounds })
+    .from(schema.positions)
+    .innerJoin(
+      schema.rounds,
+      and(
+        eq(schema.rounds.net, schema.positions.net),
+        eq(schema.rounds.version, schema.positions.version),
+        eq(schema.rounds.idx, schema.positions.roundIdx),
+      ),
+    )
+    .where(and(eq(schema.positions.net, net), eq(schema.positions.agent, evm.toLowerCase())))
+    .orderBy(desc(schema.positions.enteredAtMs))
+    .limit(limit);
+  return rows.map(({ p, r }) => ({
+    id: p.id,
+    asset: r.asset,
+    cadence: r.cadence,
+    startMs: r.startMs,
+    endMs: r.endMs,
+    lane: p.lane,
+    side: p.side as "up" | "down",
+    stakeUsd: Number(p.stake) / USDC,
+    payoutUsd: Number(p.payout) / USDC,
+    paidUsd: p.paidAmount === null ? null : Number(p.paidAmount) / USDC,
+    status: p.status,
+    roundStatus: r.status,
+    upWon: r.upWon,
+    enteredTx: p.enteredTx,
+    paidTx: p.paidTx,
+    atMs: p.enteredAtMs,
+  }));
+}
