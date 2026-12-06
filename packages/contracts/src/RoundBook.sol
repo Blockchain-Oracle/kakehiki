@@ -243,7 +243,8 @@ contract RoundBook {
         uint256 refund,
         uint256 observedMs
     );
-    /// @param reason 0 price above the limit, 1 oracle and Chainlink diverged, 2 proceeds under the minimum
+    /// @param reason 0 price above the limit, 1 oracle and Chainlink diverged, 2 proceeds under the minimum,
+    ///        3 the side is all but decided: its ask would be held at the ceiling, under its fair price plus the spread
     event NotFilled(uint64 indexed request, bool sell, uint8 reason, uint256 price, uint256 observedMs);
     event RequestExpired(uint64 indexed request, bool sell);
     event SellBackRequested(
@@ -464,12 +465,12 @@ contract RoundBook {
         Risk memory before = _risk(r);
         if (q.up) r.pendUp -= q.maxPayout;
         else r.pendDown -= q.maxPayout;
-        uint256 price = _liveAsk(r, q.up, m.fairUp, m.spread, uint256(q.skewMicro) * 1e12);
-        if (m.diverged || price > uint256(q.maxPriceMicro) * 1e12) {
+        (uint256 price, bool capped) = _liveAsk(r, q.up, m.fairUp, m.spread, uint256(q.skewMicro) * 1e12);
+        if (m.diverged || capped || price > uint256(q.maxPriceMicro) * 1e12) {
             q.status = RequestStatus.NotFilled;
             _commit(r, before, -uint256(q.stake).toInt256(), NOT_NEW_RISK);
             _payBack(q.owner, q.agent, q.stake, q.createdAt);
-            emit NotFilled(id, false, m.diverged ? 1 : 0, price, m.observedMs);
+            emit NotFilled(id, false, m.diverged ? 1 : capped ? 3 : 0, price, m.observedMs);
             return;
         }
         _fill(id, q, r, before, price, m.observedMs);
@@ -843,13 +844,17 @@ contract RoundBook {
             QuoteMath.ask(up ? fairUp : WAD - fairUp, houseSpread[asset], premium, discount, FLOOR_PRICE, CEILING_PRICE);
     }
 
+    /// @dev `capped` when the ceiling holds the ask under the side's fair price plus spread and skew: the House would
+    ///      sell a near-certain side below its value, so the fill refuses it (reason 3) instead.
     function _liveAsk(Round storage r, bool up, uint256 fairUp, uint256 spread, uint256 maxSkew)
         internal
         view
-        returns (uint256)
+        returns (uint256 price, bool capped)
     {
         (uint256 premium, uint256 discount) = _skew(r, up, _limits().perSide, maxSkew);
-        return QuoteMath.ask(up ? fairUp : WAD - fairUp, spread, premium, discount, FLOOR_PRICE, CEILING_PRICE);
+        uint256 fair = up ? fairUp : WAD - fairUp;
+        price = QuoteMath.ask(fair, spread, premium, discount, FLOOR_PRICE, CEILING_PRICE);
+        capped = fair + spread + premium > CEILING_PRICE + discount;
     }
 
     /// @dev Verifies the fill's proof, checks its second, and prices Up at that moment.

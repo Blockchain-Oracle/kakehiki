@@ -239,6 +239,22 @@ contract RoundBookTest is KakehikiTest {
         _assertSolvent();
     }
 
+    function test_live_aSideAllButDecidedIsRefusedNotSoldUnderItsValueAtTheCeiling() public {
+        _openLive(T);
+        uint256 spot = P_BTC * 1005 / 1000;
+        clBtc.set(int256(spot), vm.getBlockTimestamp());
+        // Up is all but certain: fair + spread is over 95c, so the ceiling would sell it under its value.
+        uint64 id = _request(alice, BTC, 300, T, true, 1e6, 0.95e18);
+        vm.expectEmit(true, false, false, false, address(book));
+        emit RoundBook.NotFilled(id, false, 3, 0.95e18, 0);
+        _fill(id, BTC, spot);
+        assertEq(uint8(book.requests(id).status), uint8(RoundBook.RequestStatus.NotFilled));
+        assertEq(usdc.balanceOf(alice), 100e6, "the stake came back in full");
+        assertEq(book.positionCount(), 0);
+        assertEq(vault.escrowed(), 0);
+        _assertSolvent();
+    }
+
     function test_live_aPriceAboveTheLimitIsRefundedByTheFill() public {
         _openLive(T);
         uint64 id = _request(alice, BTC, 300, T, true, 0.5e6, 0.3e18);
