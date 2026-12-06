@@ -13,6 +13,7 @@ import {
 import { latestPrices, myPositions } from "@kakehiki/db";
 import { walletBalances } from "@kakehiki/hedera";
 import type { Hex } from "viem";
+import { BORROW_FMT } from "@/copy/borrow";
 import { VOICE_COPY } from "@/copy/voice";
 import { formatHbar, formatUsdRounded } from "@/format";
 import { formatPrice } from "@/markets/format";
@@ -172,14 +173,15 @@ export async function answerFact(
       if (!view.position || (view.position.debtUsd <= 0 && view.position.collateralHbar <= 0))
         return refusal("guardian-no-position", net);
       const p = view.position;
+      // The Borrow screen's own formats, so the caption and the screen agree to the cent.
       const health =
-        p.health !== null ? `Your loan's health is ${p.health.toFixed(2)}` : "Your loan has no debt";
+        p.health !== null ? `Your loan's health is ${BORROW_FMT.health(p.health)}` : "Your loan has no debt";
       const money = opts.hideAmounts
         ? ` (${HIDDEN_SAY.toLowerCase()})`
-        : `: you owe ${formatUsdRounded(p.debtUsd)} against ${p.collateralHbar.toFixed(2)} HBAR`;
+        : `: you owe ${BORROW_FMT.usd(p.debtUsd)} against ${BORROW_FMT.hbar(p.collateralHbar)}`;
       const guard = view.guardian
         ? view.guard
-          ? ` ${view.guardian.name} guards it: it repays when health drops under ${view.guard.trigger.toFixed(2)}, back to ${view.guard.target.toFixed(2)}${opts.hideAmounts ? "" : `, with ${formatUsdRounded(view.guard.budgetLeftUsd)} of its budget left`}.`
+          ? ` ${view.guardian.name} guards it: it repays when health drops under ${view.guard.trigger.toFixed(2)}, back to ${view.guard.target.toFixed(2)}${opts.hideAmounts ? "" : `, with ${BORROW_FMT.usd(view.guard.budgetLeftUsd)} of its budget left`}.`
           : ` ${view.guardian.name} is set to guard it but its guard isn't on Hedera.`
         : " No guardian is watching it.";
       return answer(`${health}${money}${NET_WORD[net]}.${guard}`, {

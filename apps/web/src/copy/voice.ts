@@ -1,6 +1,6 @@
 import type { Asset, Autonomy, Cadence, ExplainTopic, Network } from "@kakehiki/core";
 import { AGENTS, AUTONOMY_COPY, KIND } from "./agents";
-import { BORROW_COPY } from "./borrow";
+import { BORROW_COPY, BORROW_FMT } from "./borrow";
 import { TREASURY_COPY } from "./treasury";
 import { HOUSE, NETWORK, SERIES } from "./web";
 
@@ -97,8 +97,8 @@ export const VOICE_COPY = {
     callMissing: "Pick what's missing on the ticket",
     repay: (amount: number | null, all: boolean, net: Network, hidden = false) =>
       all
-        ? `Repay your whole loan${amount !== null && !hidden ? `, ${usd(amount)},` : ""}${NET[net]}`
-        : `Repay ${amount ? usd(amount) : "part"} of your loan${NET[net]}`,
+        ? `Repay your whole loan${amount !== null && !hidden ? `, ${BORROW_FMT.usd(amount)},` : ""}${NET[net]}`
+        : `Repay ${amount ? BORROW_FMT.usd(amount) : "part"} of your loan${NET[net]}`,
     topUp: (hbar: number | null, net: Network) =>
       `Add ${hbar ? `${hbar} HBAR` : "HBAR"} to your loan's collateral${NET[net]}`,
     budget: (name: string, amount: number | null) =>
@@ -130,7 +130,7 @@ export const VOICE_COPY = {
     notYours: (name: string) => `${name} isn't yours, so I can only answer questions about it.`,
     nothingToSign: "Nothing is waiting for your signature.",
     noLoan: (net: Network) => `You have no loan to repay${NET[net]}.`,
-    repayCapped: (owed: number) => `You owe ${usd(owed)}, so that repays all of it.`,
+    repayCapped: (owed: number) => `You owe ${BORROW_FMT.usd(owed)}, so that repays all of it.`,
     help: "I can tell you prices, your balance, your calls, your loan and its guardian, and what your agents decided and why. Ask me to make a call or repay and I'll put a card on screen for you to confirm.",
     hidden: "Amounts are hidden in your settings, so I won't say them.",
     stillThere: "Still there? I'll hang up if you're done.",
