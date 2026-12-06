@@ -99,6 +99,8 @@ export interface ActivityPage {
   before?: Date;
   /** Only these actions (the page's type filter). */
   actions?: readonly string[];
+  /** Only what this agent did (the page's agent filter). */
+  agentId?: string;
 }
 
 /** An account's actions, newest first, a page at a time. */
@@ -119,6 +121,7 @@ export async function recentActivity(
         visibleTo(browser),
         page.before ? lt(activity.createdAt, page.before) : undefined,
         page.actions?.length ? inArray(activity.action, [...page.actions]) : undefined,
+        page.agentId ? eq(activity.agentId, page.agentId) : undefined,
       ),
     )
     .orderBy(desc(activity.createdAt))

@@ -2,6 +2,7 @@
 
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { pictureUrl, useMyAgents } from "@/agents/api";
 import { ACTIVITY, PORTFOLIO } from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
 import { useActivityPages } from "@/flow/use-money-action";
@@ -9,6 +10,7 @@ import { cn } from "@/kit/cn";
 import { useHydrated } from "@/kit/use-hydrated";
 import { useDeviceSettings } from "@/settings/store";
 import { type ActiveAccount, useAccountSnapshot, useConnections } from "@/wallet/active-account";
+import { useOwner } from "@/wallet/owner-session";
 import { ConnectBanner } from "./connect-banner";
 
 type Filter = keyof typeof ACTIVITY.filters;
@@ -31,7 +33,8 @@ const ROW_ESTIMATE = 72;
 
 /**
  * Every action on the account, newest first, as one long list that only draws what's on screen and loads the next
- * page as you near the end; filtered by kind; open rows spin until the worker or the page settles them.
+ * page as you near the end; filtered by kind and, for a signed-in owner, by agent (`?agent=` opens it filtered); open
+ * rows spin until the worker or the page settles them.
  */
 export function ActivityList() {
   const hydrated = useHydrated();
@@ -54,10 +57,18 @@ function Rows({ account }: { account: ActiveAccount }) {
   const accountId = account.accountId ?? snapshot.data?.accountId ?? null;
   const resolving = accountId === null && snapshot.data === undefined;
   const [filter, setFilter] = useState<Filter>("all");
+  // Mounted after hydration, so the address bar can be read here: an agent's home links to its own Activity.
+  const [agent, setAgent] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get("agent"),
+  );
+  const owner = useOwner(account, network);
+  const mine = useMyAgents(network, owner.signedIn);
+  const agents = (mine.data?.agents ?? []).filter((row) => row.agent.state !== "draft");
   const pages = useActivityPages(
     network,
     accountId,
     filter === "all" ? [] : (FILTER_ACTIONS[filter] ?? [filter]),
+    agent,
   );
   const rows = pages.data?.pages.flatMap((page) => page.activity) ?? [];
   const pending = pages.data?.pages[0]?.pending ?? 0;
@@ -116,10 +127,41 @@ function Rows({ account }: { account: ActiveAccount }) {
         ) : null}
       </div>
 
+      {agents.length > 0 ? (
+        <div
+          role="toolbar"
+          aria-label={ACTIVITY.byAgent}
+          className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
+        >
+          <span className="shrink-0 text-body-3 text-neutral2">{ACTIVITY.byAgent}</span>
+          {[null, ...agents.map((row) => row.agent)].map((option) => (
+            <button
+              key={option?.id ?? "all"}
+              type="button"
+              aria-pressed={agent === (option?.id ?? null)}
+              onClick={() => setAgent(option?.id ?? null)}
+              className={cn(
+                "flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-button-3 transition-colors",
+                option ? "pl-1.5" : "",
+                agent === (option?.id ?? null)
+                  ? "border-neutral1 bg-surface2 text-neutral1"
+                  : "border-surface3 text-neutral2 hover:bg-surface2 hover:text-neutral1",
+              )}
+            >
+              {option ? (
+                // biome-ignore lint/performance/noImgElement: the agent's picture, served from its own route
+                <img src={pictureUrl(option)} alt="" className="size-6 rounded-full bg-surface2" />
+              ) : null}
+              {option?.name ?? ACTIVITY.everyAgent}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <div className="flex gap-3 border-b border-surface3 px-2 pb-2 text-body-4 text-neutral2 max-md:hidden">
         <span className="w-10" />
         <span className="flex-1">{ACTIVITY.columns.what}</span>
-        <span className="w-28">{ACTIVITY.columns.by}</span>
+        <span className="w-36">{ACTIVITY.columns.by}</span>
         <span className="text-right">
           {ACTIVITY.columns.amount} · {ACTIVITY.columns.time}
         </span>
@@ -141,7 +183,7 @@ function Rows({ account }: { account: ActiveAccount }) {
       ) : rows.length === 0 ? (
         <div className="py-12 text-center">
           <p className="text-subheading-1 text-neutral1">
-            {filter === "all" ? ACTIVITY.empty : ACTIVITY.emptyFiltered}
+            {filter === "all" && !agent ? ACTIVITY.empty : ACTIVITY.emptyFiltered}
           </p>
           <p className="pt-1 text-body-3 text-neutral2">{ACTIVITY.emptyBody}</p>
         </div>

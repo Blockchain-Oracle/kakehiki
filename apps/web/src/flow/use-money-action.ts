@@ -157,12 +157,17 @@ export function useActivity(network: Network, accountId: string | null, limit = 
 }
 
 /** Every page of an account's Activity, optionally only some kinds of action, for the Activity page's long list. */
-export function useActivityPages(network: Network, accountId: string | null, actions: readonly string[]) {
+export function useActivityPages(
+  network: Network,
+  accountId: string | null,
+  actions: readonly string[],
+  agent: string | null = null,
+) {
   useActivityEvents(network, accountId);
   return useInfiniteQuery({
-    queryKey: ["activity", network, accountId, "pages", actions.join(",")],
+    queryKey: ["activity", network, accountId, "pages", actions.join(","), agent ?? "all"],
     queryFn: ({ pageParam }) =>
-      listActivity(network, accountId as string, { limit: PAGE_SIZE, before: pageParam, actions }),
+      listActivity(network, accountId as string, { limit: PAGE_SIZE, before: pageParam, actions, agent }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next,
     enabled: accountId !== null,

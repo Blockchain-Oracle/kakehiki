@@ -5,11 +5,13 @@ import {
   chainActivity,
   knownActivityTxIds,
   recentActivity,
+  schema,
   unfilledRequests,
   updateOpenActivity,
 } from "@kakehiki/db";
 import { accountInfo } from "@kakehiki/hedera";
 import { type EvmCall, outcomeOf, settlement } from "@kakehiki/hedera/outcome";
+import { and, eq, inArray, or } from "drizzle-orm";
 import type { ActivityView } from "@/flow/activity-api";
 import { db } from "./db";
 
@@ -81,7 +83,12 @@ export async function accountActivity(
   net: Network,
   account: EntityId,
   browser: string | null,
-  page: { limit: number; before?: Date; actions: readonly string[] },
+  page: {
+    limit: number;
+    before?: Date;
+    actions: readonly string[];
+    agent?: { id: string; evm: string | null };
+  },
 ): Promise<{ views: ActivityView[]; next: string | null }> {
   const owners = await ownersOfAccount(net, account);
   const [rows, chain] = await Promise.all([
@@ -89,12 +96,17 @@ export async function accountActivity(
       limit: page.limit + 1,
       before: page.before,
       actions: page.actions,
+      agentId: page.agent?.id,
     }),
-    chainActivity(db(), net, owners, {
-      limit: page.limit + 1,
-      beforeMs: page.before?.getTime(),
-      actions: page.actions,
-    }),
+    // An agent with no address yet has made no call on chain.
+    page.agent && !page.agent.evm
+      ? Promise.resolve([])
+      : chainActivity(db(), net, owners, {
+          limit: page.limit + 1,
+          beforeMs: page.before?.getTime(),
+          actions: page.actions,
+          agent: page.agent?.evm ?? undefined,
+        }),
   ]);
   const settledOnARound = rows.filter(
     (r) => r.state === "done" && r.txId && (r.action === "call" || r.action === "sell-back"),
@@ -113,16 +125,67 @@ export async function accountActivity(
       settledOnARound.map((r) => r.txId as string),
     ),
   ]);
+  const fresh = chain.filter((c) => !known.has(c.txId.toLowerCase()));
+  const named = await agentsNamed(
+    net,
+    rows.flatMap((r) => (r.agentId ? [r.agentId] : [])),
+    fresh.flatMap((c) => (c.agent ? [c.agent] : [])),
+  );
   const views = [
     ...rows.map((row) => {
-      const view = activityView(row);
+      const view = {
+        ...activityView(row),
+        agent: row.agentId ? (named.byId.get(row.agentId) ?? null) : null,
+      };
       const ended = row.txId ? unfilled.get(row.txId.toLowerCase()) : undefined;
       return ended && view.state === "done" ? { ...view, state: "cancelled" as const, failure: ended } : view;
     }),
-    ...chain.filter((c) => !known.has(c.txId.toLowerCase())).map(chainView),
+    ...fresh.map((c) => ({ ...chainView(c), agent: c.agent ? (named.byEvm.get(c.agent) ?? null) : null })),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const shown = views.slice(0, page.limit);
   return { views: shown, next: views.length > page.limit ? (shown.at(-1)?.createdAt ?? null) : null };
+}
+
+type AgentName = { id: string; name: string };
+
+/** The agents a page of Activity names, by id (rows the app wrote) and by address (rows read from the chain). */
+async function agentsNamed(
+  net: Network,
+  ids: readonly string[],
+  evms: readonly string[],
+): Promise<{ byId: Map<string, AgentName>; byEvm: Map<string, AgentName> }> {
+  const byId = new Map<string, AgentName>();
+  const byEvm = new Map<string, AgentName>();
+  if (ids.length === 0 && evms.length === 0) return { byId, byEvm };
+  const found = await db()
+    .select({ id: schema.agents.id, name: schema.agents.name, evm: schema.agents.evmAddress })
+    .from(schema.agents)
+    .where(
+      and(
+        eq(schema.agents.net, net),
+        or(
+          ids.length ? inArray(schema.agents.id, [...new Set(ids)]) : undefined,
+          evms.length ? inArray(schema.agents.evmAddress, [...new Set(evms)]) : undefined,
+        ),
+      ),
+    );
+  for (const a of found) {
+    byId.set(a.id, { id: a.id, name: a.name });
+    if (a.evm) byEvm.set(a.evm.toLowerCase(), { id: a.id, name: a.name });
+  }
+  return { byId, byEvm };
+}
+
+/** An agent named by the Activity filter, with the address its calls carry on chain; null when unknown here. */
+export async function agentForFilter(
+  net: Network,
+  id: string,
+): Promise<{ id: string; evm: string | null } | null> {
+  const [row] = await db()
+    .select({ id: schema.agents.id, evm: schema.agents.evmAddress })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.net, net), eq(schema.agents.id, id)));
+  return row ? { id: row.id, evm: row.evm?.toLowerCase() ?? null } : null;
 }
 
 const CHECK_FOR_MS = 8_000;

@@ -207,8 +207,20 @@ export function ActivityItem({
         ) : null}
       </span>
       {wide ? (
-        <span className="w-28 shrink-0 truncate text-body-3 text-neutral2 max-md:hidden">
-          {ACTIVITY.by[row.actor]}
+        <span className="flex w-36 shrink-0 items-center gap-2 text-body-3 text-neutral2 max-md:hidden">
+          {row.agent ? (
+            <>
+              {/* biome-ignore lint/performance/noImgElement: the agent's picture, served from its own route */}
+              <img
+                src={`/api/agents/${row.agent.id}/picture`}
+                alt=""
+                className="size-5 shrink-0 rounded-full bg-surface2"
+              />
+              <span className="truncate">{row.agent.name}</span>
+            </>
+          ) : (
+            <span className="truncate">{ACTIVITY.by[row.actor]}</span>
+          )}
         </span>
       ) : null}
       <span className="shrink-0 text-right">
