@@ -203,7 +203,8 @@ for (const network of NETWORKS) {
   closers.push(() => sweeps.close());
   health.sections[`sweeps:${network}`] = () => ({ lastError: sweeps.lastError });
 
-  // Fills the order vault's limit orders once the pool reaches them; its own Hedera schedule sweeps when we're down.
+  // Fills the order vault's limit orders once the pool reaches them and refunds expired ones. The vault can also sweep
+  // itself on a Hedera schedule once `fundSweep` arms it; no deployment arms it yet, so this keeper is the only filler.
   const orders = new OrderKeeper(network, signer);
   stops.push(every(ORDER_MANAGER.keeperEveryS * 1000, () => orders.tick()));
   health.sections[`orders:${network}`] = () => orders.health;
