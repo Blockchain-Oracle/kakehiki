@@ -251,6 +251,9 @@ export interface CallRow {
   filler: string | null;
   /** The owner's Hedera ID, filled in by the web server from the mirror (an alias isn't one by itself). */
   ownerId?: string | null;
+  /** The agent that made it, by name and id, filled in by the web server when it is one of ours (S03). */
+  agentName?: string | null;
+  agentId?: string | null;
 }
 
 /** The latest calls on the market (every lane, every owner), newest first, with their round and who filled them. */

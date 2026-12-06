@@ -13,8 +13,8 @@ import { seriesHref } from "./model";
 
 /**
  * The latest calls on the market, any owner, newest first: who, which side, how much, which round, and on a live call
- * the House's face when the House filled it. Until agents arrive (S03) this is the "who's calling now" slot; it is
- * never blank, because a quiet hour says that rounds run anyway and offers the first call.
+ * the House's face when the House filled it. It is the "who's calling now" slot: an agent's call shows its name and
+ * picture and opens its page. Never blank: a quiet hour says that rounds run anyway and offers the first call.
  */
 export function LatestCalls({
   calls,
@@ -83,13 +83,13 @@ export function CallList({
   return (
     <ul className={cn("grid gap-x-2", className ?? "md:grid-cols-2 xxl:grid-cols-1")}>
       {calls.map((call) => {
-        const { who, src } = caller(call, house, mine);
+        const { who, src, href } = caller(call, house, mine);
         const byHouse = call.lane === "live" && house !== null && call.filler === house;
         const pays = Number(call.payout) / Math.max(1, Number(call.stake));
         return (
           <li key={call.positionId}>
             <Link
-              href={seriesHref(call.asset, call.cadence)}
+              href={href ?? seriesHref(call.asset, call.cadence)}
               prefetch={false}
               className="flex items-center gap-3 rounded-16 px-2 py-2 outline-none hover:bg-surface2 focus-visible:bg-surface2"
             >
