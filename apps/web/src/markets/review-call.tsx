@@ -161,7 +161,7 @@ function closedFor(hold: Hold, ticket: TicketState, clock: Clock): Condition | n
 }
 
 /**
- * The review before a call (flows/trade.md, Uniswap's review): what you're calling as an amount row, the price held
+ * The review before a call (flows/trade.md): what you're calling as an amount row, the price held
  * 20 s with its ring, what it pays and what you can lose, the network fee for the gas it needs (D52), the 2¢ line on
  * the live lane (D53), the spending limit left. "Call Up" dry-runs the call on the mirror node first, so a limit hit
  * while you looked says why before any wallet is asked; then the step list takes over (one-time steps, the call, and on

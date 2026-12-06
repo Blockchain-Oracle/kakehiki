@@ -1039,7 +1039,7 @@ export const REVIEW = {
     `Fills at the oracle's next price, up to ${limit} · past that your stake comes back`,
   nextTerms: (least: string) =>
     `You get at least ${least} if right · if the price moves more first, nothing is sent`,
-  /** The step list (Uniswap's progress list): its heading, its counter, and each step in the signer's words. */
+  /** The step list: its heading, its counter, and each step in the signer's words. */
   stepsHead: {
     wallet: "Continue in your wallet",
     test: "Sending from your test account",
