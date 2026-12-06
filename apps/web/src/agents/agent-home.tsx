@@ -328,7 +328,7 @@ function Header({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!deleted ? (
             <Button emphasis="secondary" size="small" onClick={() => openVoiceFor(agent.id)}>
               <AudioLines aria-hidden />
