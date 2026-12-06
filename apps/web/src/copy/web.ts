@@ -276,6 +276,8 @@ export const FLOW = {
     fill: "fill",
     collect: "collect",
     "stake-back": "refund",
+    "agent-limits": "agent limits",
+    "agent-revoke": "agent revoke",
   } as Record<string, string>,
   tryAgain: "Try again",
   onHashScan: "HashScan",
@@ -375,6 +377,18 @@ export const ACTIVITY = {
       done: "Stake back",
       failed: "Refund failed",
       stopped: "Get my stake back",
+    },
+    "agent-limits": {
+      open: "Setting agent limits",
+      done: "Agent limits set",
+      failed: "Agent limits failed",
+      stopped: "Set agent limits",
+    },
+    "agent-revoke": {
+      open: "Revoking agent",
+      done: "Agent revoked",
+      failed: "Revoke failed",
+      stopped: "Revoke agent",
     },
     /** The House paid a win, or refunded a voided round, in its own sweep: read from the chain. */
     paid: { open: "Paying your win", done: "Win paid", failed: "Payment failed", stopped: "Payment" },

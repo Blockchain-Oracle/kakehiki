@@ -17,6 +17,10 @@ export const MONEY_ACTIONS = {
   collect: "winnings",
   /** Get my stake back: a voided round's refund, before the hourly sweep (D40). */
   "stake-back": "winnings",
+  /** An owner's `AgentPolicy.set` for one of their agents (its per-trade and per-day caps, assets, rounds, expiry). */
+  "agent-limits": "agent-policy",
+  /** An owner's `AgentPolicy.revoke`: the agent can't make a new call from the next block. */
+  "agent-revoke": "agent-policy",
 } as const;
 
 export type MoneyAction = keyof typeof MONEY_ACTIONS;
