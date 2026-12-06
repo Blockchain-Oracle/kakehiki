@@ -27,6 +27,7 @@ import {
   agentPolicyAbi,
   CADENCES,
   canonicalJson,
+  DCA_RULES,
   type EntityId,
   NETWORK_CONFIG,
   type Network,
@@ -42,6 +43,7 @@ import { bytesToHex, decodeEventLog, encodeFunctionData, type Hex, hexToBytes } 
 import type { Market } from "../market";
 import { type Decided, DecisionLog } from "./decisions";
 import { agentClient } from "./identity";
+import { executeDca, executeOrder, type JobKit, runDca, runOrders } from "./jobs";
 import { Journal } from "./journal";
 import type { MarketView } from "./market-view";
 import { agentKeyOf } from "./provision";
@@ -109,6 +111,9 @@ export type AskListener = (ask: {
  * News trader runs code triggers, the cheap check, the decision, the gate, the decision record on its own topic,
  * then the call from its own account, then the execution record. Holds and blocks are written too, with why.
  */
+/** The kinds the runner wakes; the rest wait for their stage. */
+const RUNNABLE = new Set(["news_trader", "smart_dca", "order_manager"]);
+
 export class AgentRunner {
   lastError: string | null = null;
   private live = new Map<string, Live>();
@@ -130,6 +135,51 @@ export class AgentRunner {
     for (const l of this.live.values()) l.journal.close();
   }
 
+  /** What Smart DCA and the Order manager borrow: the same bookkeeping the News trader uses. */
+  private get jobKit(): JobKit {
+    return {
+      db: this.db,
+      network: this.network,
+      patch: (id, p) => this.patch(id, p as Partial<AgentSettings>),
+      finishDecision: (...a) => this.finishDecision(...a),
+      saw: (...a) => this.saw(...a),
+      memory: (id) => this.memory(id),
+      thinkingToday: (id) => this.thinkingToday(id),
+      ask: (a) => this.ask(a.row, a.decisionId, a.action, a.summary, new Date(a.expiresMs)),
+    };
+  }
+
+  /** An ask to its owner (the bell, web push), for any kind. */
+  private async ask(
+    row: AgentRow,
+    decisionId: string,
+    action: Record<string, unknown>,
+    summary: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    const [ask] = await this.db
+      .insert(schema.agentAsks)
+      .values({
+        net: this.network,
+        agentId: row.id,
+        decisionId,
+        action,
+        summary,
+        state: "waiting",
+        expiresAt,
+      })
+      .returning({ id: schema.agentAsks.id });
+    if (ask)
+      this.onAsk({
+        agentId: row.id,
+        name: row.name,
+        owner: row.ownerAccount,
+        net: this.network,
+        summary,
+        askId: ask.id,
+      });
+  }
+
   async tick(): Promise<void> {
     if (this.ticking) return;
     this.ticking = true;
@@ -146,7 +196,7 @@ export class AgentRunner {
         );
       const nowMs = Date.now();
       for (const row of rows) {
-        if (row.kind !== "news_trader") continue;
+        if (!RUNNABLE.has(row.kind)) continue;
         const s = row.settings as AgentSettings;
         if (row.state === "stopped" && !s.deleteAt) continue;
         if (!row.accountId || !row.decisionTopicId) {
@@ -173,7 +223,14 @@ export class AgentRunner {
           nowMs - (s.lastCheckMs ?? 0) >= AGENT_RULES.checkEveryS * 1000;
         if (row.state !== "active" || !due || live.busy) continue;
         live.busy = true;
-        void this.run(live, (s.checkNowAt ?? 0) > (s.lastCheckMs ?? 0))
+        const asked = (s.checkNowAt ?? 0) > (s.lastCheckMs ?? 0);
+        const wake =
+          row.kind === "smart_dca"
+            ? runDca(this.jobKit, live, asked)
+            : row.kind === "order_manager"
+              ? runOrders(this.jobKit, live, asked)
+              : this.run(live, asked);
+        void wake
           .catch((error: unknown) => {
             this.lastError = `${row.name}: ${error instanceof Error ? error.message : String(error)}`;
             console.error(`[agents:${this.network}]`, this.lastError);
@@ -716,27 +773,13 @@ export class AgentRunner {
     if (ruling.outcome === "act" && call) await this.execute(live, decided, call);
     if (ruling.outcome === "asked" && call) {
       const summary = `call ${call.asset} ${call.cadence} ${call.side === "up" ? "Up" : "Down"} · $${call.stakeUsd.toFixed(2)} at ${call.price.toFixed(3)}`;
-      const [ask] = await this.db
-        .insert(schema.agentAsks)
-        .values({
-          net: this.network,
-          agentId: row.id,
-          decisionId: decided.id,
-          action: { ...call, roundKey },
-          summary,
-          state: "waiting",
-          expiresAt: new Date(Math.min(nowMs + AGENT_RULES.askTtlS * 1000, (call.startS - 15) * 1000)),
-        })
-        .returning({ id: schema.agentAsks.id });
-      if (ask)
-        this.onAsk({
-          agentId: row.id,
-          name: row.name,
-          owner: row.ownerAccount,
-          net: this.network,
-          summary,
-          askId: ask.id,
-        });
+      await this.ask(
+        row,
+        decided.id,
+        { ...call, roundKey },
+        summary,
+        new Date(Math.min(nowMs + AGENT_RULES.askTtlS * 1000, (call.startS - 15) * 1000)),
+      );
     }
   }
 
@@ -854,6 +897,7 @@ export class AgentRunner {
     if (ask?.state !== "approved") return { ok: false, reason: "not approved" };
     const live = this.live.get(ask.agentId);
     if (!live) return { ok: false, reason: "agent not running" };
+    if ("kind" in (ask.action as object)) return this.approveJob(live, ask, surface);
     const call = ask.action as unknown as NonNullable<Ruling["call"]> & { roundKey: string };
     if (Date.now() / 1000 > call.startS - 15) {
       await this.db.update(schema.agentAsks).set({ state: "expired" }).where(eq(schema.agentAsks.id, askId));
@@ -881,6 +925,70 @@ export class AgentRunner {
       .where(eq(schema.agentAsks.id, askId));
     await this.execute(live, decided, call);
     return { ok: true, reason: "sent" };
+  }
+
+  /** A Smart DCA buy or skip, or an order action, its owner approved: sent now if its period still holds. */
+  private async approveJob(
+    live: Live,
+    ask: typeof schema.agentAsks.$inferSelect,
+    surface: string,
+  ): Promise<{ ok: boolean; reason: string }> {
+    const a = ask.action as Record<string, unknown> & { kind: string };
+    const expire = async (reason: string) => {
+      await this.db.update(schema.agentAsks).set({ state: "expired" }).where(eq(schema.agentAsks.id, ask.id));
+      return { ok: false, reason };
+    };
+    const record = async (action: string, market: string, size: string | null, px: string | null) => {
+      const decided = await live.log.decide({
+        outcome: "act",
+        action,
+        market,
+        size,
+        px,
+        why: `Approved by its owner on ${surface}: ${ask.summary}`.slice(0, 200),
+        checks: [{ name: "owner approved", limit: "yes", value: "yes", pass: true }],
+        feeds: [],
+        inputs: { askId: ask.id, approvedOn: surface, from: ask.decisionId },
+        model: null,
+      });
+      await this.db
+        .update(schema.agentAsks)
+        .set({ state: "sent", resultDecisionId: decided.id })
+        .where(eq(schema.agentAsks.id, ask.id));
+      return decided;
+    };
+    if (a.kind === "dca_buy" || a.kind === "dca_skip") {
+      // Past the grace the Hedera schedule has bought the base size: the owner's yes came too late.
+      if (Date.now() / 1000 > Number(a.due) + DCA_RULES.graceS - 30)
+        return expire("the period's buy window closed");
+      const units = BigInt(String(a.units));
+      const decided = await record(
+        a.kind,
+        "HBAR/USDC",
+        a.kind === "dca_buy" ? (Number(units) / USDC).toFixed(2) : null,
+        null,
+      );
+      await executeDca(this.jobKit, live, decided, {
+        kind: a.kind,
+        planId: Number(a.planId),
+        units,
+        mul: Number(a.mul),
+        reason: String(a.reason),
+      });
+      return { ok: true, reason: "sent" };
+    }
+    if (a.kind === "orders") {
+      const intent = a.intent as Parameters<typeof executeOrder>[3];
+      const decided = await record(
+        `order_${intent.kind}`,
+        `HBAR/USDC ${intent.side} · order vault`,
+        intent.kind === "place" ? intent.sizeUsd.toFixed(2) : null,
+        intent.kind === "cancel" ? null : intent.limit.toFixed(6),
+      );
+      await executeOrder(this.jobKit, live, decided, intent);
+      return { ok: true, reason: "sent" };
+    }
+    return expire(`unknown ask ${a.kind}`);
   }
 
   private async expireAsks(): Promise<void> {
