@@ -85,10 +85,9 @@ export function CreateAgent({
   useEffect(() => {
     if (!state || chose.current || !startKind || copy) return;
     chose.current = true;
-    if (state.draft.kind !== startKind) {
-      update({ kind: startKind });
-      go(0);
-    }
+    // A link that names the kind (the Borrow page's Protect it) opens on step 2 with it chosen.
+    if (state.draft.kind !== startKind) update({ kind: startKind });
+    if (state.at === 0) go(1);
   }, [state, startKind, copy, update, go]);
 
   if (!state) return <CreateSkeleton />;
