@@ -6,13 +6,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { HOME } from "@/copy/agents";
+import { BORROW_FMT } from "@/copy/borrow";
 import { VOICE_COPY as V } from "@/copy/voice";
+import { formatUsdRounded } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { IconButton } from "@/kit/icon-button";
+import { TokenLogo } from "@/kit/token-logo";
 import { useMediaQuery } from "@/kit/use-media-query";
 import type { VoiceCard, VoiceLink } from "@/server/voice/turn";
+import { useMoney } from "@/settings/use-money";
 import { useShell } from "@/shell/shell-state";
 import {
   liveCall,
@@ -498,6 +502,7 @@ function StillThere() {
 
 function CardView({ card }: { card: VoiceCard }) {
   const router = useRouter();
+  const money = useMoney();
   const [busy, setBusy] = useState(false);
   const waiting = card.state === "waiting";
   const refused = (error: string) => (HOME.refused as Record<string, string>)[error] ?? V.cards.failed;
@@ -524,7 +529,21 @@ function CardView({ card }: { card: VoiceCard }) {
       data-testid="voice-card"
     >
       <div className="flex flex-col gap-1">
-        <p className="text-body-2 text-neutral1">{card.title}</p>
+        {card.figure ? (
+          <>
+            <p className="flex items-center gap-2 text-heading-3 text-neutral1 tabular-nums">
+              <TokenLogo symbol={card.figure.token} className="size-6" />
+              {money(
+                card.figure.token === "USDC"
+                  ? formatUsdRounded(card.figure.amount)
+                  : BORROW_FMT.hbar(card.figure.amount),
+              )}
+            </p>
+            <p className="text-body-3 text-neutral1">{card.figure.action}</p>
+          </>
+        ) : (
+          <p className="text-body-2 text-neutral1">{card.title}</p>
+        )}
         {waiting && card.line ? <p className="text-body-4 text-neutral2">{card.line}</p> : null}
       </div>
       {waiting ? (

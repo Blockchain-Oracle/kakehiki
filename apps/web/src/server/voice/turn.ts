@@ -47,6 +47,11 @@ export interface VoiceCard {
   title: string;
   /** A second line: who signs, or what's missing. */
   line: string | null;
+  /**
+   * The money it moves, drawn as the card's figure with its token's logo, over `action`: the title without the amount
+   * (the title stays whole, as it's read back aloud). Null when no amount was heard.
+   */
+  figure: { amount: number; token: "USDC" | "HBAR"; action: string } | null;
   handoff: Handoff;
   state: "waiting" | "done" | "cancelled" | "failed";
   result: string | null;
@@ -153,6 +158,7 @@ function card(
   title: string,
   line: string | null,
   handoff: Handoff,
+  figure: VoiceCard["figure"] = null,
 ): VoiceCard {
   return {
     id: randomUUID(),
@@ -160,6 +166,7 @@ function card(
     net,
     title,
     line,
+    figure,
     handoff,
     state: "waiting",
     result: null,
@@ -167,6 +174,9 @@ function card(
     atMs: Date.now(),
   };
 }
+
+const usdc = (amount: number | null | undefined, action: string): VoiceCard["figure"] =>
+  amount ? { amount, token: "USDC", action } : null;
 
 const withCard = (c: VoiceCard): TurnResult =>
   reply(`${c.title}. ${V.said.onScreen}.`, { card: c.kind, cardId: c.id }, { card: c, show: "" });
@@ -211,6 +221,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
             href: `${ticket}?${query({ ...filled, review: missing ? null : 1 })}`,
             change: `${ticket}?${query(filled)}`,
           },
+          usdc(w.usd, V.cards.call(asset, w.side, null, cadence, net)),
         ),
       );
     }
@@ -232,6 +243,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
           // Change: the same repay with the amount field focused and nothing chosen for it but what was heard.
           change: `/borrow?${query({ do: "repay", usd: w.usd, edit: 1 })}`,
         },
+        usdc(all ? owed : w.usd, V.cards.repay(null, all, net)),
       );
       if (all && !w.all && owed !== null && !ctx.hideAmounts)
         return reply(
@@ -243,11 +255,18 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
     }
     case "top-up":
       return withCard(
-        card("top-up", net, V.cards.topUp(w.hbar, net), V.cards.signs, {
-          type: "go",
-          href: `/borrow?${query({ do: "add", hbar: w.hbar })}`,
-          change: `/borrow?${query({ do: "add", hbar: w.hbar, edit: 1 })}`,
-        }),
+        card(
+          "top-up",
+          net,
+          V.cards.topUp(w.hbar, net),
+          V.cards.signs,
+          {
+            type: "go",
+            href: `/borrow?${query({ do: "add", hbar: w.hbar })}`,
+            change: `/borrow?${query({ do: "add", hbar: w.hbar, edit: 1 })}`,
+          },
+          w.hbar ? { amount: w.hbar, token: "HBAR", action: V.cards.topUp(null, net) } : null,
+        ),
       );
     case "treasury-sign": {
       const waiting = await waitingForMe(ctx.who);
@@ -268,11 +287,18 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
       switch (w.kind) {
         case "budget":
           return withCard(
-            card("budget", net, V.cards.budget(row.name, w.usd), V.cards.signs, {
-              type: "go",
-              href: `${home}?${query({ tab: "rules", do: "budget", usd: w.usd })}`,
-              change: `${home}?tab=rules#limits`,
-            }),
+            card(
+              "budget",
+              net,
+              V.cards.budget(row.name, w.usd),
+              V.cards.signs,
+              {
+                type: "go",
+                href: `${home}?${query({ tab: "rules", do: "budget", usd: w.usd })}`,
+                change: `${home}?tab=rules#limits`,
+              },
+              usdc(w.usd, V.cards.budget(row.name, null)),
+            ),
           );
         case "autonomy":
           return withCard(
