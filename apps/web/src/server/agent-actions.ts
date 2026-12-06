@@ -50,9 +50,14 @@ const refuse = (error: string, status = 400, params?: Refusal["params"]): Refusa
   params,
 });
 
-/** The owner of `row`, when this browser has proven it; a refusal otherwise. */
-export async function ownerOf(row: AgentRow): Promise<Owner | Refusal> {
-  const owner = await owns(row.net, row.ownerAccount);
+/**
+ * The owner of `row`, when this browser has proven it; a refusal otherwise. `known` is the owners a voice call proved
+ * when it started (its sideband answers outside any request, so there is no cookie to read).
+ */
+export async function ownerOf(row: AgentRow, known?: readonly Owner[]): Promise<Owner | Refusal> {
+  const owner = known
+    ? (known.find((o) => o.net === row.net && o.accountId === row.ownerAccount) ?? null)
+    : await owns(row.net, row.ownerAccount);
   return owner ?? refuse("sign-in-needed", 401);
 }
 
@@ -212,10 +217,14 @@ const controlSchema = z.discriminatedUnion("action", [
 ]);
 
 /** Pause, resume, check now, autonomy, profile edits, and reading new limits back from the chain. */
-export async function controlAgent(row: AgentRow, input: unknown): Promise<{ ok: true } | Refusal> {
+export async function controlAgent(
+  row: AgentRow,
+  input: unknown,
+  known?: readonly Owner[],
+): Promise<{ ok: true } | Refusal> {
   const parsed = controlSchema.safeParse(input);
   if (!parsed.success) return refuse("bad-request");
-  const owner = await ownerOf(row);
+  const owner = await ownerOf(row, known);
   if (isRefusal(owner)) return owner;
   if (row.deletedAt || settingsOf(row).deleteAt) return refuse("agent-deleted", 409);
   const body = parsed.data;
@@ -522,10 +531,14 @@ const memorySchema = z.discriminatedUnion("action", [
 ]);
 
 /** What the owner teaches, edits, disputes or forgets; the next decision's memory hash shows the change. */
-export async function editMemory(row: AgentRow, input: unknown): Promise<{ ok: true } | Refusal> {
+export async function editMemory(
+  row: AgentRow,
+  input: unknown,
+  known?: readonly Owner[],
+): Promise<{ ok: true } | Refusal> {
   const parsed = memorySchema.safeParse(input);
   if (!parsed.success) return refuse("bad-request");
-  const owner = await ownerOf(row);
+  const owner = await ownerOf(row, known);
   if (isRefusal(owner)) return owner;
   const body = parsed.data;
   const mine = (id: string) => and(eq(schema.agentMemory.id, id), eq(schema.agentMemory.agentId, row.id));
@@ -575,8 +588,9 @@ export async function answerAsk(
   askId: string,
   answer: "approve" | "decline",
   on: string,
+  known?: readonly Owner[],
 ): Promise<{ state: string } | Refusal> {
-  const owner = await ownerOf(row);
+  const owner = await ownerOf(row, known);
   if (isRefusal(owner)) return owner;
   const [ask] = await db()
     .select()

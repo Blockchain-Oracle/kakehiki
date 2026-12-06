@@ -6,3 +6,4 @@ export * from "./keeper";
 export * from "./market";
 export * from "./test-accounts";
 export * from "./treasury";
+export * from "./voice";

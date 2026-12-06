@@ -98,6 +98,26 @@ export async function accountInfo(
   };
 }
 
+const walletSchema = z.object({
+  balance: z.object({
+    balance: z.number(),
+    tokens: z.array(z.object({ token_id: z.string(), balance: z.number() })).default([]),
+  }),
+});
+
+/** An account's HBAR (tinybars) and its token balances (base units) as the mirror node has them now. */
+export async function walletBalances(
+  network: Network,
+  account: EntityId,
+): Promise<{ tinybars: number; tokens: Map<string, number> } | null> {
+  const found = await mirrorGet(network, `/accounts/${account}`, walletSchema);
+  if (!found) return null;
+  return {
+    tinybars: found.balance.balance,
+    tokens: new Map(found.balance.tokens.map((t) => [t.token_id, t.balance])),
+  };
+}
+
 const balancesSchema = z.object({
   timestamp: z.string().nullable(),
   balances: z.array(

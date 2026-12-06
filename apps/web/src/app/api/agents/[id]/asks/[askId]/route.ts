@@ -2,10 +2,10 @@ import { z } from "zod";
 import { answerAsk, isRefusal } from "@/server/agent-actions";
 import { agentRow } from "@/server/agents";
 
-/** `on`: where it was answered, `web` (its home, Your agents) or `push` (the notification's own buttons). */
+/** `on`: where it was answered: `web` (its home, Your agents), `push` (the notification's own buttons) or `voice` (a card the voice panel put on screen). */
 const answerSchema = z.object({
   answer: z.enum(["approve", "decline"]),
-  on: z.enum(["web", "push"]).default("web"),
+  on: z.enum(["web", "push", "voice"]).default("web"),
 });
 
 /** The owner's answer to an ask; the worker sends an approved one before it expires, or marks it expired. */
