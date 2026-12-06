@@ -20,6 +20,7 @@ import { Provisioner } from "./agents/provision";
 import { Pusher } from "./agents/push";
 import { AgentRunner } from "./agents/runner";
 import { TestReads } from "./agents/test-read";
+import { ThinkingPayer } from "./agents/thinking";
 import { startIndexer } from "./chain/indexer";
 import { Funder } from "./funder/funder";
 import { createHealthState, startHealthServer } from "./health";
@@ -46,6 +47,8 @@ const AGENTS_EVERY_MS = 5_000;
 /** The stepper waits on a test read: picked up within this. */
 const TEST_READ_EVERY_MS = 1_500;
 const PROVISION_EVERY_MS = 3_000;
+/** Each agent pays its finished days of thinking to the House (R55); looked at every ten minutes. */
+const THINKING_EVERY_MS = 600_000;
 const POLICY_EVERY_MS = 10_000;
 const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
 /** Each finished day of the House's books is posted to its topic on the first pass after it settles. */
@@ -123,6 +126,8 @@ for (const network of NETWORKS) {
         .catch((error: unknown) => console.error(`[push:${network}]`, error));
     });
     stops.push(every(AGENTS_EVERY_MS, () => runner.tick()));
+    const thinking = new ThinkingPayer(db, network, view);
+    stops.push(every(THINKING_EVERY_MS, () => thinking.tick()));
     const testReads = new TestReads(db, network, view);
     stops.push(every(TEST_READ_EVERY_MS, () => testReads.tick()));
     closers.push(() => runner.close());
@@ -132,6 +137,7 @@ for (const network of NETWORKS) {
       policy: watch.lastError,
       houseAgents: houseAgents.lastError,
       push: pusher.lastError,
+      thinking: thinking.lastError,
       testReads: testReads.lastError,
     });
     console.log(`[worker:${network}] agents from ${agentsRole.accountId}`);
