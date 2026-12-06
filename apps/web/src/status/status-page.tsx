@@ -59,7 +59,8 @@ function factParts(s: ServiceStatus, nowMs: number): Part[] {
   const words = STATUS.service[s.id] as { last?: (ago: string) => string; never?: string };
   const f = s.facts;
   const parts: Part[] = [];
-  if (words.last && s.lastMs)
+  // A service that is off says why below; its last sign of life would only contradict that.
+  if (words.last && s.lastMs && s.state !== "off")
     parts.push({ text: words.last(ago(s.lastMs, nowMs)), href: s.lastHref ?? undefined });
   // With no live agent there is nothing to check: the count below says so instead.
   else if (words.never && s.state !== "off" && f.live !== 0) parts.push({ text: words.never });
@@ -101,8 +102,20 @@ function FactPart({ part }: { part: Part }) {
 /** What a problem means for someone using Kakehiki, in one sentence, with the way round it when there is one. */
 function Meaning({ s }: { s: ServiceStatus }) {
   const { openPanel } = useShell();
-  const words = STATUS.service[s.id] as { down: string; off?: string; fix?: string };
-  const text = s.state === "slow" || s.state === "down" ? words.down : s.state === "off" ? words.off : null;
+  const words = STATUS.service[s.id] as { down: string; off?: string; fix?: string } & Record<
+    string,
+    unknown
+  >;
+  // A service off for a reason of its own (Testnet only, the network not open) says that reason instead.
+  const why = typeof s.facts.why === "string" ? words[s.facts.why] : undefined;
+  const text =
+    s.state === "slow" || s.state === "down"
+      ? words.down
+      : s.state === "off"
+        ? typeof why === "string"
+          ? why
+          : words.off
+        : null;
   if (!text) return null;
   return (
     <p

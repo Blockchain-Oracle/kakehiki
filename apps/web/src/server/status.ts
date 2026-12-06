@@ -346,7 +346,8 @@ export async function readStatus(net: Network, nowMs = Date.now()): Promise<Stat
             : byAge(nowMs - funderMs, RHYTHM.funder),
       lastMs: funderMs,
       lastHref: null,
-      facts: { grantsLeft: funder?.grantsLeft ?? null },
+      // Test accounts exist on Testnet only (D6): elsewhere the row says so rather than "no stock".
+      facts: { grantsLeft: funder?.grantsLeft ?? null, ...(net === "testnet" ? {} : { why: "testnetOnly" }) },
     });
   }
 
@@ -356,7 +357,14 @@ export async function readStatus(net: Network, nowMs = Date.now()): Promise<Stat
   else if (!ok(push) || houseState === "unknown") services.push(unknown("push"));
   else {
     const pushed = push[0]?.last ? new Date(push[0].last).getTime() : null;
-    services.push({ id: "push", state: houseState, lastMs: pushed, lastHref: null, facts: workerFacts });
+    services.push({
+      id: "push",
+      state: houseState,
+      lastMs: pushed,
+      lastHref: null,
+      // Off because this network isn't open, not because the site has no keys.
+      facts: houseState === "off" ? { why: "offNetwork" } : workerFacts,
+    });
   }
 
   // This site: down when it can't read its database at all, slow when the reads drag.

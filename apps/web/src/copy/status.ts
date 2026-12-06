@@ -88,6 +88,7 @@ export const STATUS = {
       never: "No stock check yet",
       down: "New test accounts wait until it's restocked.",
       off: "No test-account stock on this network yet.",
+      testnetOnly: "Test accounts are Testnet only.",
       fix: "Connect a wallet",
     },
     push: {
@@ -97,6 +98,7 @@ export const STATUS = {
       never: "Nothing sent yet",
       down: "Asks still show in the app; nothing reaches your devices until it's back.",
       off: "Notifications are off on this site; asks still show in the app.",
+      offNetwork: "Notifications start once this network's market opens.",
     },
     api: {
       name: "App and API",
@@ -116,6 +118,8 @@ export const STATUS = {
       down: string;
       off?: string;
       fix?: string;
+      testnetOnly?: string;
+      offNetwork?: string;
       last?: (ago: string) => string;
       never?: string;
     }
