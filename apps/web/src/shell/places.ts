@@ -8,6 +8,7 @@ import {
   Info,
   Landmark,
   type LucideIcon,
+  PlayCircle,
   ShieldCheck,
   Vault,
   WalletCards,
@@ -68,6 +69,12 @@ export const MENU_LINKS: readonly Place[] = [
     label: "About Kakehiki",
     blurb: "What it is, the live round, the agents and where it runs on Hedera",
     icon: Info,
+  },
+  {
+    href: "/demo",
+    label: "Demo",
+    blurb: "Every feature with its newest real transactions on Hedera, and a test account to try it",
+    icon: PlayCircle,
   },
   {
     href: "/house",

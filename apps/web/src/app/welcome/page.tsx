@@ -313,6 +313,7 @@ function Footer() {
         { label: F.links.borrow, href: "/borrow" },
         { label: F.links.treasury, href: "/treasury" },
         { label: F.links.house, href: "/house" },
+        { label: F.links.demo, href: "/demo" },
       ],
     },
     {

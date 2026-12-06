@@ -31,6 +31,12 @@ export function LandingNav() {
               {LANDING.nav.how}
             </a>
             <Link
+              href="/demo"
+              className="rounded-12 px-3 py-2 text-button-3 text-neutral2 hover:text-neutral1"
+            >
+              {LANDING.nav.demo}
+            </Link>
+            <Link
               href="/agents"
               className="rounded-12 px-3 py-2 text-button-3 text-neutral2 hover:text-neutral1"
             >

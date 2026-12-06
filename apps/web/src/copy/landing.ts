@@ -8,6 +8,7 @@ export const LANDING = {
   nav: {
     label: "Kakehiki",
     how: "How it works",
+    demo: "Demo",
     agents: "Agents",
     status: "Status",
     open: "Open app",
@@ -83,6 +84,7 @@ export const LANDING = {
       borrow: "Borrow",
       treasury: "Treasury",
       house: "House",
+      demo: "Demo",
       allAgents: "All agents",
       make: "Make an agent",
       api: "API and MCP",
