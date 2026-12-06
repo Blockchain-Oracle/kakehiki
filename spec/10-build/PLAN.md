@@ -1,6 +1,6 @@
 # Build plan (written 4 Dec 2026)
 
-**Who builds it.** This session builds every stage itself, in order, in the main checkout (`~/dev/hackathon/agentic-market`). The context may compact along the way; continue from the first unchecked to-do. Subagents only research, inventory and review; they never write product code. Re-plan only when Abu asks, and merge into this file.
+**Who builds it.** This session builds every stage itself, in order, in the main checkout (`/Users/abu/dev/hackathon/agentic-market`). The context may compact along the way; continue from the first unchecked to-do. Subagents only research, inventory and review; they never write product code. Re-plan only when Abu asks, and merge into this file.
 
 **One job in one line:** people and the AI agents they create call 5- and 15-minute crypto price rounds and run DeFi jobs on Hedera, and every agent decision is written to Hedera before it acts.
 
@@ -253,7 +253,7 @@ Each stage starts with checkpoint 1 (`context/acceptance/<stage>.md`, then a Cod
 
 ### S04 · Smart DCA and Order manager
 - [ ] `DcaScheduler` and `OrderVault` on testnet; SaucerSwap routers and order book clients **Open:** contracts live (`0.0.11754332`, `0.0.11754337`); testnet has no SaucerSwap order book, so only the `orderbook-testnet` condition shows (mainnet skipped, D71)
-- [ ] Smart DCA kind (sizing by price and volatility, skips with reasons); Order manager kind (place, move, cancel; venue on every order) **Open:** Order manager placed ×2 and moved ×1 on chain, and an order cancelled by hand from Portfolio (6 Dec 16:08, `S05-orders-cancel-by-hand-20261206T1608.md`); DCA's first buy is due 02:00 UTC 7 Dec
+- [ ] Smart DCA kind (sizing by price and volatility, skips with reasons); Order manager kind (place, move, cancel; venue on every order) **Open:** Order manager placed ×2 and moved ×1 on chain, and an order cancelled by hand from Portfolio (6 Dec 16:08, `S05-orders-cancel-by-hand-20261206T1608.md`); **DCA's first buy done 6 Dec 16:59 UTC** (Stacker5 `0.0.11765082`: decision #1 asked to trim to $0.35, 0.70× base, as HBAR rose 12.85% in 24 h; approved on its page; record #2 then `executeDca` bought 6.76 HBAR on SaucerSwap, execution record #3; `S05-dca-first-buy-20261206T1659.md`)
 - [x] Buys and Orders tabs; Orders in Portfolio with cancel by hand — **cancel by hand walked 6 Dec 16:08 UTC on kakehiki.xyz** (`context/acceptance/runs/S05-orders-cancel-by-hand-20261206T1608.md`): test account `0.0.11764694` made Order manager Bidder7 (`0.0.11764994`, Ask me first, $1 an order) through the Create steps and signed its USDC limit and vault grant; Check now → its ask "Buy $1.00 at $0.05009" → approved → the agent placed it (`0xc3967380…6a56`); Portfolio → Orders → Cancel → `OrderVault.cancel` from the owner (`0x94c0448a…3434`, SUCCESS); the row moved to This week as "Cancelled by you" and the 1 USDC came back (3.0 USDC)
 - **Journeys:** saver runs Smart DCA; order manager moves an order (trace rows 10–11)
 - **Requirements:** R38, R44, R45, R46.
