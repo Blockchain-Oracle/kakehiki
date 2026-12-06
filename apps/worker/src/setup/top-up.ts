@@ -27,6 +27,8 @@ const SOURCES = {
   archiver: { id: "KAKEHIKI_ARCHIVER_TESTNET_ACCOUNT", key: "KAKEHIKI_ARCHIVER_TESTNET_KEY" },
   /** Native too, so the keeper's queued EVM transactions on the House's key never race it. */
   house: { id: "KAKEHIKI_HOUSE_TESTNET_ACCOUNT", key: "KAKEHIKI_HOUSE_TESTNET_KEY" },
+  /** Kakehiki's agents account (treasury floats): native transfers only, like the House. */
+  agents: { id: "KAKEHIKI_AGENTS_TESTNET_ACCOUNT", key: "KAKEHIKI_AGENTS_TESTNET_KEY" },
 } as const;
 
 const { values } = parseArgs({
