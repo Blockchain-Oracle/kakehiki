@@ -31,7 +31,31 @@ export type VoiceFact =
   | { kind: "positions" }
   | { kind: "guardian" }
   | { kind: "agent-status"; agent: string | null }
-  | { kind: "agent-last"; agent: string | null };
+  | { kind: "agent-last"; agent: string | null }
+  /** "What is a 15-minute round?": how the product works, said in the screens' own words. */
+  | { kind: "explain"; topic: ExplainTopic; cadence: Cadence | null };
+
+/** What "how does it work" questions can be about, checked in this order (the most specific word wins). */
+export const EXPLAIN_TOPICS = [
+  "guardian",
+  "treasury",
+  "records",
+  "network",
+  "house",
+  "agents",
+  "round",
+] as const;
+export type ExplainTopic = (typeof EXPLAIN_TOPICS)[number];
+const EXPLAIN_WORDS: Record<ExplainTopic, RegExp> = {
+  guardian: /\b(guardian|guardians|liquidat\w*|health factor|borrow\w*|loan|loans|collateral)\b/,
+  treasury: /\b(treasury|treasuries|multisig|multi-sig|threshold|shared money)\b/,
+  records: /\b(record|records|recorded|log|logged|logs|topic|hcs|consensus|proof|proofs|verify)\b/,
+  network: /\b(test ?net|main ?net|test money|test hbar|faucet)\b/,
+  house: /\b(house|counterparty|vault)\b/,
+  agents: /\b(agent|agents|bot|bots|autonomy|news trader|smart dca|dca|order manager)\b/,
+  round:
+    /\b(round|rounds|market|markets|series|(5|five|15|fifteen)[ -]?min\w*|up or down|payout|payouts|settle\w*|tie|shares?|oracle|supra)\b/,
+};
 
 /** Writes: each becomes a card with Confirm and Change; nothing runs from speech. */
 export type VoiceWrite =
@@ -180,6 +204,26 @@ export function agentIn(text: string, names: readonly string[]): string | null {
 
 const has = (s: string, re: RegExp) => re.test(s);
 
+function explainIn(s: string, agent: string | null): Extract<VoiceFact, { kind: "explain" }> | null {
+  if (agent) return null;
+  if (
+    !has(
+      s,
+      /\b(what is|what's|whats|what are|what does|what do \w+ (do|mean)|how does|how do (the )?\w+ work|how \w+ works?|tell me about|explain)\b/,
+    )
+  )
+    return null;
+  if (has(s, /\b(my|mine|i|i'm|me|why|did|last|latest|doing|today|now|left|should|would)\b/)) return null;
+  const topic = EXPLAIN_TOPICS.find((t) => has(s, EXPLAIN_WORDS[t]));
+  if (!topic) return null;
+  const cadence: Cadence | null = has(s, /\b(15|fifteen)[ -]?min/)
+    ? "15m"
+    : has(s, /\b(5|five)[ -]?min/)
+      ? "5m"
+      : null;
+  return { kind: "explain", topic, cadence };
+}
+
 /**
  * What someone said, read into an intent. `names` are the agents they may talk about (theirs and the House). Order
  * matters: writes and actions are checked before facts, so "repay three dollars" is never answered as a balance.
@@ -195,6 +239,11 @@ export function parseUtterance(said: string, names: readonly string[]): VoiceInt
   const teach = said.match(/\b(?:remember|note|teach \w+|tell \w+ to remember)(?: that)?[,:]?\s+(.{3,})$/i);
   if (teach?.[1] && has(s, /\b(remember|teach|note that)\b/))
     return { type: "act", act: { kind: "teach", agent, text: teach[1].trim() } };
+
+  // How the product works ("what is a fifteen minute round?", "how does the guardian work?"): never about the
+  // person's own things ("my guardian"), a named agent, or what something did.
+  const explain = explainIn(s, agent);
+  if (explain) return { type: "fact", fact: explain };
 
   // A question about doing something, or a "don't", is never the thing itself: "how do I pause Kumo?", "do not
   // repay", "what happens if I switch to mainnet?" go to the brain as questions.

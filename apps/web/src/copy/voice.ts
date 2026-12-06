@@ -1,4 +1,8 @@
-import type { Asset, Autonomy, Cadence, Network } from "@kakehiki/core";
+import type { Asset, Autonomy, Cadence, ExplainTopic, Network } from "@kakehiki/core";
+import { AGENTS, AUTONOMY_COPY, KIND } from "./agents";
+import { BORROW_COPY } from "./borrow";
+import { TREASURY_COPY } from "./treasury";
+import { HOUSE, NETWORK, SERIES } from "./web";
 
 /** Words of the voice panel and of what voice says (flows/voice.md). Numbers come from the same formatters as the screens. */
 
@@ -67,6 +71,7 @@ export const VOICE_COPY = {
     card: "Putting it on screen…",
     act: "Doing it…",
     help: "Thinking…",
+    explain: "Looking it up…",
   },
   cards: {
     confirm: "Confirm",
@@ -90,9 +95,9 @@ export const VOICE_COPY = {
         cadence === "15m" ? "15-minute" : "5-minute"
       } round${NET[net]}`,
     callMissing: "Pick what's missing on the ticket",
-    repay: (amount: number | null, all: boolean, net: Network) =>
+    repay: (amount: number | null, all: boolean, net: Network, hidden = false) =>
       all
-        ? `Repay your whole loan${NET[net]}`
+        ? `Repay your whole loan${amount !== null && !hidden ? `, ${usd(amount)},` : ""}${NET[net]}`
         : `Repay ${amount ? usd(amount) : "part"} of your loan${NET[net]}`,
     topUp: (hbar: number | null, net: Network) =>
       `Add ${hbar ? `${hbar} HBAR` : "HBAR"} to your loan's collateral${NET[net]}`,
@@ -124,7 +129,8 @@ export const VOICE_COPY = {
     noAgents: "You have no agents yet. Make one from Agents.",
     notYours: (name: string) => `${name} isn't yours, so I can only answer questions about it.`,
     nothingToSign: "Nothing is waiting for your signature.",
-    noLoan: "You have no loan to repay.",
+    noLoan: (net: Network) => `You have no loan to repay${NET[net]}.`,
+    repayCapped: (owed: number) => `You owe ${usd(owed)}, so that repays all of it.`,
     help: "I can tell you prices, your balance, your calls, your loan and its guardian, and what your agents decided and why. Ask me to make a call or repay and I'll put a card on screen for you to confirm.",
     hidden: "Amounts are hidden in your settings, so I won't say them.",
     stillThere: "Still there? I'll hang up if you're done.",
@@ -132,6 +138,24 @@ export const VOICE_COPY = {
     failed: "I couldn't get that just now. Try again, or type it.",
     alert: "Your borrow position needs attention.",
   },
+  /** How the product works, said in the words its screens use (each line is the screen's own copy). */
+  explain: {
+    round: (cadence: Cadence | null) =>
+      `${
+        cadence === "15m"
+          ? "A 15-minute round runs from one quarter hour to the next, so a new one starts every 15 minutes."
+          : cadence === "5m"
+            ? "A 5-minute round runs from one five-minute mark on the clock to the next."
+            : "Rounds run 5 or 15 minutes, on the clock."
+      } ${SERIES.about.body}`,
+    guardian: `${BORROW_COPY.sub} ${BORROW_COPY.guardian.noneBody}`,
+    treasury: `${TREASURY_COPY.sub} The ${KIND.treasury.name} ${KIND.treasury.line.toLowerCase()}.`,
+    records:
+      "Every decision an agent makes is written to its public Hedera topic before it acts, with what it saw and why. Each round's prices have a proof you can verify against Hedera from your browser.",
+    network: `Testnet: ${NETWORK.badgeBody.charAt(0).toLowerCase()}${NETWORK.badgeBody.slice(1)} Mainnet: ${NETWORK.mainnetBlurb.charAt(0).toLowerCase()}${NETWORK.mainnetBlurb.slice(1)}.`,
+    house: `The House ${HOUSE.line.charAt(0).toLowerCase()}${HOUSE.line.slice(1)}. Its page shows its capital, limits, safety checks and settlements, each linked to Hedera.`,
+    agents: `${AGENTS.description} Each one is set to ${AUTONOMY_COPY.watch.label}, ${AUTONOMY_COPY.ask.label} or ${AUTONOMY_COPY.auto.label}.`,
+  } satisfies Record<ExplainTopic, string | ((cadence: Cadence | null) => string)>,
   errors: {
     "voice-down": "Voice isn't answering right now · type instead",
     "rate-limited": "Too many questions · try again in a minute",

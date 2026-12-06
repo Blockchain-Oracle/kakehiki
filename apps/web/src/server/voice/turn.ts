@@ -19,7 +19,7 @@ import { answerAsk, controlAgent, editMemory, isRefusal } from "../agent-actions
 import { readAsks } from "../agents";
 import { askAgent } from "../ask";
 import { db } from "../db";
-import { answerFact } from "./facts";
+import { answerFact, borrowOf } from "./facts";
 import { chooseTarget, talkableAgents } from "./target";
 import type { VoiceWho } from "./who";
 
@@ -114,6 +114,8 @@ function labelOf(intent: VoiceIntent): string {
           return V.labels.agentStatus;
         case "agent-last":
           return V.labels.agentLast;
+        case "explain":
+          return V.labels.explain;
       }
       return V.labels.help;
     case "write":
@@ -222,13 +224,28 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
         ),
       );
     }
-    case "repay":
-      return withCard(
-        card("repay", net, V.cards.repay(w.usd, w.all, net), V.cards.signs, {
-          type: "go",
-          href: `/borrow?${query({ do: "repay", usd: w.usd, all: w.all })}`,
-        }),
+    case "repay": {
+      // The card reads back what will really be repaid: never more than is owed, and nothing when nothing is.
+      const owed = await borrowOf(ctx.who)
+        .then((v) => v?.position?.debtUsd ?? 0)
+        .catch(() => null);
+      if (owed !== null && owed <= 0) return reply(V.said.noLoan(net), { refused: "no-debt" });
+      const all = w.all || (owed !== null && w.usd !== null && w.usd >= owed);
+      const c = card(
+        "repay",
+        net,
+        V.cards.repay(all ? owed : w.usd, all, net, ctx.hideAmounts),
+        V.cards.signs,
+        { type: "go", href: `/borrow?${query({ do: "repay", usd: all ? null : w.usd, all })}` },
       );
+      if (all && !w.all && owed !== null && !ctx.hideAmounts)
+        return reply(
+          `${V.said.repayCapped(owed)} ${c.title}. ${V.said.onScreen}.`,
+          { card: c.kind, cardId: c.id, capped: true },
+          { card: c },
+        );
+      return withCard(c);
+    }
     case "top-up":
       return withCard(
         card("top-up", net, V.cards.topUp(w.hbar, net), V.cards.signs, {

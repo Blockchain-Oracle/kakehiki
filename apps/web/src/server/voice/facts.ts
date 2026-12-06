@@ -13,6 +13,7 @@ import {
 import { latestPrices, myPositions } from "@kakehiki/db";
 import { walletBalances } from "@kakehiki/hedera";
 import type { Hex } from "viem";
+import { VOICE_COPY } from "@/copy/voice";
 import { formatHbar, formatUsdRounded } from "@/format";
 import { formatPrice } from "@/markets/format";
 import { readDecisions, statsFor } from "../agents";
@@ -66,6 +67,16 @@ function ago(ms: number, nowMs: number): string {
   return h < 36 ? `${h} hours ago` : `${Math.round(h / 24)} days ago`;
 }
 
+/** The person's loan and its guardian, as the Borrow screen reads them (null without an account). */
+export async function borrowOf(
+  who: VoiceWho,
+  nowMs = Date.now(),
+): Promise<Awaited<ReturnType<typeof readBorrow>> | null> {
+  if (!who.reader) return null;
+  const owner = (who.reader.evmAddress ?? entityIdToEvmAddress(who.reader.accountId as EntityId)) as Hex;
+  return readBorrow(who.net, owner, nowMs);
+}
+
 /** The account's EVM alias and long-zero address, lowercase: an account can sign as either. */
 function addressesOf(who: VoiceWho): string[] {
   if (!who.reader) return [];
@@ -88,6 +99,13 @@ export async function answerFact(
   const nowMs = opts.nowMs ?? Date.now();
   const net = who.net;
   switch (fact.kind) {
+    case "explain": {
+      const line = VOICE_COPY.explain[fact.topic];
+      return answer(typeof line === "function" ? line(fact.cadence) : line, {
+        fact: "explain",
+        topic: fact.topic,
+      });
+    }
     case "price": {
       const p = await priceNow(net, fact.asset);
       if (!p) return refusal("oracle-stale", net, { asset: fact.asset });
@@ -149,9 +167,8 @@ export async function answerFact(
       });
     }
     case "guardian": {
-      if (!who.reader) return refusal("no-account", net);
-      const owner = (who.reader.evmAddress ?? entityIdToEvmAddress(who.reader.accountId as EntityId)) as Hex;
-      const view = await readBorrow(net, owner, nowMs);
+      const view = await borrowOf(who, nowMs);
+      if (!view) return refusal("no-account", net);
       if (!view.position || (view.position.debtUsd <= 0 && view.position.collateralHbar <= 0))
         return refusal("guardian-no-position", net);
       const p = view.position;

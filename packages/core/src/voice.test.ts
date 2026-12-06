@@ -32,6 +32,25 @@ describe("spoken amounts", () => {
 describe("intents", () => {
   const read = (said: string) => parseUtterance(said, NAMES);
 
+  it("answers how the product works from its own words, never the person's own things", () => {
+    assert.deepEqual(read("What is a fifteen minute round?"), {
+      type: "fact",
+      fact: { kind: "explain", topic: "round", cadence: "15m" },
+    });
+    assert.deepEqual(read("How does the guardian work?"), {
+      type: "fact",
+      fact: { kind: "explain", topic: "guardian", cadence: null },
+    });
+    assert.equal((read("What's a treasury?") as { fact?: { topic?: string } }).fact?.topic, "treasury");
+    assert.equal((read("What is the vault?") as { fact?: { topic?: string } }).fact?.topic, "house");
+    // The person's own, a named agent, what something did, and how to do something: not explanations.
+    assert.deepEqual(read("How is my guardian doing?"), { type: "fact", fact: { kind: "guardian" } });
+    assert.deepEqual(read("What is BTC doing?"), { type: "fact", fact: { kind: "price", asset: "BTC" } });
+    assert.equal(read("What does Kumo do?").type, "ask");
+    assert.equal(read("How do I make an agent?").type, "ask");
+    assert.equal(read("Explain why the round voided").type, "ask");
+  });
+
   it("turns writes into cards, never facts", () => {
     assert.deepEqual(read("Repay three dollars"), {
       type: "write",
