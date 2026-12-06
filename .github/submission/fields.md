@@ -57,7 +57,7 @@ The other side of every call is the House: a vault run by its own agent, with it
 |---|---|
 | GitHub repository | https://github.com/Blockchain-Oracle/kakehiki (make it public before submitting) |
 | Live demo | https://kakehiki.xyz/demo?judge=ethglobal-48fa35 |
-| Demo video | Abu's recording, 2–4 minutes, from `spec/demo/2026-12-06-kakehiki-demo-script.md` |
+| Demo video | Abu's recording, 2–4 minutes, from `spec/demo/2026-12-06-kakehiki-demo-script.md`, uploaded as a file on the project page (the organisers: cloud recording, YouTube or similar links "will not work") |
 
 ## Images
 
@@ -88,7 +88,7 @@ Cover: `.github/assets/cover.png`. Screenshots, in this order, from `.github/ass
 
 | Item | Status |
 |---|---|
-| Public repo, small commits | Private until Abu's yes; over 470 commits since 4 Dec |
+| Public repo, small commits | Private until Abu's yes; over 500 commits since 4 Dec |
 | README covering setup, architecture, the economic model and how agents decide | Done |
 | Demo video, 2–4 min, Abu's voice | Script ready; recording is Abu's |
 | A DeFi action on Hedera | Done (repay, orders, pool trades, linked above) |
