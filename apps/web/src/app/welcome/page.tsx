@@ -1,5 +1,5 @@
 import { currentDeployment, NETWORK_CONFIG, NETWORK_NAMES, type Network } from "@kakehiki/core";
-import { Check, Landmark, ListOrdered, Newspaper, Repeat, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -28,14 +28,8 @@ export const metadata: Metadata = {
   description: BRAND.subheadline,
 };
 
-/** The five kinds, each with its sign; a card opens the maker on that kind. */
-const KIND_ICONS = {
-  news_trader: Newspaper,
-  smart_dca: Repeat,
-  order_manager: ListOrdered,
-  liquidation_guardian: ShieldCheck,
-  treasury: Landmark,
-} as const;
+/** The five kinds, in the maker's order; each opens the maker on that kind. */
+const KINDS = ["news_trader", "smart_dca", "order_manager", "liquidation_guardian", "treasury"] as const;
 
 const CONTRACTS = ["RoundBook", "HouseVault", "PriceGate", "AgentPolicy", "LivePricing"] as const;
 
@@ -47,7 +41,7 @@ export default function WelcomePage() {
   return (
     <>
       <LandingNav />
-      <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-20 px-4 pt-10 pb-16 sm:px-6 lg:gap-28 lg:pt-16">
+      <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-20 px-4 pt-10 pb-20 sm:px-6 lg:gap-28 lg:pt-16 lg:pb-28">
         <Suspense fallback={<LandingSkeleton />}>
           <LandingLoader />
         </Suspense>
@@ -85,8 +79,10 @@ async function LandingLoader() {
 
 function Hero({ card }: { card: ReactNode }) {
   return (
-    <section className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-16">
-      <div className="flex flex-col gap-6">
+    // Phones: the line, the card, then the proofs, so Up and Down are on the first screen. Desktop: the line and the
+    // proofs on the left, the card beside both.
+    <section className="grid items-center gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:grid-rows-[auto_auto]">
+      <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-1 lg:self-end">
         <h1 className="text-balance text-heading-1 text-neutral1 max-sm:text-heading-2">{BRAND.headline}</h1>
         <p className="max-w-[620px] text-pretty text-body-1 text-neutral2">{BRAND.subheadline}</p>
         <div className="flex flex-wrap gap-3">
@@ -97,16 +93,18 @@ function Hero({ card }: { card: ReactNode }) {
             {LANDING.hero.make}
           </ButtonLink>
         </div>
-        <ul className="flex flex-col gap-2">
-          {LANDING.hero.proofs.map((p) => (
-            <li key={p} className="flex items-start gap-2 text-body-3 text-neutral2">
-              <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
-              {p}
-            </li>
-          ))}
-        </ul>
       </div>
-      <section aria-label={LANDING.hero.cardLabel}>{card}</section>
+      <section aria-label={LANDING.hero.cardLabel} className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        {card}
+      </section>
+      <ul className="flex flex-col gap-2 lg:col-start-1 lg:row-start-2 lg:self-start">
+        {LANDING.hero.proofs.map((p) => (
+          <li key={p} className="flex items-start gap-2 text-body-3 text-neutral2">
+            <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            {p}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -123,22 +121,31 @@ function LandingSkeleton() {
   );
 }
 
-/** Three steps, each with a real screenshot of that screen in the visitor's theme. */
+/**
+ * Each step's picture: the moment it names, cropped from the real screen at 2× (CSS size here), in both themes;
+ * `phone` is a capture at phone width for screens whose desktop crop would shrink past reading.
+ */
+const SHOTS: Record<string, { w: number; h: number; phone?: { w: number; h: number } }> = {
+  call: { w: 360, h: 518 },
+  make: { w: 818, h: 452, phone: { w: 374, h: 625 } },
+  record: { w: 380, h: 415 },
+};
+
+/** Three steps, each one sentence beside a real picture of that moment in the visitor's theme. */
 function HowItWorks() {
   return (
     <section id="how" aria-labelledby="how-title" className="flex scroll-mt-24 flex-col gap-10 lg:gap-16">
       <h2 id="how-title" className="text-heading-3 text-neutral1">
         {LANDING.how.title}
       </h2>
-      {LANDING.how.steps.map((step, i) => (
+      {LANDING.how.steps.map((step) => (
         <div
           key={step.key}
           className="grid items-center gap-6 lg:grid-cols-2 lg:gap-12 lg:[&:nth-of-type(even)>figure]:order-first"
         >
           <div className="flex flex-col gap-3">
-            <span className="text-body-3 text-neutral2 tabular-nums">0{i + 1}</span>
             <h3 className="text-heading-3 text-neutral1">{step.title}</h3>
-            <p className="max-w-[480px] text-body-1 text-neutral2">{step.body}</p>
+            <p className="max-w-[440px] text-body-1 text-neutral2">{step.body}</p>
             <div>
               {step.key === "record" ? (
                 <RecordLink label={step.cta} />
@@ -149,29 +156,39 @@ function HowItWorks() {
               )}
             </div>
           </div>
-          <figure className="overflow-hidden rounded-20 border border-surface3 bg-surface2">
-            {/* biome-ignore lint/performance/noImgElement: fixed screenshots, already sized and compressed */}
-            <img
-              src={`/landing/${step.key}-light.webp`}
-              alt={step.alt}
-              width={1440}
-              height={900}
-              loading="lazy"
-              className="block h-auto w-full dark:hidden"
-            />
-            {/* biome-ignore lint/performance/noImgElement: fixed screenshots, already sized and compressed */}
-            <img
-              src={`/landing/${step.key}-dark.webp`}
-              alt={step.alt}
-              width={1440}
-              height={900}
-              loading="lazy"
-              className="hidden h-auto w-full dark:block"
-            />
+          <figure className="flex items-center justify-center rounded-24 bg-surface2 p-4 sm:p-8 lg:p-10">
+            <Shot name={step.key} theme="light" alt={step.alt} />
+            <Shot name={step.key} theme="dark" alt={step.alt} />
           </figure>
         </div>
       ))}
     </section>
+  );
+}
+
+function Shot({ name, theme, alt }: { name: string; theme: "light" | "dark"; alt: string }) {
+  const size = SHOTS[name] ?? { w: 720, h: 450 };
+  return (
+    <picture className={theme === "light" ? "contents dark:hidden" : "hidden dark:contents"}>
+      {size.phone ? (
+        <source
+          media="(max-width: 639px)"
+          srcSet={`/landing/${name}-phone-${theme}.webp`}
+          width={size.phone.w}
+          height={size.phone.h}
+        />
+      ) : null}
+      {/* biome-ignore lint/performance/noImgElement: fixed crops, already sized and compressed at 2× */}
+      <img
+        src={`/landing/${name}-${theme}.webp`}
+        alt={alt}
+        width={size.w}
+        height={size.h}
+        loading="lazy"
+        style={{ maxWidth: size.w }}
+        className="block h-auto w-full rounded-16 shadow-[0_12px_32px_rgba(0,0,0,0.10)]"
+      />
+    </picture>
   );
 }
 
@@ -189,6 +206,7 @@ function RecordLink({ label }: { label: string }) {
   );
 }
 
+/** The five kinds as one divided list (a row each on phones, five columns on desktop), each opening the maker. */
 function Kinds() {
   return (
     <section aria-labelledby="kinds-title" className="flex flex-col gap-6">
@@ -198,25 +216,24 @@ function Kinds() {
         </h2>
         <p className="text-body-2 text-neutral2">{LANDING.kinds.sub}</p>
       </div>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {(Object.keys(KIND_ICONS) as (keyof typeof KIND_ICONS)[]).map((kind) => {
-          const Icon = KIND_ICONS[kind];
-          return (
-            <li key={kind}>
-              <Link
-                href={`/agents/new?kind=${kind}`}
-                className="flex h-full flex-col gap-3 rounded-20 border border-surface3 p-5 transition-colors hover:bg-surface2"
-              >
-                <span className="flex size-10 items-center justify-center rounded-12 bg-accent2 text-accent1-ink">
-                  <Icon aria-hidden className="size-5" />
-                </span>
+      <ul className="grid divide-y divide-surface3 overflow-hidden rounded-20 border border-surface3 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+        {KINDS.map((kind) => (
+          <li key={kind}>
+            <Link
+              href={`/agents/new?kind=${kind}`}
+              className="group flex h-full items-center gap-4 p-4 transition-colors hover:bg-surface2 lg:flex-col lg:items-start lg:gap-2 lg:p-5"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-subheading-2 text-neutral1">{KIND[kind].name}</span>
                 <span className="text-body-3 text-neutral2">{KIND[kind].line}</span>
-                <span className="mt-auto text-button-3 text-accent1-ink">{LANDING.kinds.make}</span>
-              </Link>
-            </li>
-          );
-        })}
+              </span>
+              <span className="flex shrink-0 items-center gap-1 text-button-3 text-accent1-ink lg:mt-auto">
+                <span className="max-lg:sr-only">{LANDING.kinds.make}</span>
+                <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -255,7 +272,10 @@ function ChainAndFooter() {
             return (
               <div key={net} className="flex flex-col gap-3 rounded-20 border border-surface3 p-5">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-subheading-2 text-neutral1">{NETWORK_NAMES[net]}</span>
+                  {/* One network: the heading already names it. */}
+                  {wide ? null : (
+                    <span className="text-subheading-2 text-neutral1">{NETWORK_NAMES[net]}</span>
+                  )}
                   <span className="text-body-4 text-neutral2">
                     {LANDING.chain.sub(
                       d.version,

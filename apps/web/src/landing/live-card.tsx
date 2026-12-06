@@ -8,7 +8,7 @@ import { useLive } from "@/live/stream";
 import { faces } from "@/markets/chart-faces";
 import { HeroCard, HeroSkeleton } from "@/markets/hero-card";
 import { busiest, freshStatus, seriesNow } from "@/markets/series-now";
-import { blocked, laneLine } from "@/markets/stop-copy";
+import { blocked } from "@/markets/stop-copy";
 import { useBoard } from "@/markets/use-board";
 import type { Board } from "@/server/market";
 import { useDeviceSettings } from "@/settings/store";
@@ -40,7 +40,12 @@ export function LiveCard({ initial }: { initial: Board | null }) {
         net={net}
         nowMs={nowMs}
         blocked={blocked(hero, net, status, nowMs, clock)}
-        line={laneLine(hero, nowMs, clock)}
+        // Which round Up and Down call, in a line; the series page says the rest.
+        line={
+          hero.lane.lane === "live"
+            ? LANDING.hero.forLive
+            : LANDING.hero.forRound(clock.clock(hero.next.startMs))
+        }
         visitor={false}
         stake={LANDING_STAKE}
         faces={faces(

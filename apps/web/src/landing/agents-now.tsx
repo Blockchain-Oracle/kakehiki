@@ -55,7 +55,8 @@ export function AgentsNow({ rows, nowMs }: { rows: LiveAgent[]; nowMs: number })
             return (
               <li
                 key={agent.id}
-                className="relative flex flex-col gap-3 rounded-20 border border-surface3 p-4 transition-colors hover:bg-surface2"
+                // Phones show the three newest; See every agent has the rest.
+                className="relative flex flex-col gap-3 rounded-20 border border-surface3 p-4 transition-colors hover:bg-surface2 max-md:[&:nth-child(n+4)]:hidden"
               >
                 <div className="flex items-center gap-3">
                   {/* biome-ignore lint/performance/noImgElement: its picture, served from its own route */}
