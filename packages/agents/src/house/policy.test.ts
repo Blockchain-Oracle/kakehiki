@@ -39,6 +39,7 @@ function view(over: Partial<HouseView> = {}): HouseView {
     hbar: 148,
     usdc: 0n,
     usdPerHbar: 0.04331,
+    refillFails: false,
     ...over,
   };
 }
@@ -140,6 +141,14 @@ describe("House levers", () => {
     assert.ok(Math.abs(swap.minHbar - 30 * 0.99) < 1e-9);
     const [all] = decide(view({ hbar: 20, usdc: 1n * USDC }));
     assert.ok(all?.kind === "float" && all.usdcIn === 1n * USDC, "never more USDC than it has");
+  });
+
+  it("holds new risk near empty when the pool can't pay for its USDC, and not before", () => {
+    const near = { hbar: 4, usdc: 5n * USDC };
+    assert.ok(!decide(view(near)).some((i) => i.kind === "hold"), "it can still refill: keeps taking risk");
+    const held = decide(view({ ...near, refillFails: true })).find((i) => i.kind === "hold");
+    assert.ok(held?.kind === "hold" && held.held && /pool can't pay/.test(held.why));
+    assert.ok(!decide(view({ hbar: 20, usdc: 5n * USDC, refillFails: true })).some((i) => i.kind === "hold"));
   });
 
   it("swaps only USDC worth more than the swap's gas, with one reason whatever the amount", () => {

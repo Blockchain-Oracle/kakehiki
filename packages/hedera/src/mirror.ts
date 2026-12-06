@@ -98,6 +98,26 @@ export async function accountInfo(
   };
 }
 
+const walletSchema = z.object({
+  balance: z.object({
+    balance: z.number(),
+    tokens: z.array(z.object({ token_id: z.string(), balance: z.number() })).default([]),
+  }),
+});
+
+/** An account's HBAR (tinybars) and its token balances (base units) as the mirror node has them now. */
+export async function walletBalances(
+  network: Network,
+  account: EntityId,
+): Promise<{ tinybars: number; tokens: Map<string, number> } | null> {
+  const found = await mirrorGet(network, `/accounts/${account}`, walletSchema);
+  if (!found) return null;
+  return {
+    tinybars: found.balance.balance,
+    tokens: new Map(found.balance.tokens.map((t) => [t.token_id, t.balance])),
+  };
+}
+
 const balancesSchema = z.object({
   timestamp: z.string().nullable(),
   balances: z.array(
@@ -353,4 +373,72 @@ export async function untilMirrored<T>(
       throw new Error(`The mirror node still doesn't show ${what} after ${timeoutMs / 1000} s`);
     await new Promise((resolve) => setTimeout(resolve, everyMs));
   }
+}
+
+const accountKeySchema = z.object({
+  key: z.object({ _type: z.string(), key: z.string() }).nullable(),
+  memo: z.string().optional(),
+});
+
+/**
+ * An account's own public key as the mirror shows it (`ED25519` or `ECDSA_SECP256K1`, hex), or null when it is a key
+ * list, hollow, or not yet seen: an agent's account takes its owner's key into its 1-of-2 threshold only when known.
+ */
+export async function accountKey(
+  network: Network,
+  account: EntityId,
+): Promise<{ type: "ED25519" | "ECDSA_SECP256K1"; key: string } | null> {
+  const found = await mirrorGet(network, `/accounts/${account}`, accountKeySchema);
+  const key = found?.key;
+  if (!key || (key._type !== "ED25519" && key._type !== "ECDSA_SECP256K1")) return null;
+  return { type: key._type, key: key.key };
+}
+
+const allowancesSchema = z.object({
+  allowances: z.array(z.object({ amount: z.number(), spender: z.string(), token_id: z.string() })),
+});
+
+/** What `owner` has allowed `spender` to move of `token` (base units), per Hedera (HIP-336). */
+export async function tokenAllowance(
+  network: Network,
+  owner: EntityId,
+  spender: EntityId,
+  token: EntityId,
+): Promise<number> {
+  const found = await mirrorGet(
+    network,
+    `/accounts/${owner}/allowances/tokens?spender.id=${spender}&token.id=${token}`,
+    allowancesSchema,
+  );
+  return found?.allowances.find((a) => a.spender === spender && a.token_id === token)?.amount ?? 0;
+}
+
+const transactionEntitySchema = z.object({
+  transactions: z.array(
+    z.object({ entity_id: z.string().nullable(), result: z.string(), consensus_timestamp: z.string() }),
+  ),
+});
+
+/**
+ * The entity a transaction created (an account, a topic) and when it reached consensus, once the mirror shows it;
+ * null while it doesn't.
+ */
+export async function createdEntity(
+  network: Network,
+  transactionId: string,
+): Promise<{ entity: EntityId | null; result: string; atS: number } | null> {
+  const [account, rest] = transactionId.split("@");
+  const [secs, nanos] = (rest ?? "").split(".");
+  const found = await mirrorGet(
+    network,
+    `/transactions/${account}-${secs}-${nanos}`,
+    transactionEntitySchema,
+  );
+  const tx = found?.transactions[0];
+  if (!tx) return null;
+  return {
+    entity: (tx.entity_id as EntityId | null) ?? null,
+    result: tx.result,
+    atS: Number(tx.consensus_timestamp),
+  };
 }

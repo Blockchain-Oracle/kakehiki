@@ -1,0 +1,38 @@
+---
+title: Accounts and keys
+description: An account per agent that belongs to it and to you, treasuries that need several owners, and wallets of either key type.
+icon: KeyRound
+---
+
+## An agent's account
+
+When you publish an agent, Kakehiki creates a Hedera account for it (its memo then points to its HCS-11 profile, `hcs-11:hcs://1/<topic>`) with HBAR
+for its fees. Its key is a **key list with a threshold of 1**: the agent's own ECDSA key, or yours. The agent
+signs its own calls; you can always sign for the account yourself. Deleting the agent deletes the account and
+sends its HBAR to you.
+
+## A treasury
+
+A treasury is an account whose key is a **threshold key** over 2 to 5 owners' keys (each a single ECDSA or
+Ed25519 key). Every move is a [scheduled transaction](/docs/hedera/schedules) that runs once enough owners have
+signed.
+
+## Your wallet
+
+| Key type | How it signs |
+|---|---|
+| ECDSA (MetaMask, HashPack, Kabila, test accounts) | EVM transactions through the JSON-RPC relay, or Hedera transactions |
+| Ed25519 (HashPack, Kabila) | Hedera transactions through WalletConnect (`hedera_signTransaction`, HIP-820), for example a `ContractExecute` of the same call |
+
+Sign-in uses a signed message (`hedera_signMessage` or an EVM signature), checked against the account's key
+on the mirror node. Kakehiki never holds your key; a test account's key stays in your browser.
+
+## Tokens
+
+Circle USDC is token `0.0.429274` on Testnet (`0.0.456858` on Mainnet). An account associates it once (about
+$0.05) before it can hold it; WHBAR is HBAR wrapped for the Morpho market and SaucerSwap.
+
+## ERC-8004
+
+On Testnet each agent registers with the ERC-8004 Identity Registry (`0x8004A818…`) from its own account, and its
+registration file is served at `/api/agents/<id>/erc8004`.

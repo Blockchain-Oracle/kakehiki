@@ -2,8 +2,10 @@
 
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
-import { NETWORK_NAMES, type Network } from "@kakehiki/core";
+import { type AgentKind, ASSETS, CADENCES, type Cadence, NETWORK_NAMES, type Network } from "@kakehiki/core";
+import { useQuery } from "@tanstack/react-query";
 import {
+  Bot,
   Check,
   Eye,
   EyeOff,
@@ -14,17 +16,20 @@ import {
   Search,
   Settings,
   Sun,
+  TrendingUp,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
-import { NETWORK, PALETTE, SETTINGS, SYSTEM } from "@/copy/web";
+import { KIND } from "@/copy/agents";
+import { MARKETS, NETWORK, PALETTE, SERIES, SETTINGS, SYSTEM } from "@/copy/web";
 import { ButtonLink } from "@/kit/button";
 import { Kbd } from "@/kit/kbd";
 import { Sheet } from "@/kit/sheet";
 import { useIsPhone } from "@/kit/use-media-query";
 import { useOnline } from "@/live/online";
+import { seriesHref } from "@/markets/model";
 import type { ThemeChoice } from "@/settings/device";
 import { deviceSettings, useDeviceSettings } from "@/settings/store";
 import { useNetworkSwitch } from "./network-switch";
@@ -34,7 +39,7 @@ import { useShell } from "./shell-state";
 /**
  * The palette: one search box to go anywhere and change anything, opened with "/" or ⌘K (Ctrl+K), the nav's search,
  * or the menu sheet on phones. An extra way in, never the only one: everything here also has a place on screen.
- * Series, agents and rounds join the list when their pages exist.
+ * Series and every listed agent are in it too; an agent's decisions open from its page.
  */
 interface Command {
   id: string;
@@ -59,7 +64,7 @@ const THEME_ICONS: Record<ThemeChoice, LucideIcon> = { light: Sun, dark: Moon, s
 
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen } = useShell();
-  const groups = useCommands();
+  const groups = useCommands(paletteOpen);
   const phone = useIsPhone();
   const input = useRef<HTMLInputElement>(null);
   useShortcuts(paletteOpen, setPaletteOpen);
@@ -192,12 +197,25 @@ function matches(item: Command, query: string): boolean {
     .every((word) => text.includes(word));
 }
 
-function useCommands(): Group[] {
+function useCommands(open: boolean): Group[] {
   const router = useRouter();
   const settings = useDeviceSettings();
   const { openPanel } = useShell();
   const { requestSwitch } = useNetworkSwitch();
   const online = useOnline();
+  const agents = useQuery({
+    queryKey: ["agent-index", settings.network],
+    queryFn: async () => {
+      const response = await fetch(`/api/agents?net=${settings.network}&list=1`);
+      if (!response.ok) throw new Error(String(response.status));
+      return (await response.json()) as {
+        agents: { id: string; name: string; kind: AgentKind; isHouse: boolean }[];
+      };
+    },
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const agentList = agents.data?.agents;
 
   return useMemo(() => {
     const other: Network = settings.network === "testnet" ? "mainnet" : "testnet";
@@ -216,8 +234,27 @@ function useCommands(): Group[] {
       icon: THEME_ICONS[theme],
       run: () => deviceSettings.set({ theme }),
     }));
+    const series: Command[] = ASSETS.flatMap((asset) =>
+      (Object.keys(CADENCES) as Cadence[]).map((cadence) => ({
+        id: `series:${asset}:${cadence}`,
+        label: SERIES.title(asset, MARKETS.cadence[cadence]),
+        keywords: PALETTE.keywords.series,
+        icon: TrendingUp,
+        run: () => router.push(seriesHref(asset, cadence)),
+      })),
+    );
+    const agentItems: Command[] = (agentList ?? []).map((agent) => ({
+      id: `agent:${agent.id}`,
+      label: agent.name,
+      hint: agent.isHouse ? PALETTE.houseAgent(KIND[agent.kind].name) : KIND[agent.kind].name,
+      keywords: PALETTE.keywords.agent,
+      icon: Bot,
+      run: () => router.push(`/agents/${agent.id}`),
+    }));
     return [
       { value: PALETTE.groups.places, items: places },
+      { value: PALETTE.groups.series, items: series },
+      ...(agentItems.length ? [{ value: PALETTE.groups.agents, items: agentItems }] : []),
       {
         value: PALETTE.groups.settings,
         items: [
@@ -273,7 +310,7 @@ function useCommands(): Group[] {
         ],
       },
     ];
-  }, [router, settings, openPanel, requestSwitch, online]);
+  }, [router, settings, openPanel, requestSwitch, online, agentList]);
 }
 
 /** "/" opens the palette unless you're typing; ⌘K or Ctrl+K toggles it from anywhere. */

@@ -1,0 +1,20 @@
+{
+  "title": "Agents",
+  "description": "Agents that write down why before they act",
+  "icon": "Bot",
+  "root": true,
+  "pages": [
+    "index",
+    "create",
+    "decisions",
+    "limits",
+    "---The five kinds---",
+    "news-trader",
+    "smart-dca",
+    "order-manager",
+    "guardian",
+    "treasury-agent",
+    "---Talk to them---",
+    "mcp"
+  ]
+}

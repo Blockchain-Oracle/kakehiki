@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Kakehiki">
+  <!-- A round in one glyph: the stem is the moment a round opens, the arms the two calls (Up, Down)
+       leaving its opening price, and the dashed line the price to beat. -->
+  <rect width="64" height="64" rx="16" fill="#FF37C7"/>
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 14V50" stroke-width="7"/>
+    <path d="M44 14L20 32L44 50" stroke-width="7"/>
+    <path d="M34 32H50" stroke-width="3.5" stroke-dasharray="5 6"/>
+  </g>
+</svg>

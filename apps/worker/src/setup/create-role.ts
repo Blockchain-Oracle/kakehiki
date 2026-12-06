@@ -3,7 +3,10 @@
  * - house: the House agent (the keeper); its HCS topic logs its pricing decisions;
  * - archiver: its topic carries boundary proofs (D39);
  * - trader: a plain account like a wallet user's, no topic; `--usdc` moves test USDC to it from the operator
- *   (testnet only), so the scripted runs trade real Circle USDC through the vault.
+ *   (testnet only), so the scripted runs trade real Circle USDC through the vault;
+ * - agents: pays to publish people's agents (each one's account, topics, profile) and tops up their HBAR float; no
+ *   topic of its own (each agent has its own);
+ * - funder: the testnet funder (D6) that makes and tops up visitors' test accounts from its HBAR and USDC; no topic.
  * Each gets its own ECDSA key with an EVM alias, so the same key signs its Hedera-native and EVM transactions, and
  * unlimited automatic token associations, so it can hold USDC without a separate step.
  *
@@ -46,7 +49,7 @@ const { values } = parseArgs({
     usdc: { type: "string" },
   },
 });
-const role = z.enum(["house", "archiver", "trader"]).parse(values.role);
+const role = z.enum(["house", "archiver", "trader", "agents", "funder"]).parse(values.role);
 const network = z.enum(NETWORKS).parse(values.network);
 const hbar = z.coerce.number().positive().max(1_000).parse(values.hbar);
 const usdc = values.usdc === undefined ? null : z.coerce.number().positive().max(50).parse(values.usdc);
@@ -110,7 +113,7 @@ if (usdc !== null) {
 }
 funder.close();
 
-if (role === "trader") {
+if (role === "trader" || role === "agents" || role === "funder") {
   console.log(`[${role}] saved to ${file}`);
 } else {
   const self = { network, accountId, privateKey };

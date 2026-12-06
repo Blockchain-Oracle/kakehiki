@@ -1,0 +1,92 @@
+---
+title: How a round works
+description: Is the price at the end at or above the price at the start? Six series, two ways in, oracle prices checked on chain, and a House that quotes both sides.
+icon: ChartCandlestick
+---
+
+<Shot name="series-btc-5m" path="/markets/btc/5m" alt="The BTC 5-minute series page: the price to beat, the live price, the round's chart, the ticket on the right, and Past rounds below" />
+
+## The question
+
+Every round asks one thing: **is the price at the end at or above the price at the start?** Both prices are
+Supra oracle prices, checked on chain. A side costs what the House quotes, from 5¢ to 95¢ a share, and pays
+**$1 a share** if it's right. **Up wins a tie.**
+
+| | |
+|---|---|
+| Assets | BTC, ETH, HBAR |
+| Round lengths | 5 minutes and 15 minutes, on the UTC clock |
+| Series | 6 (each asset at each length), each with its own page at `/markets/<asset>/<length>` |
+| Stake | Circle USDC (test USDC on Testnet), from $0.30 |
+
+## Two ways in
+
+<Tabs items={["The next round", "The live round"]}>
+<Tab value="The next round">
+
+Call the round that starts next, at the House's quote. Entries close **10 seconds** before it starts. The
+review shows "You get at least … if right · if the price moves more first, nothing is sent".
+
+</Tab>
+<Tab value="The live round">
+
+If the round already has calls, its opening price is recorded at the start and is final about 31 seconds in.
+On a quiet round the ticket shows **Open live entries**: pressing it records the opening price, and live calls
+open about 30 seconds later. Once the opening price is final, you can call the round while it runs, until 60
+seconds before the end. Your request is filled at **the oracle's next price** (an observation 1 to 3
+seconds after your request lands), up to the limit you saw. If nobody fills it in **20 seconds**, your
+stake comes back in full.
+
+If the House hasn't filled it after **8 seconds**, the page offers **Fill it myself**: anyone may fill a
+request with the oracle's signed price from its window, and the page kept one while it waited.
+
+</Tab>
+</Tabs>
+
+## The price you pay
+
+The House quotes both sides from the live price, the time left and how much it already holds on each
+side. The ticket says it plainly: "Price includes a 2.5¢ house spread". The House may widen the spread up to
+10¢ and skew it: dearer on the side it already holds more of, cheaper on the other.
+
+The House's vault caps what it takes, as a share of its capital: **2% per call, 4% per side each round
+and 10% open across all rounds**. On Testnet the smallest call is $0.30.
+
+## Settlement
+
+<Steps>
+<Step>
+
+**Opening price.** At the start of a round with calls, the keeper records Supra's signed price through the `PriceGate`
+contract, which checks it against Chainlink on chain. It's final after 30 seconds.
+
+</Step>
+<Step>
+
+**Closing price.** The same at the end. If no price is recorded within 10 minutes, the round is voided and
+every stake is refunded (**Get my stake back**).
+
+</Step>
+<Step>
+
+**Settle.** The `RoundBook` contract settles the round. Winners are paid $1 a share; the House pays
+wins itself in the minute after, and anything left waits under **Your calls** as **Collect**.
+
+</Step>
+</Steps>
+
+Each boundary's prices go to a Hedera Consensus Service topic, posted by the archiver: the full signed proofs
+when a round uses them, their hashes otherwise. So a round can be checked long after Supra's own window has
+passed. See [Proof and Verify](/docs/guide/proof).
+
+## Selling back
+
+Once the opening price is final you can **Sell back** a call to the House until 60 seconds before the round ends, at the
+House's buy price. The sheet says what you get now, and "At least … · if the price falls more than 2¢
+first, you keep your position".
+
+<Callout title="Safety checks">
+  The House stops quoting when the oracle's price is more than 5 seconds old, refuses fills more than 5% from
+  Chainlink and settlement more than 15% from it, and stops taking new risk after a 20% drop in a day or
+  below 70% of its seed. Payouts, refunds and sell-backs never stop.
+</Callout>

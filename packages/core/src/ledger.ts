@@ -10,8 +10,8 @@ import { canonicalJson, type LedgerFields, sha256 } from "./records";
  * Two accounts keep them. The vault (`HouseVault`) takes the other side of every call: a call that loses leaves its
  * stake, one that wins takes its payout. The House agent (its own Hedera account) runs the rounds: it earns a fee from
  * the vault for each round it settles and pays the network for every record, settlement, swap and backstop it sends.
- * Every call names its counterparty as funded by us (our own accounts and the test accounts our server funds) or from
- * outside, since only outside money is revenue (R52).
+ * Every call names its counterparty as funded by us (our own accounts, the test accounts our server makes and any wallet
+ * it sent test funds to) or from outside, since only outside money is revenue (R52).
  */
 
 export type Funding = "ours" | "outside";
@@ -57,8 +57,9 @@ export interface LedgerCallRow {
 
 /** How a finished call ended, or null while its round has no result (the row waits for the next read). */
 export function callEnd(call: LedgerCallIn): CallEnd | null {
-  if (call.roundStatus === "voided" || call.status === "refunded") return "refunded";
+  // A call sold back before its round was voided keeps its sale: the void refunds only calls still open.
   if (call.status === "sold") return "sold";
+  if (call.roundStatus === "voided" || call.status === "refunded") return "refunded";
   if (call.status === "lost") return "lost";
   if (call.status === "paid" || call.status === "claimable") return "won";
   if (call.roundStatus === "settled" && call.upWon !== null)
@@ -244,6 +245,9 @@ export const LEDGER_POST_EVERY_MS = 5 * 60_000;
 
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const dayStartMs = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
+/** Whole hours, at least 1, until the next UTC day starts: when a daily limit comes back. */
+export const hoursToNextUtcDay = (ms: number) =>
+  Math.max(1, Math.ceil((dayStartMs(utcDay(ms)) + DAY_MS - ms) / HOUR_MS));
 /** The hour an exchange rate is read for. */
 export const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
 

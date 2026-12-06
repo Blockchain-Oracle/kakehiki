@@ -15,7 +15,10 @@ export type PanelPage =
   | "receive"
   | "send"
   | "export"
-  | "spending";
+  | "spending"
+  | "notifications"
+  | "developers"
+  | "data";
 
 /** How deep each page sits, so a move deeper slides in from the right and a move back from the left. */
 export const PAGE_DEPTH: Record<PanelPage, number> = {
@@ -28,7 +31,20 @@ export const PAGE_DEPTH: Record<PanelPage, number> = {
   send: 1,
   export: 1,
   spending: 2,
+  notifications: 2,
+  developers: 2,
+  data: 2,
 };
+
+/** Pages a link may open with `?panel=` (a push's fix, an API refusal's "make one in Settings → Developers"). */
+export const LINKABLE_PAGES: readonly PanelPage[] = [
+  "settings",
+  "network",
+  "spending",
+  "notifications",
+  "developers",
+  "data",
+];
 const PAGE_RESET_MS = 250;
 
 /**

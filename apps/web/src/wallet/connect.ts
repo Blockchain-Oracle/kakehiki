@@ -189,15 +189,18 @@ export function chooseTestAccount(): boolean {
   return ready;
 }
 
-/** Disconnect: the wallet's session ends here; the network setting stays (modes.md). */
-export async function disconnectAccount(account: ActiveAccount): Promise<void> {
+/**
+ * Disconnect: the wallet's session ends here; the network setting stays (modes.md). `quiet` skips the toast when the
+ * caller says something fuller (Forget me's receipt).
+ */
+export async function disconnectAccount(account: ActiveAccount, { quiet = false } = {}): Promise<void> {
   if (account.source === "test") signOutTestAccount();
   if (account.source === "walletconnect") await disconnectWalletConnect();
   if (account.source === "injected" && account.connector) {
     await disconnect(wagmiConfig(), { connector: account.connector });
   }
   setActiveSource(null);
-  toast(CONNECT.disconnected);
+  if (!quiet) toast(CONNECT.disconnected);
 }
 
 /** True when the person declined in their wallet: not an error to show them. */

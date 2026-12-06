@@ -12,6 +12,8 @@ export interface ChainActivityRow {
   action: ChainAction;
   /** Who did it: the owner, its agent, or the House paying it in its sweep. */
   actor: "person" | "agent" | "house";
+  /** The agent's address (lowercase) when an agent made the call, or the paid position was an agent's. */
+  agent: string | null;
   /** `accepted` while a live request waits for its fill; `cancelled` when it ended without one (its stake came back). */
   state: "done" | "accepted" | "cancelled";
   /** For `cancelled`: `not_filled` or `expired`. */
@@ -43,7 +45,7 @@ export async function chainActivity(
   db: Db,
   net: Network,
   owners: readonly string[],
-  page: { limit: number; beforeMs?: number; actions?: readonly string[] },
+  page: { limit: number; beforeMs?: number; actions?: readonly string[]; agent?: string },
 ): Promise<ChainActivityRow[]> {
   if (owners.length === 0) return [];
   const wants = (action: ChainAction) => !page.actions?.length || page.actions.includes(action);
@@ -74,6 +76,7 @@ export async function chainActivity(
             eq(positions.net, net),
             inArray(positions.owner, owned),
             isNull(positions.requestId),
+            page.agent ? eq(positions.agent, page.agent) : undefined,
             page.beforeMs !== undefined ? lt(positions.enteredAtMs, page.beforeMs) : undefined,
           ),
         )
@@ -85,6 +88,7 @@ export async function chainActivity(
               key: `call:${r.version}:${r.id}`,
               action: "call",
               actor: r.agent ? "agent" : "person",
+              agent: r.agent,
               state: "done",
               failure: null,
               txId: r.tx,
@@ -136,6 +140,7 @@ export async function chainActivity(
             eq(requests.net, net),
             inArray(requests.kind, kinds),
             inArray(requests.owner, owned),
+            page.agent ? eq(requests.agent, page.agent) : undefined,
             page.beforeMs !== undefined ? lt(requests.requestedAtMs, page.beforeMs) : undefined,
           ),
         )
@@ -149,6 +154,7 @@ export async function chainActivity(
               key: `${r.kind}:${r.version}:${r.id}`,
               action: entry ? "call" : "sell-back",
               actor: r.agent ? "agent" : "person",
+              agent: r.agent,
               state: r.status === "pending" ? "accepted" : ended ? "cancelled" : "done",
               failure: ended ? r.status : null,
               txId: r.tx,
@@ -178,6 +184,7 @@ export async function chainActivity(
         .select({
           version: positions.version,
           id: positions.id,
+          agent: positions.agent,
           side: positions.side,
           status: positions.status,
           amount: positions.paidAmount,
@@ -197,6 +204,7 @@ export async function chainActivity(
             inArray(positions.owner, owned),
             inArray(positions.status, statuses),
             isNotNull(positions.paidTx),
+            page.agent ? eq(positions.agent, page.agent) : undefined,
             page.beforeMs !== undefined ? sql`${paidAtMs} < ${page.beforeMs}` : undefined,
           ),
         )
@@ -208,6 +216,7 @@ export async function chainActivity(
               key: `paid:${r.version}:${r.id}`,
               action: r.status === "refunded" ? "stake-back" : "collect",
               actor: r.payCode === PAID_BY_HOUSE ? "house" : "person",
+              agent: r.agent,
               state: "done",
               failure: null,
               txId: r.tx as string,

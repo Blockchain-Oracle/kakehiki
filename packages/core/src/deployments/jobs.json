@@ -1,0 +1,24 @@
+{
+  "testnet": {
+    "commit": "bd0d350",
+    "deployedAt": "2026-12-06T00:57:34.617Z",
+    "fromBlock": 43984234,
+    "pool": "0x80A50F005517fF37550A9315FD8Cd790B2bD1860",
+    "reserveGasPrice": 202,
+    "sweepGas": 3500000,
+    "sweepIntervalS": 3600,
+    "maxGapBps": 200,
+    "maxSlippageBps": 100,
+    "DcaScheduler": {
+      "address": "0x5ecd25220b6d49cfb1ea88c7786fa7ddbfa71d8f",
+      "id": "0.0.11754332",
+      "tx": "0x536cad5e704d7ea2183ef5845b82998a521a6373e91b4d630c8f772d4d723ce7"
+    },
+    "OrderVault": {
+      "address": "0x2e0109a8963415c77ae0e45f73b8396ed0b15796",
+      "id": "0.0.11754337",
+      "tx": "0x8e1fbef0e9ccc2d3573a0dc53619b39cc5a28d0c8e66ac5ca6c3dea54f090791"
+    }
+  },
+  "mainnet": null
+}

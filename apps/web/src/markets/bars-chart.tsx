@@ -172,7 +172,7 @@ export function BarsChart({ asset, source, style, strike, className, label }: Pr
       }
 
       // Time labels along the bottom: four, on the interval's own scale.
-      ctx.fillStyle = palette.ink3;
+      ctx.fillStyle = palette.ink2;
       ctx.font = `11px ${palette.mono}`;
       ctx.textBaseline = "top";
       ctx.textAlign = "center";

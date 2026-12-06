@@ -1,15 +1,21 @@
 import {
+  Activity,
+  BookOpen,
   Bot,
   ChartNoAxesCombined,
   FileText,
   HandCoins,
   History,
+  Info,
   Landmark,
   type LucideIcon,
+  PlayCircle,
+  Presentation,
   ShieldCheck,
   Vault,
   WalletCards,
 } from "lucide-react";
+import { DOCS_URL } from "@/copy/brand";
 
 /**
  * The places the app has, in one list for the nav, the product menu, the phone sheet and the palette. A place joins
@@ -62,10 +68,40 @@ export const YOUR_PLACES: readonly Place[] = [
 /** The product menu's other links. */
 export const MENU_LINKS: readonly Place[] = [
   {
+    href: "/welcome",
+    label: "About Kakehiki",
+    blurb: "What it is, the live round, the agents and where it runs on Hedera",
+    icon: Info,
+  },
+  {
+    href: "/demo",
+    label: "Demo",
+    blurb: "Every feature with its newest real transactions on Hedera, and a test account to try it",
+    icon: PlayCircle,
+  },
+  {
+    href: "/pitch",
+    label: "Pitch",
+    blurb: "Kakehiki in eight slides, with live numbers from Hedera",
+    icon: Presentation,
+  },
+  {
     href: "/house",
     label: "House",
     blurb: "The vault on the other side of every call: its money, limits and books",
     icon: Landmark,
+  },
+  {
+    href: "/status",
+    label: "Status",
+    blurb: "Whether each part of Kakehiki is running right now",
+    icon: Activity,
+  },
+  {
+    href: DOCS_URL,
+    label: "Docs",
+    blurb: "How every part works, for people, agents and developers",
+    icon: BookOpen,
   },
   { href: "/terms", label: "Terms", blurb: "What you agree to by using Kakehiki", icon: FileText },
   {

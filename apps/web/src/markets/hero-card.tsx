@@ -5,15 +5,15 @@ import Link from "next/link";
 import { useClock } from "@/clock/use-clock";
 import { MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
-import { cn } from "@/kit/cn";
 import { Parts, partsOf } from "@/kit/parts";
 import { useNetworkSwitch } from "@/shell/network-switch";
 import { useShell } from "@/shell/shell-state";
 import { AssetLogo } from "./asset-logo";
 import type { ChartFace } from "./chart-faces";
 import { EndsIn } from "./ends-in";
-import { formatPrice, formatSigned, priceAge } from "./format";
+import { formatPrice, priceAge } from "./format";
 import { seriesHref } from "./model";
+import { NeedsLine } from "./needs-line";
 import type { SeriesNow } from "./series-now";
 import { SideButtons } from "./side-buttons";
 import { WindowChart } from "./window-chart";
@@ -31,6 +31,8 @@ export function HeroCard({
   line,
   visitor,
   faces,
+  stake,
+  chartClassName = "h-40",
 }: {
   series: SeriesNow;
   net: Network;
@@ -40,11 +42,14 @@ export function HeroCard({
   visitor: boolean;
   /** The live round's calls, as faces on its line. */
   faces?: readonly ChartFace[];
+  /** Passed on to Up and Down, so the ticket opens with this stake already in. */
+  stake?: number;
+  /** The chart's height: shorter on the landing's phone screen, so Up and Down show without scrolling. */
+  chartClassName?: string;
 }) {
   const clock = useClock();
   const { asset, cadence, live, spot } = series;
   const strike = live.strike?.price ?? null;
-  const delta = spot !== null && strike !== null ? spot - strike : null;
   const age = priceAge(series.spotMs, nowMs);
   const cadenceLabel = MARKETS.cadence[cadence];
   const { requestSwitch } = useNetworkSwitch();
@@ -96,6 +101,7 @@ export function HeroCard({
               <span className="text-neutral3">{MARKETS.openingPrice}</span>
             )}
           </dd>
+          <NeedsLine strike={strike} spot={spot} />
         </div>
         <div className="min-w-0">
           <dt className="text-body-3 text-neutral2">{MARKETS.livePrice}</dt>
@@ -103,11 +109,6 @@ export function HeroCard({
             <span className="truncate text-heading-3 text-neutral1 tabular-nums">
               {spot !== null ? formatPrice(spot) : MARKETS.noPrice}
             </span>
-            {delta !== null ? (
-              <span className={cn("text-body-3 tabular-nums", delta >= 0 ? "text-up" : "text-down")}>
-                {formatSigned(delta, spot ?? delta)}
-              </span>
-            ) : null}
             {age ? <span className="text-body-3 text-warning-ink tabular-nums">{age}</span> : null}
           </dd>
         </div>
@@ -119,11 +120,11 @@ export function HeroCard({
         endMs={live.endMs}
         strike={strike}
         faces={faces}
-        className="h-40"
+        className={chartClassName}
         label={MARKETS.seeSeries(asset, cadenceLabel)}
       />
 
-      <SideButtons series={series} stop={blocked} size="hero" fix={fix} tour />
+      <SideButtons series={series} stop={blocked} size="hero" fix={fix} tour={!stake} stake={stake} />
       {blocked ? null : (
         <p className="text-body-3 text-neutral2 tabular-nums">
           <Parts parts={partsOf(line)} />

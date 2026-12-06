@@ -71,6 +71,41 @@
       "when": 1796481467543,
       "tag": "0009_top-up-ip",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796512299190,
+      "tag": "0010_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796514116624,
+      "tag": "0011_agent_test_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796526891866,
+      "tag": "0012_treasuries",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796531160355,
+      "tag": "0013_voice",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796534487123,
+      "tag": "0014_away",
+      "breakpoints": true
     }
   ]
 }

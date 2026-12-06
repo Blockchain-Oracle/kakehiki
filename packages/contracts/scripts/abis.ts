@@ -8,14 +8,33 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const CONTRACTS = ["RoundBook", "PriceGate", "HouseVault", "AgentPolicy"] as const;
+const CONTRACTS = [
+  "RoundBook",
+  "PriceGate",
+  "HouseVault",
+  "AgentPolicy",
+  "DcaScheduler",
+  "OrderVault",
+  "MorphoGuardian",
+  "Morpho",
+] as const;
 const OUT = fileURLToPath(new URL("../out", import.meta.url));
 const TARGET = fileURLToPath(new URL("../../core/src/abis.ts", import.meta.url));
 
 const lowerFirst = (name: string) => name[0]?.toLowerCase() + name.slice(1);
 
+/**
+ * Events a contract emits through a library, which Solidity leaves out of the contract's own ABI: Morpho logs every
+ * Borrow, Repay, SupplyCollateral and Liquidate through `EventsLib`, and its readers decode those.
+ */
+const LIBRARY_EVENTS: Partial<Record<(typeof CONTRACTS)[number], string>> = { Morpho: "EventsLib" };
+
+const abiOf = (name: string) =>
+  (JSON.parse(readFileSync(`${OUT}/${name}.sol/${name}.json`, "utf8")) as { abi: { type: string }[] }).abi;
+
 const sections = CONTRACTS.map((name) => {
-  const { abi } = JSON.parse(readFileSync(`${OUT}/${name}.sol/${name}.json`, "utf8")) as { abi: unknown[] };
+  const lib = LIBRARY_EVENTS[name];
+  const abi = [...abiOf(name), ...(lib ? abiOf(lib).filter((entry) => entry.type === "event") : [])];
   return `export const ${lowerFirst(name)}Abi = ${JSON.stringify(abi, null, 2)} as const;\n`;
 });
 

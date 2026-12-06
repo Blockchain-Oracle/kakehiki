@@ -10,6 +10,7 @@ import { SERIES } from "@/copy/web";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
+import { useTabFromUrl } from "@/kit/use-arrival";
 import { useChainEvents } from "@/live/stream";
 import type { PastRound, SeriesPage } from "@/server/market";
 import { formatPrice } from "./format";
@@ -120,6 +121,7 @@ export function SeriesHistory({
   onProof: (round: PastRound) => void;
 }) {
   const [tab, setTab] = useState<Tab>("past");
+  useTabFromUrl<Tab>(["past", "activity", "about"], setTab);
   const queryClient = useQueryClient();
   const past = useSeriesPages(net, series, extra);
   const refresh = useCallback(
@@ -137,7 +139,7 @@ export function SeriesHistory({
   ];
 
   return (
-    <section aria-label={SERIES.tabsLabel} className="flex flex-col gap-4">
+    <section id="series-history" aria-label={SERIES.tabsLabel} className="flex scroll-mt-24 flex-col gap-4">
       <div role="tablist" aria-label={SERIES.tabsLabel} className="flex gap-6 border-surface3 border-b">
         {tabs.map((t) => (
           <button

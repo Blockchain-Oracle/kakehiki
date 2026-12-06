@@ -2,7 +2,7 @@
 
 import { type Condition, condition, type Network } from "@kakehiki/core";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Clock } from "@/clock/clock";
 import { useClock } from "@/clock/use-clock";
 import { NAV, TICKET } from "@/copy/web";
@@ -100,8 +100,8 @@ function closedOn(
 }
 
 /**
- * The ticket's state, once per series page: the side, amount and lane chosen (a `?side=` and `?round=` link sets the
- * first two), the account's readiness, what the House can take, the checks as you type and the button's label. The
+ * The ticket's state, once per series page: the side, amount and lane chosen (a `?side=`, `?round=` and `?usd=` link sets
+ * them), the account's readiness, what the House can take, the checks as you type and the button's label. The
  * rail, the inline ticket and the phone sheet all draw from it, and the review reads it.
  */
 export function useTicket(input: {
@@ -122,7 +122,11 @@ export function useTicket(input: {
     const r = params.get("round");
     return r === "live" || r === "next" ? r : null;
   });
-  const [amountText, setAmountText] = useState("");
+  // A voice card's link carries the amount it heard (`?usd=`).
+  const [amountText, setAmountText] = useState(() => {
+    const usd = Number(params.get("usd"));
+    return Number.isFinite(usd) && usd > 0 && usd <= 1_000 ? String(usd) : "";
+  });
   const [reviewOpen, setReviewOpen] = useState(false);
 
   // Unchosen, the ticket follows the lane that takes calls now.
@@ -169,6 +173,15 @@ export function useTicket(input: {
     stop: input.stop,
     closed,
   });
+
+  // A voice card's Confirm (`?review=1`) opens the review once the ticket can take the call; its Change leaves the
+  // filled ticket to edit.
+  const wantsReview = useRef(params.get("review") === "1");
+  useEffect(() => {
+    if (!wantsReview.current || button.kind !== "review") return;
+    wantsReview.current = false;
+    setReviewOpen(true);
+  }, [button.kind]);
 
   return {
     net,

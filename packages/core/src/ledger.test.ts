@@ -6,7 +6,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { EntityId } from "./ids";
-import { type AgentTx, buildLedgerDay, type CostMap } from "./ledger";
+import {
+  type AgentTx,
+  buildLedgerDay,
+  type CostMap,
+  callEnd,
+  houseResult,
+  type LedgerCallIn,
+} from "./ledger";
 
 const DAY = "2026-12-05";
 const AT = Date.parse(`${DAY}T12:00:00.000Z`);
@@ -124,5 +131,39 @@ describe("House ledger", () => {
       day.costs.kinds.map((k) => [k.kind, k.count, k.tinybar]),
       [["transfers", 1, "224954"]],
     );
+  });
+});
+
+describe("how a call ended", () => {
+  const call = (over: Partial<LedgerCallIn>): LedgerCallIn => ({
+    positionId: 1,
+    owner: "0.0.9999999",
+    agent: null,
+    asset: "BTC",
+    cadence: "5m",
+    side: "up",
+    startMs: AT,
+    status: "open",
+    stake: "1000000",
+    payout: "1900000",
+    proceeds: null,
+    roundStatus: "settled",
+    upWon: true,
+    enteredTx: "0x01",
+    finishedTx: null,
+    finishedAtMs: AT,
+    ...over,
+  });
+
+  it("keeps a sale made before the round was voided: the void refunds only open calls", () => {
+    const sold = call({ status: "sold", proceeds: "900000", roundStatus: "voided", upWon: null });
+    assert.equal(callEnd(sold), "sold");
+    assert.equal(houseResult(sold, "sold"), BigInt(100_000));
+  });
+
+  it("refunds a call still open when its round is voided", () => {
+    const open = call({ status: "refunded", roundStatus: "voided", upWon: null });
+    assert.equal(callEnd(open), "refunded");
+    assert.equal(houseResult(open, "refunded"), BigInt(0));
   });
 });

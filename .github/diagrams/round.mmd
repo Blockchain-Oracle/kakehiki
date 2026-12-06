@@ -1,0 +1,20 @@
+sequenceDiagram
+  autonumber
+  participant P as You
+  participant R as RoundBook
+  participant K as Keeper (worker)
+  participant G as PriceGate
+  participant S as Supra
+  participant A as Archiver (worker)
+  participant H as Price archive (HCS)
+
+  K->>G: opening price: Supra's signed proof from the round's first 5 s
+  G->>G: within 15% of Chainlink? final after 30 s
+  A->>H: the full proof, since a round uses it
+  P->>R: requestEnter: Up, $1, up to your price limit
+  S-->>K: the oracle's next price, 1 to 3 s after your request
+  K->>R: fill at that price (or you: Fill it myself after 8 s)
+  Note over P,R: Not filled in 20 s: your stake comes back in full
+  K->>G: closing price, the same way
+  K->>R: settle: Up wins if end ≥ start
+  R-->>P: the House pays your win in the minute after, or you Collect

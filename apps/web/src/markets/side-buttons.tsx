@@ -27,6 +27,7 @@ export function SideButtons({
   fix,
   tour = false,
   said = false,
+  stake,
 }: {
   series: SeriesNow;
   stop: Condition | null;
@@ -37,6 +38,8 @@ export function SideButtons({
   tour?: boolean;
   /** The stop is said in full nearby (the hero above the cards): a short line in its place. */
   said?: boolean;
+  /** A stake in dollars the ticket opens with (the landing's card: a $1 call ready to review). */
+  stake?: number;
 }) {
   if (stop) {
     return (
@@ -55,7 +58,7 @@ export function SideButtons({
     );
   }
   const href = (side: "up" | "down") =>
-    `${seriesHref(series.asset, series.cadence)}?side=${side}&round=${series.lane.lane}`;
+    `${seriesHref(series.asset, series.cadence)}?side=${side}&round=${series.lane.lane}${stake ? `&usd=${stake}` : ""}`;
   const sides = [
     { side: "up" as const, label: MARKETS.up, quote: series.quote?.up ?? null },
     { side: "down" as const, label: MARKETS.down, quote: series.quote?.down ?? null },

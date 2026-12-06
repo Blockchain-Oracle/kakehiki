@@ -96,6 +96,11 @@ export const HOUSE_RULES = {
     everyS: 30,
     /** It trades the pool back to the oracle when it is this far off, */
     driftBps: 30,
+    /**
+     * and always at this drift, whatever the trade is worth: Smart DCA and the order vault refuse to swap while the
+     * pool is 2% off Chainlink's price (`pool-oracle-gap`), so the House keeps it within half of that.
+     */
+    jobsGuardBps: 100,
     /** and moves its position when the oracle is within this of an edge of the range. */
     edgeBps: 300,
     /** The new range: this far either side of the oracle (D48). */
@@ -117,8 +122,9 @@ export const OUR_ACCOUNTS: Record<
   testnet: {
     house: "0.0.11736076",
     houseTopic: "0.0.11736078",
-    // The operator (deploys, the test-account funder), the House, the archiver, the S01 trader and the first agent.
-    all: ["0.0.6257546", "0.0.11736076", "0.0.11736080", "0.0.11737744", "0.0.11738081"],
+    // The operator (deploys, the test-account funder), the House, the archiver, the S01 trader, the first agent and
+    // the agents role (it pays for new agents and owns the House's News traders, so their calls count as ours).
+    all: ["0.0.6257546", "0.0.11736076", "0.0.11736080", "0.0.11737744", "0.0.11738081", "0.0.11753481"],
   },
   // Set when Mainnet is deployed (S09).
   mainnet: { house: null, houseTopic: null, all: [] },

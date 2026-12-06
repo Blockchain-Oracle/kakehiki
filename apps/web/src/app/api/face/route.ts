@@ -1,6 +1,6 @@
 import { agentFaceSvg } from "@kakehiki/core/faces";
 
-const SEED = /^[\w .#:-]{1,80}$/;
+const SEED = /^[\p{L}\p{N}_ .#:'-]{1,80}$/u;
 
 /**
  * An agent's face as SVG (D56): `?seed=` is its name (or, until an agent has one, its address), so the same agent

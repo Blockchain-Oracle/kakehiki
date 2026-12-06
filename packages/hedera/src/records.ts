@@ -23,6 +23,20 @@ const checkSchema = z.object({
   pass: z.boolean(),
 });
 
+/**
+ * A record carries its checks whole, by name with whether each passed, or as a count with the failed ones' names,
+ * whichever fits one HCS message (`decisionRecord`); each reads here as checks, without the parts it left out.
+ */
+const checksSchema = z.union([
+  z.array(checkSchema),
+  z
+    .array(z.object({ name: z.string(), pass: z.boolean() }))
+    .transform((list) => list.map((c) => ({ ...c, limit: "", value: "" }))),
+  z
+    .object({ n: z.number().int(), failed: z.array(z.string()) })
+    .transform((c) => c.failed.map((name) => ({ name, limit: "", value: "", pass: false }))),
+]);
+
 const decisionSchema = z.object({
   t: z.literal("decision"),
   n: z.number().int(),
@@ -32,7 +46,7 @@ const decisionSchema = z.object({
   size: z.string().nullable(),
   px: z.string().nullable(),
   why: z.string(),
-  checks: z.array(checkSchema),
+  checks: checksSchema,
   model: z.string().nullable(),
 });
 

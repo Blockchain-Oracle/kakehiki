@@ -6,12 +6,15 @@ import type { TopicDecision } from "@kakehiki/hedera";
 import type { UseQueryResult } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { sentence } from "@/agents/format";
 import { useClock } from "@/clock/use-clock";
 import { HOUSE, MARKETS } from "@/copy/web";
 import { Button } from "@/kit/button";
+import { CheckFigures } from "@/kit/check-figures";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { EmptyNote, RetryNote, RowsSkeleton } from "@/kit/states";
+import { useTabFromUrl } from "@/kit/use-arrival";
 import { AssetLogo } from "@/markets/asset-logo";
 import { seriesHref } from "@/markets/model";
 import { ProofSheet } from "@/markets/proof-sheet";
@@ -37,8 +40,13 @@ export function HouseRecords({
   className?: string;
 }) {
   const [tab, setTab] = useState<Tab>("books");
+  useTabFromUrl(TABS, setTab);
   return (
-    <section aria-label={HOUSE.tabsLabel} className={cn("flex flex-col gap-4", className)}>
+    <section
+      id="house-records"
+      aria-label={HOUSE.tabsLabel}
+      className={cn("flex scroll-mt-24 flex-col gap-4", className)}
+    >
       <div role="tablist" aria-label={HOUSE.tabsLabel} className="flex gap-6 border-b border-surface3">
         {TABS.map((t) => (
           <button
@@ -415,10 +423,8 @@ function DecisionRow({ net, d }: { net: Network; d: TopicDecision }) {
           <ul className="mt-1.5 flex flex-col gap-1 rounded-12 bg-surface2 p-2.5">
             {d.checks.map((c) => (
               <li key={c.name} className="flex flex-wrap justify-between gap-x-3 tabular-nums">
-                <span className="text-neutral2">{c.name}</span>
-                <span className={c.pass ? "text-neutral1" : "text-critical"}>
-                  {c.value} <span className="text-neutral2">({c.limit})</span>
-                </span>
+                <span className="text-neutral2">{sentence(c.name)}</span>
+                <CheckFigures value={c.value} limit={c.limit} pass={c.pass} />
               </li>
             ))}
           </ul>

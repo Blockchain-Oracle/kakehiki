@@ -1,7 +1,9 @@
 import { type EntityId, evmAddressToEntityId, type Network } from "@kakehiki/core";
-import type { CallRow } from "@kakehiki/db";
+import { type CallRow, schema } from "@kakehiki/db";
 import { accountByEvmAddress } from "@kakehiki/hedera";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Hex } from "viem";
+import { db } from "./db";
 
 /** An alias that has no account yet is asked again after this long (it may be a hollow account being completed). */
 const MISS_TTL_MS = 5 * 60_000;
@@ -36,6 +38,25 @@ export async function withOwnerIds(net: Network, calls: CallRow[]): Promise<Call
   const owners = [...new Set(calls.map((c) => c.owner))];
   const ids = new Map<string, EntityId | null>();
   const lookups = Promise.all(owners.map(async (o) => ids.set(o, await idOf(net, o))));
-  await Promise.race([lookups, new Promise((resolve) => setTimeout(resolve, LOOKUP_BUDGET_MS))]);
-  return calls.map((c) => ({ ...c, ownerId: ids.get(c.owner) ?? null }));
+  const agentAddresses = [...new Set(calls.flatMap((c) => (c.agent ? [c.agent.toLowerCase()] : [])))];
+  const [, agents] = await Promise.all([
+    Promise.race([lookups, new Promise((resolve) => setTimeout(resolve, LOOKUP_BUDGET_MS))]),
+    agentAddresses.length === 0
+      ? []
+      : db()
+          .select({ id: schema.agents.id, name: schema.agents.name, evm: schema.agents.evmAddress })
+          .from(schema.agents)
+          .where(and(eq(schema.agents.net, net), inArray(schema.agents.evmAddress, agentAddresses)))
+          .catch(() => []),
+  ]);
+  const byEvm = new Map(agents.map((a) => [String(a.evm).toLowerCase(), a]));
+  return calls.map((c) => {
+    const agent = c.agent ? byEvm.get(c.agent.toLowerCase()) : undefined;
+    return {
+      ...c,
+      ownerId: ids.get(c.owner) ?? null,
+      agentName: agent?.name ?? null,
+      agentId: agent?.id ?? null,
+    };
+  });
 }

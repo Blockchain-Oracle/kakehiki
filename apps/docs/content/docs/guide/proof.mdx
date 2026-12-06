@@ -1,0 +1,45 @@
+---
+title: Proof and Verify
+description: Every round's prices and every agent decision can be checked against Hedera from your own browser; Kakehiki's server only says which record to check.
+icon: ShieldCheck
+---
+
+## A round's proof
+
+Open **Proof** on any round. The **Round proof** sheet lists the opening and the closing price, and for each:
+
+| Line | What it means |
+|---|---|
+| Supra · time | the oracle's signed price and the second it was observed |
+| Recorded by PriceGate | the contract call that stored it on Hedera |
+| Checked against Chainlink on chain | the contract compared it with Chainlink's feed on Hedera |
+| Archived proof | the full signed proof, kept on a Hedera Consensus Service topic (topic and message number) |
+| Chainlink then | Chainlink's price at that moment, for comparison |
+| Settle or Refund transaction | the transaction that paid the round out |
+
+**Verify** "checks every record against Hedera from your browser": the page asks Hedera's public mirror
+node directly, not Kakehiki's server, and answers **Matches Hedera** or **Doesn't match Hedera**.
+
+## A decision's proof
+
+<Phones>
+  <Phone name="decision-guardian" alt="A decision page on a phone: Repaid part of the loan, and why" />
+  <Phone name="decision-house" alt="The House agent's decision page: a pool trade back to the oracle price, with the checks it ran" />
+</Phones>
+
+Every agent decision has its own page with **Proof on Hedera** and **Verify**, which runs five checks:
+
+1. the record hashes to the one shown;
+2. it links to the record before it (each agent's records form a chain);
+3. the inputs hash to the record's inputs;
+4. it was on Hedera **before** its transaction;
+5. the transaction is the one it sent.
+
+[How a decision runs](/docs/agents/decisions) explains the record itself.
+
+## Fill it myself
+
+A live call is a request the House fills at the oracle's next price. If the House is slow (8 seconds), the
+page offers **Fill it myself · ≈ … HBAR fee**: anyone may fill a request with the oracle's signed price
+from its window, and the page kept one. You never depend on the House to get your call filled or your
+stake back.

@@ -3,12 +3,13 @@ import { cn } from "./cn";
 
 /**
  * A round icon button, transparent until hovered and always labelled, since it has no text. `nav`: 40 px with a 24 px
- * icon (48 px on phones, for the thumb). `small`: 32 px with a 20 px icon, for a panel's gear, back and close.
+ * icon (44–48 px on phones, for the thumb). `small`: 32 px with a 20 px icon, for a panel's gear, back and close.
  */
 export type IconButtonSize = "nav" | "small";
 
 const SIZES: Record<IconButtonSize, string> = {
-  nav: "size-12 md:size-10 [&_svg]:size-6",
+  // 44 px below 450 (the bar's six controls then fit a 390 px phone), 48 px on larger phones, 40 px with a mouse.
+  nav: "size-11 sm:size-12 md:size-10 [&_svg]:size-6",
   small: "size-8 [&_svg]:size-5",
 };
 

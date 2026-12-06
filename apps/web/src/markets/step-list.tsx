@@ -96,7 +96,7 @@ export function StepList({
                     <span className="sr-only">{done ? " ✓" : bad ? " ✗" : ""}</span>
                   </span>
                   {step.oneTime && !done ? (
-                    <span className="shrink-0 text-body-4 text-neutral3">{REVIEW.oneTime}</span>
+                    <span className="shrink-0 text-body-4 text-neutral2">{REVIEW.oneTime}</span>
                   ) : null}
                 </span>
                 {now ? note : null}
@@ -200,7 +200,7 @@ export function FillNote({
               {error}
             </span>
           ) : (
-            <span className="text-body-4 text-neutral3">{REVIEW.fillMyselfWhy}</span>
+            <span className="text-body-4 text-neutral2">{REVIEW.fillMyselfWhy}</span>
           )}
         </span>
       ) : null}

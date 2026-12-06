@@ -20,6 +20,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 const BUNDLE = join(DIST, "bundle");
 const OWN = /^@kakehiki\//;
+/**
+ * npm packages compiled into the bundle too: @dicebear's styles import their JSON without `with { type: "json" }`,
+ * which a bundler accepts and Node's own ESM loader refuses (ERR_IMPORT_ATTRIBUTE_MISSING, the 6 Dec worker crash).
+ */
+const INLINE = /^@dicebear\//;
 const TARGET = "node22.12";
 
 /**
@@ -54,7 +59,7 @@ async function bundle() {
     name: "externalize-npm",
     setup(b) {
       b.onResolve({ filter: /^[^./]/ }, (args) => {
-        if (OWN.test(args.path)) return undefined;
+        if (OWN.test(args.path) || INLINE.test(args.path)) return undefined;
         return { path: args.path, external: true };
       });
     },

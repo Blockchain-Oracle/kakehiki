@@ -96,9 +96,9 @@ export function decidePool(view: PoolView): PoolIntent | null {
   }
   const sized: Check = {
     name: "trade size",
-    limit: `≥ $${HOUSE_RULES.minTradeUsd.toFixed(2)}`,
+    limit: `≥ $${HOUSE_RULES.minTradeUsd.toFixed(2)}, or the pool ≥ ${rules.jobsGuardBps / 100}% off`,
     value: `$${view.tradeUsd.toFixed(2)}`,
-    pass: view.tradeUsd >= HOUSE_RULES.minTradeUsd,
+    pass: view.tradeUsd >= HOUSE_RULES.minTradeUsd || Math.abs(drift) >= rules.jobsGuardBps,
   };
   if (!sized.pass) {
     return {

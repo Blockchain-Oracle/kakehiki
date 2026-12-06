@@ -1,0 +1,24 @@
+---
+title: Order manager
+description: Keeps a buy under HBAR's price and a sell over it, moves them when the price drifts, and writes down why each time.
+icon: ListOrdered
+---
+
+<Shot name="decision-ladder" path="/agents/de15be84-3493-4233-8e5f-d71d79d18436/decisions/10" alt="House Ladder's decision 10: it moved its buy order, with the prices it read and the proof on Hedera" />
+
+| | |
+|---|---|
+| Decides | place, move or cancel a buy below and a sell above HBAR's price |
+| Defaults | $1 an order ($0.25–$100), 3% from the price (0.5–20%), moves after a 2% drift, at most 2 open |
+| Reads | Kakehiki's pool against Chainlink, HBAR news |
+| Acts through | `OrderVault.placeBuy`, `placeSell`, `move` and `cancel`, with its decision number on chain |
+| Fills | a keeper checks every 20 seconds and fills an order when the pool reaches its price |
+
+Your orders show on its **Orders** tab and in Portfolio, each with **Cancel**, **Cancel rest** and **Take it back**.
+
+**House Ladder** runs one on Testnet: its first decision held, its ninth placed order #1 at $0.04833, and its tenth
+(above) moved it to $0.04721.
+
+<Callout title="Venue">
+Orders live in Kakehiki's order vault; a SaucerSwap venue isn't offered yet.
+</Callout>

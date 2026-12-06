@@ -1,0 +1,17 @@
+---
+title: Treasury agent
+description: Watches a shared treasury and proposes the swap that brings it back to target, as a Hedera scheduled transaction the owners sign.
+icon: Vault
+---
+
+| | |
+|---|---|
+| Decides | whether the treasury has drifted from its target USDC share, and the swap that brings it back |
+| Defaults | target about 60% USDC, acts on a drift of 10 points (2–50), at most $5 a proposal ($0.50–$100), keeps 3 HBAR |
+| Checks | every 5 minutes; quiet for an hour after a hold |
+| Reads | the treasury's balances, the oracle, HBAR news |
+| Acts through | a native Hedera `ScheduleCreate` from its own account; the schedule's memo carries its decision number |
+| Autonomy | always "Owners sign": it proposes, it never signs for the owners |
+
+The owners see the proposal on the [treasury](/docs/guide/treasury) page and **Approve** or **Cancel** it; Hedera
+runs the swap the moment enough of them have signed.

@@ -36,6 +36,8 @@ export interface ActivityView {
   to: string | null;
   /** A row read from the chain: its round, for the page to name in the reader's own zone. */
   round: ActivityRound | null;
+  /** The agent that did it (or whose call was paid), for the By column's face and the agent filter. */
+  agent?: { id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -119,10 +121,16 @@ export async function patchActivity(clientRef: string, patch: PatchRequest): Pro
 export async function listActivity(
   network: Network,
   account: string,
-  options: { limit?: number; before?: string | null; actions?: readonly string[] } = {},
+  options: {
+    limit?: number;
+    before?: string | null;
+    actions?: readonly string[];
+    agent?: string | null;
+  } = {},
 ): Promise<ActivityList> {
   const query = new URLSearchParams({ net: network, account, limit: String(options.limit ?? 10) });
   if (options.before) query.set("before", options.before);
+  if (options.agent) query.set("agent", options.agent);
   if (options.actions?.length) query.set("actions", options.actions.join(","));
   const { status, body } = await call<ActivityList>(`/api/activity?${query}`);
   if (!body?.activity) throw new Error(`Kakehiki's server answered ${status}`);

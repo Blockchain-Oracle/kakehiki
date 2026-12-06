@@ -1,0 +1,22 @@
+---
+title: Scheduled transactions
+description: Moves that wait for several signatures, and jobs that must run even if Kakehiki doesn't, are scheduled on Hedera itself.
+icon: CalendarClock
+---
+
+| Use | How | Who signs |
+|---|---|---|
+| Treasury moves | one owner (or the Treasury agent) creates a `ScheduleCreate` with the transfer or swap; it expires after 1 hour to 7 days | the owners, until the threshold is met; then Hedera runs it |
+| Smart DCA backstop | `DcaScheduler` books a Hedera Schedule Service call (HIP-1215, system contract `0x16b`) per period | nobody: it runs 10 minutes after a missed buy, at the base size |
+| Sweeps of unfinished rounds | for each hour with a round nobody finished, one schedule of `RoundBook.sweep(hour, 25)` set to run 30 seconds after that hour's last void deadline | nobody: it refunds or pays out on its own |
+
+## A real one
+
+The **Kakehiki ops** treasury (`0.0.11755854`) proposed sending 0.1 HBAR as schedule
+[`0.0.11755856`](https://hashscan.io/testnet/schedule/0.0.11755856). When enough owners had signed, Hedera ran it:
+no server sent the transfer.
+
+## Why it matters
+
+A schedule turns "Kakehiki promises to do it" into "the network will do it". If the worker stops, DCA buys
+still happen and unfinished rounds still pay out, and no one can move a treasury's money without its owners.

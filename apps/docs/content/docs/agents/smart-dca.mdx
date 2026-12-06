@@ -1,0 +1,24 @@
+---
+title: Smart DCA
+description: Buys HBAR with your USDC on a schedule, more when it's below its 7-day average, less when it's wild, with a Hedera schedule as a backstop if the agent misses one.
+icon: CalendarClock
+---
+
+<Shot name="create-dca" path="/agents/new?kind=smart_dca" alt="Create agent for a Smart DCA plan" />
+
+| | |
+|---|---|
+| Decides | how much HBAR to buy this period, between your bounds, or skip and say why |
+| When | hourly, daily or weekly; it may buy up to 2 minutes early |
+| Reads | HBAR's 7-day average and volatility (Coinbase hourly candles), HBAR news |
+| Sizing | base $0.50 by default ($0.10–$100), 0.5× to 2×: 6% more for every 1% under the 7-day average, ×0.8 when it's volatile, never under the floor ($0.25) |
+| Acts through | `DcaScheduler.buy` or `skip`, with its decision number on chain |
+| Buys on | Kakehiki's WHBAR/USDC pool on SaucerSwap V2 (Testnet), within 2% of Chainlink and 1% slippage |
+
+## The backstop
+
+When you open a plan, `DcaScheduler` books a **Hedera Schedule Service** call (HIP-1215) for each period. If the
+agent hasn't bought 10 minutes after a buy was due, the schedule runs and buys at the base size: the plan keeps
+going even if Kakehiki's worker doesn't.
+
+Kakehiki's own plan, **House Saver**, opened on 6 Dec; its first daily buy is due 7 Dec at 02:00 UTC.

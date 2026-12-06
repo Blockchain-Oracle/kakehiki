@@ -2,7 +2,7 @@ import { ACTION_ACTORS, type EntityId, MONEY_ACTION_NAMES, MONEY_ACTIONS, NETWOR
 import { pendingActivityCount, startActivity } from "@kakehiki/db";
 import { z } from "zod";
 import type { ActivityAnswer, ActivityList } from "@/flow/activity-api";
-import { accountActivity, activityView } from "@/server/activity";
+import { accountActivity, activityView, agentForFilter } from "@/server/activity";
 import { db } from "@/server/db";
 import { browserOf } from "@/server/requester";
 
@@ -93,13 +93,24 @@ export async function GET(request: Request): Promise<Response> {
     .max(16)
     .catch([])
     .parse(params.get("actions")?.split(",").filter(Boolean) ?? []);
+  const agentId = z
+    .uuid()
+    .optional()
+    .catch(undefined)
+    .parse(params.get("agent") ?? undefined);
   if (!net.success || !account.success) return Response.json({ error: "bad request" }, { status: 400 });
+  const agent = agentId ? await agentForFilter(net.data, agentId) : undefined;
+  if (agentId && !agent) {
+    const empty: ActivityList = { activity: [], pending: 0, next: null };
+    return Response.json(empty);
+  }
   const browser = browserOf(request);
   const [page, pending] = await Promise.all([
     accountActivity(net.data, account.data as EntityId, browser, {
       limit,
       before: before ? new Date(before) : undefined,
       actions,
+      agent: agent ?? undefined,
     }),
     pendingActivityCount(db(), net.data, account.data, browser),
   ]);

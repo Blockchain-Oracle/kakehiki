@@ -21,6 +21,22 @@ export interface ConditionSpec {
 export const CONDITIONS = {
   // Account and readiness
   "no-account": { copy: "Connect a wallet or use a test account", fix: "connect", fixCopy: "Get started" }, // (owner asks.md:16; C16)
+  "forget-agents-live": {
+    copy: "Delete your agents first: {names} still {verb}",
+    fix: "place:/agents?tab=yours",
+    fixCopy: "Open your agents",
+  }, // (flows/money.md §7: active agents must be deleted first)
+  "api-key-needed": {
+    copy: "Drafting needs an API key for {network} · make one in Settings → Developers",
+    fix: "place:/?panel=developers",
+    fixCopy: "Make a key",
+  }, // (A3: draft endpoints need a key, scoped to one network)
+  "api-key-other-network": {
+    copy: "This key is for {keyNetwork} · this call is on {network}",
+    fix: "place:/?panel=developers",
+    fixCopy: "Make a {network} key",
+  }, // (A3)
+
   "mainnet-needs-wallet": {
     copy: "Mainnet uses real money · connect your own wallet",
     fix: "connect",
@@ -210,12 +226,12 @@ export const CONDITIONS = {
   }, // A6
   "agent-limit-day": {
     copy: "{agent} used today's {limit} · resets {time}",
-    fix: "place:/agents/{id}#limits",
+    fix: "place:/agents/{id}?tab=rules#limits",
     fixCopy: "Change limits",
   },
   "agent-limit-trade": {
     copy: "{agent} can spend at most {limit} a trade",
-    fix: "place:/agents/{id}#limits",
+    fix: "place:/agents/{id}?tab=rules#limits",
     fixCopy: "Change limits",
   },
   "agent-budget-used": {
@@ -229,13 +245,18 @@ export const CONDITIONS = {
     fixCopy: "Add {hbar} HBAR",
   }, // spender pays fees (R04 §4.3)
   "agent-paused": { copy: "{agent} is paused", fix: "step:resume", fixCopy: "Resume" },
+  "agent-loss-streak": {
+    copy: "{agent} stopped after {limit} lost calls in a row · resume it to start counting again",
+    fix: "step:resume",
+    fixCopy: "Resume",
+  },
   "agent-watch-only": {
     copy: "{agent} only watches · let it ask you first to act",
     fix: "place:/agents/{id}#autonomy",
     fixCopy: "Change",
   },
   "agent-brain-budget": {
-    copy: "{agent} has used today's thinking budget · back at 00:00 UTC",
+    copy: "{agent} has used today's thinking budget · back in {hours} h",
     fix: null,
     fixCopy: null,
   }, // model cost cap (decision in plan)
@@ -313,6 +334,11 @@ export const CONDITIONS = {
     fix: "place:/borrow",
     fixCopy: "Open one",
   },
+  "guardian-cant-act": {
+    copy: "Health {health} is under your trigger and the guardian has nothing to act with · add USDC, WHBAR or budget",
+    fix: "step:budget",
+    fixCopy: "Add budget",
+  },
   "guardian-topup-short": {
     copy: "A top-up needs {need} · the guardian's budget has {left}",
     fix: "step:budget",
@@ -321,10 +347,10 @@ export const CONDITIONS = {
   "treasury-not-owner": { copy: "Only this treasury's owners can sign", fix: null, fixCopy: null },
   "treasury-signed": { copy: "You signed · waiting for {n} more", fix: null, fixCopy: null },
   "treasury-evm-wallet": {
-    copy: "MetaMask can't sign Hedera proposals · use HashPack, Kabila or a test account",
+    copy: "MetaMask can approve proposals, not create a treasury or propose · use HashPack, Kabila or a test account",
     fix: "connect",
     fixCopy: "Connect HashPack",
-  }, // (R03 §4.2) until HIP-755 is proven
+  }, // (R03 §4.2) approving works by HIP-755 (proven 6 Dec); AccountCreate and ScheduleCreate are native only
   "proposal-expired": { copy: "This proposal expired on {date} · nothing moved", fix: null, fixCopy: null },
   "proposal-executed": { copy: "Executed {time}", fix: "place:{hashscan}", fixCopy: "View on HashScan" },
   "proposal-cancel-key": { copy: "Only {holder} can cancel this proposal", fix: null, fixCopy: null }, // HashPack refuses ScheduleDelete (R03 §4)
@@ -341,9 +367,9 @@ export const CONDITIONS = {
     fixCopy: "Type",
   },
   "voice-daily": {
-    copy: "Voice: {minutes} minutes a day on a test account · back at 00:00 UTC",
+    copy: "Today's {minutes} voice minutes are used · back in {hours} h",
     fix: "connect",
-    fixCopy: "Connect wallet for more",
+    fixCopy: "Connect a wallet",
   }, // $0.05/min (R05 §1.1)
   "voice-down": {
     copy: "Voice isn't answering right now · type instead",

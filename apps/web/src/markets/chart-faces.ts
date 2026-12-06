@@ -32,21 +32,31 @@ export function ownerName(owner: string): string {
  * (its face, "Agent …"), or a person (their colour disc, their account).
  */
 export function caller(
-  call: Pick<CallRow, "owner" | "agent" | "ownerId">,
+  call: Pick<CallRow, "owner" | "agent" | "ownerId" | "agentName" | "agentId">,
   house: string | null,
   mine: readonly string[],
-): { you: boolean; who: string; src: string | null } {
+): { you: boolean; who: string; src: string | null; href: string | null } {
   const you = mine.includes(call.owner);
   const byHouse = house !== null && (call.owner === house || call.agent === house);
   const who = you
     ? MARKETS.you
     : byHouse
       ? HOUSE_AGENT_NAME
+      : call.agentName
+        ? call.agentName
+        : call.agent
+          ? MARKETS.agentCall(ownerName(call.agent))
+          : (call.ownerId ?? ownerName(call.owner));
+  // A named agent shows its own picture (on Hedera) and opens its page; an unknown agent keeps its generated face.
+  const src = byHouse
+    ? faceSrc(HOUSE_AGENT_NAME)
+    : call.agentId
+      ? `/api/agents/${call.agentId}/picture`
       : call.agent
-        ? MARKETS.agentCall(ownerName(call.agent))
-        : (call.ownerId ?? ownerName(call.owner));
-  const src = byHouse ? faceSrc(HOUSE_AGENT_NAME) : call.agent ? faceSrc(call.agent) : null;
-  return { you, who, src };
+        ? faceSrc(call.agent)
+        : null;
+  const href = !byHouse && call.agentId ? `/agents/${call.agentId}` : null;
+  return { you, who, src, href };
 }
 
 /**

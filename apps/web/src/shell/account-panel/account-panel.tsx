@@ -7,9 +7,12 @@ import { FirstRunTour } from "../first-run-tour";
 import { type PanelPage, useShell } from "../shell-state";
 import { AccountPage } from "./account-page";
 import { ConnectPage } from "./connect-page";
+import { DataPage } from "./data-page";
+import { DevelopersPage } from "./developers-page";
 import { ExportPage } from "./export-page";
 import { KeepWorkModal } from "./keep-work-modal";
 import { NetworkPage } from "./network-page";
+import { NotificationsPage } from "./notifications-page";
 import { PairingPage } from "./pairing-page";
 import { ReceivePage } from "./receive-page";
 import { SendPage } from "./send-page";
@@ -72,6 +75,12 @@ function Page({ page }: { page: PanelPage }) {
       return active ? <SendPage account={active} /> : <ConnectPage />;
     case "export":
       return active?.source === "test" ? <ExportPage /> : <ConnectPage />;
+    case "notifications":
+      return active ? <NotificationsPage account={active} /> : <ConnectPage />;
+    case "developers":
+      return active ? <DevelopersPage account={active} /> : <ConnectPage />;
+    case "data":
+      return active ? <DataPage account={active} /> : <ConnectPage />;
     default:
       return active ? <AccountPage account={active} /> : <ConnectPage />;
   }

@@ -6,12 +6,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./outcome": "./src/outcome.ts",
-    "./supra": "./src/supra.ts"
+    "./supra": "./src/supra.ts",
+    "./treasury-moves": "./src/treasury-moves.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hiero-ledger/proto": "catalog:",
     "@hiero-ledger/sdk": "catalog:",
     "@kakehiki/core": "workspace:*",
     "viem": "catalog:",

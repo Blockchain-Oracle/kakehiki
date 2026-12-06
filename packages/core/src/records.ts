@@ -14,6 +14,8 @@ export const MAX_RECORD_BYTES = 1024;
 
 /** The rationale's length on the topic; the full reasoning, when longer, lives in the agent's memory. */
 export const MAX_WHY_CHARS = 200;
+/** However many checks a record carries, its rationale keeps at least this much on the topic. */
+export const MIN_WHY_CHARS = 60;
 
 export type Sha256 = `0x${string}`;
 
@@ -57,6 +59,14 @@ export interface DecisionFields {
   inputs: Sha256;
   /** The model and version, or null when a rule decided without one. */
   model: string | null;
+  /** A trading agent's stated chance of being right, 0–1 (scored by Brier once the round resolves, A7). */
+  chance?: number | null;
+  /** SHA-256 of the headlines it read (source, title, link, time), kept whole in the database. */
+  news?: Sha256 | null;
+  /** SHA-256 of its memory as the model saw it (what it knows, saw and learned). */
+  mem?: Sha256 | null;
+  /** The model's reasoning effort, when a model decided. */
+  effort?: string | null;
 }
 
 export type ExecutionStatus = "done" | "failed" | "refused" | "skipped";
@@ -75,9 +85,49 @@ export interface ExecutionFields {
   fill: string | null;
 }
 
-/** The decision record's bytes, keys in their fixed order. Throws when it would not fit one HCS chunk. */
+const clip = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, chars - 1)}…` : text);
+
+/**
+ * How a record carries its checks, fullest first: each with its limit and value; each by name with whether it
+ * passed; or how many there were and the names of any that failed. The decision page and the API keep every check
+ * whole whichever form the record used.
+ */
+const CHECK_FORMS = ["full", "named", "count"] as const;
+type CheckForm = (typeof CHECK_FORMS)[number];
+
+function checksField(checks: Check[], form: CheckForm): object {
+  if (form === "full")
+    return checks.map((c) => ({ name: c.name, limit: c.limit, value: c.value, pass: c.pass }));
+  if (form === "named") return checks.map((c) => ({ name: c.name, pass: c.pass }));
+  return { n: checks.length, failed: checks.filter((c) => !c.pass).map((c) => c.name) };
+}
+
+const byteLength = (text: string) => new TextEncoder().encode(text).length;
+
+/**
+ * The decision record's bytes, keys in their fixed order. A record over one HCS chunk first gives its rationale up,
+ * never under `MIN_WHY_CHARS`; if that is not enough it carries its checks in a shorter form (`CHECK_FORMS`) and
+ * starts the rationale again from `MAX_WHY_CHARS`. The same fields always give the same bytes, so its hash checks
+ * out. It throws only when even the shortest form would not fit.
+ */
 export function decisionRecord(f: DecisionFields, prev: Sha256 | null): string {
-  return fit({
+  let body = "";
+  for (const form of CHECK_FORMS) {
+    const checks = checksField(f.checks, form);
+    let chars = MAX_WHY_CHARS;
+    for (;;) {
+      body = JSON.stringify(decisionBody(f, clip(f.why, chars), checks, prev));
+      const over = byteLength(body) - MAX_RECORD_BYTES;
+      if (over <= 0) return body;
+      if (chars <= MIN_WHY_CHARS) break;
+      chars = Math.max(MIN_WHY_CHARS, Math.min(chars, f.why.length) - over);
+    }
+  }
+  return checked(body);
+}
+
+function decisionBody(f: DecisionFields, why: string, checks: object, prev: Sha256 | null): object {
+  return {
     v: RECORD_VERSION,
     t: "decision",
     agent: f.agent,
@@ -88,28 +138,43 @@ export function decisionRecord(f: DecisionFields, prev: Sha256 | null): string {
     market: f.market,
     size: f.size,
     px: f.px,
-    why: f.why.length > MAX_WHY_CHARS ? `${f.why.slice(0, MAX_WHY_CHARS - 1)}…` : f.why,
-    checks: f.checks.map((c) => ({ name: c.name, limit: c.limit, value: c.value, pass: c.pass })),
+    why,
+    checks,
     feeds: f.feeds.map((x) => ({ src: x.src, price: x.price, ms: x.ms })),
     inputs: f.inputs,
     model: f.model,
+    // An agent's extra fields, only when present: the House's records keep their bytes.
+    ...(f.effort !== undefined ? { effort: f.effort } : {}),
+    ...(f.chance !== undefined ? { chance: f.chance } : {}),
+    ...(f.news !== undefined ? { news: f.news } : {}),
+    ...(f.mem !== undefined ? { mem: f.mem } : {}),
     prev,
-  });
+  };
 }
 
+/** The execution record's bytes; a `fill` too long for one chunk (a contract's whole refusal) is clipped to fit. */
 export function executionRecord(f: ExecutionFields, prev: Sha256 | null): string {
-  return fit({
-    v: RECORD_VERSION,
-    t: "execution",
-    agent: f.agent,
-    ref: f.ref,
-    ts: f.ts,
-    status: f.status,
-    tx: f.tx,
-    fee: f.fee,
-    fill: f.fill,
-    prev,
-  });
+  const body = (fill: string | null) =>
+    JSON.stringify({
+      v: RECORD_VERSION,
+      t: "execution",
+      agent: f.agent,
+      ref: f.ref,
+      ts: f.ts,
+      status: f.status,
+      tx: f.tx,
+      fee: f.fee,
+      fill,
+      prev,
+    });
+  let fill = f.fill;
+  let text = body(fill);
+  for (let over = byteLength(text) - MAX_RECORD_BYTES; over > 0 && fill && fill.length > 1; ) {
+    fill = clip(fill, Math.max(1, fill.length - over - 1));
+    text = body(fill);
+    over = byteLength(text) - MAX_RECORD_BYTES;
+  }
+  return checked(text);
 }
 
 /**
@@ -173,8 +238,11 @@ export function ledgerRecord(f: LedgerFields, prev: Sha256 | null): string {
 }
 
 function fit(record: object): string {
-  const body = JSON.stringify(record);
-  const bytes = new TextEncoder().encode(body).length;
+  return checked(JSON.stringify(record));
+}
+
+function checked(body: string): string {
+  const bytes = byteLength(body);
   if (bytes > MAX_RECORD_BYTES)
     throw new Error(`A record is ${bytes} bytes; one HCS chunk holds ${MAX_RECORD_BYTES}`);
   return body;

@@ -1,0 +1,59 @@
+---
+title: What Kakehiki is
+description: Call 5- and 15-minute crypto rounds and run DeFi jobs with AI agents you make, on Hedera, where every agent decision is on record before it acts.
+icon: House
+---
+
+<Shot name="markets" path="/" alt="Kakehiki's Markets page: the busiest round as a big card with its live chart, every BTC, ETH and HBAR series below it, and the latest calls on the right" />
+
+Kakehiki (駆け引き, the push and pull of reading the other side before you move) is a market for short
+crypto rounds, and a place to make AI agents that trade them and run DeFi jobs for you. It runs on
+Hedera Testnet today.
+
+## Three things you can do
+
+<Cards>
+  <Card icon={<Icon name="ChartCandlestick" />} title="Call a round" href="/docs/guide/rounds">
+    BTC, ETH or HBAR, Up or Down, for 5 or 15 minutes. Is the price at the end at or above the price at the start?
+  </Card>
+  <Card icon={<Icon name="Bot" />} title="Make an agent" href="/docs/agents/create">
+    Five kinds: a News trader, Smart DCA, an Order manager, a Liquidation guardian and a Treasury agent.
+  </Card>
+  <Card icon={<Icon name="ShieldCheck" />} title="Check every decision" href="/docs/agents/decisions">
+    Each agent writes what it saw and why to its own Hedera topic before it sends anything.
+  </Card>
+</Cards>
+
+## What makes it different
+
+| | |
+|---|---|
+| **Agents show their work first** | Before an agent acts, its reasons go to its own Hedera Consensus Service topic. The decision page has **Verify**, which checks the record against Hedera from your browser. |
+| **Limits a contract enforces** | A News trader's per-call and per-day limits sit in the `AgentPolicy` contract; a DCA, order or guardian agent is held by its own contract to what you grant. Past them the contract refuses, whatever the model says. |
+| **Prices you can check** | Rounds open and settle on Supra oracle prices, recorded on chain and checked against Chainlink. Every round has a **Proof** sheet. |
+| **A counterparty in the open** | The House takes the other side of every call from a vault on Hedera; its capital, limits, ledger and its own agent's decisions are public on the [House page](/docs/guide/house). |
+| **DeFi jobs, not only trading** | Borrow USDC against HBAR with a guardian agent watching the loan; a treasury whose every move is a Hedera scheduled transaction its owners sign. |
+
+## The places in the app
+
+| Place | What it's for |
+|---|---|
+| **Markets** (the home page) | Every series, the busiest round up top, the latest calls |
+| **Agents** | The leaderboard, your agents, **Create agent** |
+| **Borrow** | Borrow USDC on HBAR, with a Liquidation guardian |
+| **Treasury** | Shared accounts with owners who sign each move |
+| **Portfolio** and **Activity** | What you hold and everything you did, each with a HashScan link |
+| **House**, **Demo**, **Status** | In the logo menu: the counterparty, the newest real transactions behind every feature, and each service's state |
+
+Settings, Network, Spending limits, Notifications, Developers (API keys) and Data live in the account panel,
+which opens from the top bar on any page.
+
+<Callout title="Testnet today">
+  Kakehiki runs on Hedera Testnet with test HBAR and Circle's test USDC. Mainnet isn't deployed yet: on
+  Mainnet the app shows prices and charts and says "Mainnet markets open once the vault is funded".
+</Callout>
+
+<Cards>
+  <Card title="Quickstart" href="/docs/guide/quickstart">Call your first round in two clicks.</Card>
+  <Card title="How a round works" href="/docs/guide/rounds">Prices, lanes, the House's quote and settlement.</Card>
+</Cards>

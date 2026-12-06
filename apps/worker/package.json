@@ -19,10 +19,12 @@
     "@kakehiki/core": "workspace:*",
     "@kakehiki/db": "workspace:*",
     "@kakehiki/hedera": "workspace:*",
+    "@noble/ciphers": "catalog:",
     "drizzle-orm": "catalog:",
     "openai": "catalog:",
     "pg-boss": "catalog:",
     "viem": "catalog:",
+    "web-push": "catalog:",
     "ws": "catalog:",
     "zod": "catalog:"
   },

@@ -353,6 +353,11 @@
     background: var(--surface1);
     color: var(--neutral1);
   }
+  /* /pitch: the document is what scrolls, so slides snap from the root, each one landing under the sticky nav. */
+  html:has([data-deck]) {
+    scroll-snap-type: y proximity;
+    scroll-padding-top: var(--nav-height);
+  }
   body {
     font-family: var(--font-sans);
     text-wrap: pretty;
@@ -457,6 +462,100 @@
     from {
       opacity: 0;
       transform: translateX(var(--page-from));
+    }
+  }
+  /* The voice orb (flows/voice.md "States"): grey and pulsing while it connects, following the voice while it listens,
+     breathing while it thinks, and glowing while it speaks. */
+  .voice-orb {
+    border-radius: 9999px;
+    background: radial-gradient(circle at 35% 30%, #ffb3ea 0%, var(--accent1) 45%, #8a1a6c 100%);
+    box-shadow: 0 0 0 0 rgb(255 55 199 / 0.25);
+    transform: scale(calc(1 + var(--level, 0) * 0.22));
+    transition:
+      transform 90ms linear,
+      box-shadow 200ms var(--ease-fast),
+      filter 200ms var(--ease-fast);
+    /* Idle invites a call: the brand pink, still. Ended and every "can't" are grey and still, unlike Connecting's
+       grey pulse. */
+    &[data-state="ended"],
+    &[data-state="error"],
+    &[data-state="limit"],
+    &[data-state="mic-blocked"],
+    &[data-state="unsupported"] {
+      filter: grayscale(1);
+      opacity: 0.6;
+    }
+    &[data-state="connecting"] {
+      filter: grayscale(1);
+      animation: voice-pulse 1.2s ease-in-out infinite;
+    }
+    &[data-state="thinking"] {
+      animation: voice-breathe 1.6s ease-in-out infinite;
+    }
+    &[data-state="speaking"] {
+      animation: voice-glow 0.9s ease-in-out infinite alternate;
+    }
+    &[data-muted="true"] {
+      filter: saturate(0.2);
+    }
+  }
+  @keyframes voice-pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+  @keyframes voice-breathe {
+    50% {
+      transform: scale(0.92);
+    }
+  }
+  @keyframes voice-glow {
+    to {
+      box-shadow: 0 0 0 14px rgb(255 55 199 / 0.12);
+    }
+  }
+  /* The voice panel: the account panel's surface, fixed under the nav at the right so it stays open while the page
+     changes and never blocks it; a bottom sheet on phones. */
+  .voice-panel {
+    position: fixed;
+    z-index: var(--z-popover);
+    right: 12px;
+    top: calc(var(--nav-height) + 6px);
+    width: 368px;
+    max-height: calc(100dvh - var(--nav-height) - 18px);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface1);
+    border: 1px solid var(--surface3);
+    border-radius: 20px;
+    box-shadow: var(--shadow-large-value);
+    animation: voice-panel-in 120ms var(--ease-fast) both;
+    @media (width < 48rem) {
+      right: 0;
+      left: 0;
+      top: auto;
+      bottom: 0;
+      width: 100%;
+      max-height: 78dvh;
+      border-radius: 20px 20px 0 0;
+      border-bottom: 0;
+      padding-bottom: env(safe-area-inset-bottom);
+      /* Non-modal (it stays open across pages), so no scrim: a top shadow makes its edge read as a layer. */
+      box-shadow: 0 -8px 28px rgb(0 0 0 / 0.22);
+      animation-name: voice-sheet-in;
+      transition: transform 200ms var(--ease-fast);
+    }
+  }
+  @keyframes voice-sheet-in {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+  @keyframes voice-panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(-12px);
     }
   }
   /* A bottom sheet on phones: slides up, follows the finger, closes on a downward flick. */

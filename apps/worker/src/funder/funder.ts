@@ -50,9 +50,12 @@ import {
 } from "@kakehiki/hedera";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Hex } from "viem";
+import { topUpFloats } from "../agents/float";
 import type { Role } from "../market";
 
 const STOCK_EVERY_MS = 30_000;
+/** Test accounts' agents' fee floats, looked at every 10 minutes (each topped up once a day at most). */
+const FLOATS_EVERY_MS = 600_000;
 const TINYBARS_PER_HBAR = 100_000_000n;
 /** HBAR the funder keeps for its own fees, never granted. */
 const OWN_FEES_TINYBARS = 2n * TINYBARS_PER_HBAR;
@@ -75,6 +78,7 @@ export class Funder {
   private readonly client;
   private readonly usdc: EntityId;
   private stockReadAt = 0;
+  private floatsAt = 0;
   private stock: { tinybars: bigint; usdc: bigint } | null = null;
   private warned = false;
 
@@ -97,6 +101,10 @@ export class Funder {
       if (row) await this.advance(row);
       const topUp = await claimTopUp(this.db, this.network);
       if (topUp) await this.sendTopUp(topUp);
+      if (Date.now() - this.floatsAt > FLOATS_EVERY_MS) {
+        this.floatsAt = Date.now();
+        await this.agentFloats();
+      }
       this.health.lastError = null;
     } catch (error) {
       this.health.lastError = error instanceof Error ? error.message : String(error);
@@ -106,6 +114,23 @@ export class Funder {
 
   close(): void {
     this.client.close();
+  }
+
+  /** Agents owned by test accounts get their fee float topped up from here once a day (flows/agents.md "Fees"). */
+  private async agentFloats(): Promise<void> {
+    const owners = await this.db
+      .select({ accountId: schema.testAccounts.accountId })
+      .from(schema.testAccounts)
+      .where(
+        and(eq(schema.testAccounts.net, this.network), sql`${schema.testAccounts.accountId} is not null`),
+      );
+    const result = await topUpFloats(
+      this.db,
+      this.network,
+      this.role,
+      owners.map((o) => o.accountId as string),
+    );
+    if (result.lastError) console.error(`[funder:${this.network}] float`, result.lastError);
   }
 
   /**

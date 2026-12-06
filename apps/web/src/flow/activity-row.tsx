@@ -8,9 +8,18 @@ import {
   ChartCandlestick,
   Check,
   CircleAlert,
+  CircleStop,
+  FilePen,
+  Fuel,
   Gauge,
+  HandCoins,
+  Landmark,
+  ListOrdered,
   type LucideIcon,
+  PenLine,
+  Repeat,
   ShieldCheck,
+  Vault,
   X,
 } from "lucide-react";
 import { useClock } from "@/clock/use-clock";
@@ -27,6 +36,7 @@ type Tone = "open" | "done" | "failed" | "quiet";
 const ICONS: Record<string, LucideIcon> = {
   send: ArrowUpRight,
   "allow-usdc": ShieldCheck,
+  "allow-whbar": ShieldCheck,
   "spending-limit": Gauge,
   revoke: Gauge,
   "keep-my-work": ArrowRightLeft,
@@ -37,12 +47,39 @@ const ICONS: Record<string, LucideIcon> = {
   "stake-back": ArrowDownLeft,
   paid: ArrowDownLeft,
   refunded: ArrowDownLeft,
+  "agent-limits": ShieldCheck,
+  "agent-revoke": X,
+  "dca-open": Repeat,
+  "dca-gas": Fuel,
+  "dca-stop": CircleStop,
+  "orders-grant": ListOrdered,
+  "orders-hbar": ArrowRightLeft,
+  "order-cancel": X,
+  wrap: ArrowRightLeft,
+  unwrap: ArrowRightLeft,
+  "borrow-collateral": Landmark,
+  "borrow-withdraw": Landmark,
+  borrow: HandCoins,
+  repay: HandCoins,
+  "guardian-set": ShieldCheck,
+  "guardian-revoke": X,
+  "treasury-create": Vault,
+  "treasury-propose": FilePen,
+  "treasury-sign": PenLine,
+  "treasury-cancel": X,
 };
 
 /** Actions on a round: their line names the round and side ("BTC 12:05–12:10 · Up"), not a recipient. */
 const ON_A_ROUND: ReadonlySet<string> = new Set(["call", "sell-back", "fill", "collect", "stake-back"]);
 /** Actions whose amount left the account. */
-const SPENT: ReadonlySet<string> = new Set(["send", "call"]);
+const SPENT: ReadonlySet<string> = new Set([
+  "send",
+  "call",
+  "dca-open",
+  "dca-gas",
+  "repay",
+  "borrow-collateral",
+]);
 
 /** A live call or sale that ended without a fill (its transaction went through, the House never filled it). */
 function unfilled(row: ActivityView): string | null {
@@ -170,8 +207,20 @@ export function ActivityItem({
         ) : null}
       </span>
       {wide ? (
-        <span className="w-28 shrink-0 truncate text-body-3 text-neutral2 max-md:hidden">
-          {ACTIVITY.by[row.actor]}
+        <span className="flex w-36 shrink-0 items-center gap-2 text-body-3 text-neutral2 max-md:hidden">
+          {row.agent ? (
+            <>
+              {/* biome-ignore lint/performance/noImgElement: the agent's picture, served from its own route */}
+              <img
+                src={`/api/agents/${row.agent.id}/picture`}
+                alt=""
+                className="size-5 shrink-0 rounded-full bg-surface2"
+              />
+              <span className="truncate">{row.agent.name}</span>
+            </>
+          ) : (
+            <span className="truncate">{ACTIVITY.by[row.actor]}</span>
+          )}
         </span>
       ) : null}
       <span className="shrink-0 text-right">

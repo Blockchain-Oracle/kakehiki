@@ -4,15 +4,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./news": "./src/news/index.ts",
+    "./talk": "./src/talk/answer.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai": "catalog:",
     "@kakehiki/core": "workspace:*",
+    "@kakehiki/db": "workspace:*",
     "@kakehiki/hedera": "workspace:*",
+    "ai": "catalog:",
+    "fast-xml-parser": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

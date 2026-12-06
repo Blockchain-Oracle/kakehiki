@@ -10,8 +10,9 @@
  * B is the next HH:40: its 5-minute rounds' void deadline (B + 15 min) falls inside the hour, so the hour's sweep
  * runs at HH+1:00:30, about 21 minutes after B.
  *
- *   ssh -o ExitOnForwardFailure=yes -f -N -L 8001:127.0.0.1:8000 agari-box   # the Coolify API
+ *   ssh -o ExitOnForwardFailure=yes -f -N -L 8001:127.0.0.1:8000 "$COOLIFY_SSH_HOST"   # the Coolify API
  *   set -a; . ~/.secrets/kakehiki/roles-testnet.env; set +a
+ *   (COOLIFY_SSH_HOST is the deploy server's SSH host; COOLIFY_CONTEXT the Coolify CLI context)
  *   cd apps/worker && pnpm exec tsx src/acceptance/alone-run.ts
  */
 import { execFileSync } from "node:child_process";
@@ -58,15 +59,21 @@ function openTunnel(): void {
       "-N",
       "-L",
       "8001:127.0.0.1:8000",
-      "agari-box",
+      requireEnv("COOLIFY_SSH_HOST"),
     ],
     { stdio: "ignore" },
   );
 }
 
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set`);
+  return value;
+}
+
 function coolify(...args: string[]): string {
   const run = () =>
-    execFileSync("coolify", ["--context", "agari-new", ...args, "--format", "json"], {
+    execFileSync("coolify", ["--context", requireEnv("COOLIFY_CONTEXT"), ...args, "--format", "json"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });

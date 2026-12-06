@@ -18,7 +18,7 @@ import {
   type WhbarUsdcPool,
   whbarUsdcPoolKey,
 } from "@kakehiki/hedera";
-import { encodeFunctionData, erc20Abi, type Hex, maxUint128, zeroAddress } from "viem";
+import { encodeFunctionData, erc20Abi, type Hex, maxUint128, parseAbi } from "viem";
 
 const DEADLINE_S = 120;
 /** Liquidity taken out or put in must come within this of what the pool's price says it should be. */
@@ -77,50 +77,86 @@ async function ensureAllowance(signer: Sender, spender: Hex, amount: bigint): Pr
 }
 
 /** Swaps USDC for HBAR through the WHBAR/USDC pool (the House's float); HBAR lands in the signer's account. */
+/** The router multicall that swaps USDC for WHBAR and unwraps it to `to` as HBAR, refusing less than `minTinybarsOut`. */
+function usdcForHbarCall(network: Network, to: Hex, usdcIn: bigint, minTinybarsOut: bigint) {
+  const { router } = contracts(network);
+  const key = whbarUsdcPoolKey(network);
+  const whbar = key.whbarIsToken0 ? key.token0 : key.token1;
+  const usdcAddress = key.whbarIsToken0 ? key.token1 : key.token0;
+  return {
+    ...router,
+    functionName: "multicall",
+    args: [
+      [
+        encodeFunctionData({
+          abi: router.abi,
+          functionName: "exactInputSingle",
+          args: [
+            {
+              tokenIn: usdcAddress,
+              tokenOut: whbar,
+              fee: key.fee,
+              // The router keeps the WHBAR and unwraps it to the House as HBAR in the next call.
+              recipient: router.address,
+              deadline: deadline(),
+              amountIn: usdcIn,
+              amountOutMinimum: minTinybarsOut,
+              sqrtPriceLimitX96: 0n,
+            },
+          ],
+        }),
+        encodeFunctionData({
+          abi: router.abi,
+          functionName: "unwrapWHBAR",
+          args: [minTinybarsOut, to],
+        }),
+      ],
+    ],
+  } as const;
+}
+
 export async function swapUsdcForHbar(
   signer: Sender,
   usdcIn: bigint,
   minTinybarsOut: bigint,
 ): Promise<SendResult> {
   const { router } = contracts(signer.network);
-  const key = whbarUsdcPoolKey(signer.network);
   const approved = await ensureAllowance(signer, router.address, usdcIn);
   if (approved && (approved.kind === "refused" || !approved.success)) return approved;
-  const whbar = key.whbarIsToken0 ? key.token0 : key.token1;
-  const usdcAddress = key.whbarIsToken0 ? key.token1 : key.token0;
-  return signer.send(
-    {
-      ...router,
-      functionName: "multicall",
-      args: [
-        [
-          encodeFunctionData({
-            abi: router.abi,
-            functionName: "exactInputSingle",
-            args: [
-              {
-                tokenIn: usdcAddress,
-                tokenOut: whbar,
-                fee: key.fee,
-                // The router keeps the WHBAR and unwraps it to the House as HBAR in the next call.
-                recipient: router.address,
-                deadline: deadline(),
-                amountIn: usdcIn,
-                amountOutMinimum: minTinybarsOut,
-                sqrtPriceLimitX96: 0n,
-              },
-            ],
-          }),
-          encodeFunctionData({
-            abi: router.abi,
-            functionName: "unwrapWHBAR",
-            args: [minTinybarsOut, signer.address],
-          }),
-        ],
-      ],
-    },
-    PRIORITY.admin,
-  );
+  return signer.send(usdcForHbarCall(signer.network, signer.address, usdcIn, minTinybarsOut), PRIORITY.admin);
+}
+
+/**
+ * Whether the pool would pay at least `minTinybarsOut` for `usdcIn` now, from the mirror node's EVM: free, nothing
+ * sent and nothing written. On 6 Dec our testnet pool held 14 WHBAR, so every refill of 44 HBAR reverted with "Too
+ * little received", and each refused try still wrote two records to the House's topic (≈ 1 HBAR an hour).
+ */
+export async function dryRunUsdcForHbar(
+  network: Network,
+  from: Hex,
+  usdcIn: bigint,
+  minTinybarsOut: bigint,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { usdc, router } = contracts(network);
+  const allowance = await publicClient(network).readContract({
+    ...usdc,
+    functionName: "allowance",
+    args: [from, router.address],
+  });
+  // Without the router's allowance the simulation fails on the transfer, not on the pool: let the swap approve
+  // first (once, as a standing allowance); its own minimum still refuses a pool that can't pay.
+  if (allowance < usdcIn) return { ok: true };
+  const call = usdcForHbarCall(network, from, usdcIn, minTinybarsOut);
+  try {
+    await publicClient(network).estimateContractGas({ ...call, account: from });
+    return { ok: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      error: /Too little received/.test(message) ? "Too little received" : (message.split("\n")[0] ?? ""),
+    };
+  }
 }
 
 export interface PoolTrade {
@@ -238,6 +274,38 @@ export async function positionNft(network: Network): Promise<Hex> {
   return publicClient(network).readContract({ ...manager, functionName: "nft" });
 }
 
+const whbarHelperAbi = parseAbi(["function unwrapWhbar(uint256 wad)"]);
+/** `unwrapWhbar` used 808,166 gas on testnet (6 Dec), most of it the WHBAR contract's own token calls. */
+const UNWRAP_GAS = 900_000n;
+/** A standing WHBAR allowance to the helper (10 million HBAR in tinybars), so each unwrap needs no approve. */
+const WHBAR_STANDING_ALLOWANCE = 10n ** 15n;
+
+/** Turns all the WHBAR the signer holds back into HBAR through SaucerSwap's WHBAR helper; null when it holds none. */
+export async function unwrapHeldWhbar(signer: Sender): Promise<SendResult | null> {
+  const config = NETWORK_CONFIG[signer.network];
+  const whbar = { address: entityIdToEvmAddress(config.whbar), abi: erc20Abi } as const;
+  const helper = entityIdToEvmAddress(config.saucerswap.whbarHelper);
+  const client = publicClient(signer.network);
+  const held = await client.readContract({ ...whbar, functionName: "balanceOf", args: [signer.address] });
+  if (held === 0n) return null;
+  const allowance = await client.readContract({
+    ...whbar,
+    functionName: "allowance",
+    args: [signer.address, helper],
+  });
+  if (allowance < held) {
+    const approved = await signer.send(
+      { ...whbar, functionName: "approve", args: [helper, WHBAR_STANDING_ALLOWANCE] },
+      PRIORITY.admin,
+    );
+    if (approved.kind === "refused" || !approved.success) return approved;
+  }
+  return signer.send(
+    { address: helper, abi: whbarHelperAbi, functionName: "unwrapWhbar", args: [held], gas: UNWRAP_GAS },
+    PRIORITY.admin,
+  );
+}
+
 export interface RangeMove {
   removed: SendResult;
   minted: SendResult | null;
@@ -247,9 +315,9 @@ export interface RangeMove {
 
 /**
  * Moves the House's liquidity to a new range around `centreUsd`: takes the old position out (its tokens come back
- * to the House as HBAR and USDC; the empty NFT stays with it, since burning one needs an NFT allowance), then mints a
- * new position from what the House can spare, keeping `keepTinybars` for its float. Two transactions; the mint
- * waits for the first.
+ * to the House as WHBAR and USDC, and the WHBAR is unwrapped to HBAR; the empty NFT stays with it, since burning one
+ * needs an NFT allowance), then mints a new position from what the House can spare, keeping `keepTinybars` for its
+ * float. Three or four transactions, each waiting for the one before.
  */
 export async function moveRange(
   signer: Sender,
@@ -271,7 +339,6 @@ export async function moveRange(
     position.tickUpper,
     position.liquidity,
   );
-  const usdcAddress = key.whbarIsToken0 ? key.token1 : key.token0;
   const removed = await signer.send(
     {
       ...manager,
@@ -291,24 +358,20 @@ export async function moveRange(
               },
             ],
           }),
-          // To the manager itself (recipient zero), which unwraps the WHBAR and sweeps the USDC to the House.
+          // Straight to the House: the testnet manager isn't associated with Circle's USDC, so collecting to the
+          // manager (to unwrap and sweep from there) reverts with TOKEN_NOT_ASSOCIATED_TO_ACCOUNT (6 Dec). The
+          // WHBAR is unwrapped after, through SaucerSwap's helper.
           encodeFunctionData({
             abi: manager.abi,
             functionName: "collect",
             args: [
               {
                 tokenSN: position.serial,
-                recipient: zeroAddress,
+                recipient: signer.address,
                 amount0Max: maxUint128,
                 amount1Max: maxUint128,
               },
             ],
-          }),
-          encodeFunctionData({ abi: manager.abi, functionName: "unwrapWHBAR", args: [0n, signer.address] }),
-          encodeFunctionData({
-            abi: manager.abi,
-            functionName: "sweepToken",
-            args: [usdcAddress, 0n, signer.address],
           }),
         ],
       ],
@@ -322,6 +385,10 @@ export async function moveRange(
   });
   const { tickLower, tickUpper } = rangeTicks(centreUsd, rangeBps, spacing, key.whbarIsToken0);
   if (removed.kind === "refused" || !removed.success) return { removed, minted: null, tickLower, tickUpper };
+  const unwrapped = await unwrapHeldWhbar(signer);
+  if (unwrapped && (unwrapped.kind === "refused" || !unwrapped.success)) {
+    return { removed, minted: unwrapped, tickLower, tickUpper };
+  }
 
   const mintFee = await tinycentsToTinybars(
     network,

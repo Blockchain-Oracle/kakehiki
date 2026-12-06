@@ -1,0 +1,56 @@
+---
+title: Make an agent
+description: Seven steps, a free test read on live data before you publish, and about $0.20 of setup on Hedera that Kakehiki pays.
+icon: Wand
+---
+
+<Shot name="create-agent" path="/agents/new" alt="Create agent: the seven steps on the left, the kind picker in the middle" />
+
+`/agents/new` (or **Create agent**) walks seven steps. The draft is saved in your browser as you go; you sign
+in once with a short message, which sends nothing and costs nothing.
+
+<Steps>
+<Step>
+### Kind
+News trader, Smart DCA, Order manager, Liquidation guardian or Treasury agent. `?kind=` starts on one; **Copy**
+on any agent starts from its kind, inputs and limits (never its memory or picture).
+</Step>
+<Step>
+### Identity
+A name (3 to 24 characters, unique on the network), a picture (a face drawn from the name, **Another face** for
+a new one, or **Upload** one; a 256 px copy is stored on Hedera), a bio, how it should think (a persona such as Careful, Contrarian or
+Momentum, named for the job), and anything else it should know.
+</Step>
+<Step>
+### What it watches
+By kind: for a News trader, the assets, round lengths, news sources (CoinDesk, The Block, Cointelegraph, Decrypt,
+Bitcoin Magazine, The Defiant, plus up to three feeds of your own) and the price move that wakes it.
+</Step>
+<Step>
+### Limits
+Per call, per day, when it ends (never, in 7 or in 30 days), which assets and rounds, with an **Enforced by**
+column for each: Hedera, our contract, its rules, the House or the agent. Optionally "Ask me first above" an
+amount and "Stop after losses in a row".
+</Step>
+<Step>
+### Budget and fees
+"What you are signing": the spender, what **it can** and **can never** do. Kakehiki gives it HBAR for its own
+fees (8 HBAR; 2.5 for a guardian, 5 for a Treasury agent).
+</Step>
+<Step>
+### Test read
+"Run it once on live data": what it saw, what it would do, its checks and its thinking cost. Nothing is sent
+and nothing is written to Hedera.
+</Step>
+<Step>
+### Publish
+Kakehiki makes its key and its Hedera account, its decision topic, its picture (HCS-1), profile (HCS-11) and
+ID (HCS-14), sets its account memo, registers it with ERC-8004 (Testnet), then asks your wallet to sign what
+that kind needs: a News trader's limits and your spending limit, a job agent's plan or grant, nothing for a
+Treasury agent. About $0.20 of setup, paid by Kakehiki. Then it's **Live**.
+</Step>
+</Steps>
+
+<Shot name="create-guardian" path="/agents/new?kind=liquidation_guardian" alt="Create agent, Identity step for a Liquidation guardian: name, generated face, and the Early, Thrifty and Trend-aware personas" />
+
+Up to five agents per owner on each network.

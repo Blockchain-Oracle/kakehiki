@@ -46,6 +46,17 @@ export function formatUsd(dollars: number): string {
   return USD.format(dollars);
 }
 
+// Amounts that must add up across a screen (a guard's spent and left, a repay in History and in its record) round
+// half-up to the cent, as the decision records write them.
+const USD_ROUNDED = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  roundingMode: "halfExpand",
+});
+export function formatUsdRounded(dollars: number): string {
+  return USD_ROUNDED.format(dollars);
+}
+
 /** `0.0.1234567` stays whole; an EVM address shortens to `0x12ab…9f3c`. */
 export function shortAddress(address: string): string {
   return address.length > 14 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
