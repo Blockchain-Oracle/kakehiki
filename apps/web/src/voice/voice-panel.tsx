@@ -1,6 +1,6 @@
 "use client";
 
-import { condition } from "@kakehiki/core";
+import { condition, type Network } from "@kakehiki/core";
 import { ArrowUp, Check, Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -64,7 +64,7 @@ export function VoicePanel({ ctx, chips }: { ctx: PageContext; chips: readonly s
 
       <div className="flex flex-col items-center gap-3 px-5 pt-2 pb-4">
         <Orb state={v} />
-        <StateLine v={v} />
+        <StateLine v={v} net={ctx.net} />
         <Controls v={v} ctx={ctx} live={live} focusType={() => inputRef.current?.focus()} />
       </div>
 
@@ -121,7 +121,7 @@ function Orb({ state }: { state: VoiceState }) {
   );
 }
 
-function StateLine({ v }: { v: VoiceState }) {
+function StateLine({ v, net }: { v: VoiceState; net: Network }) {
   let text: string;
   let tone = "text-neutral2";
   switch (v.phase) {
@@ -142,7 +142,8 @@ function StateLine({ v }: { v: VoiceState }) {
       text = `${V.states.ended}${v.endReason && V.states.endedWhy[v.endReason] ? ` · ${V.states.endedWhy[v.endReason]}` : ""}`;
       break;
     case "limit":
-      text = v.error ?? condition("voice-daily", "testnet", { minutes: "5" }).copy;
+      text =
+        v.error ?? condition("voice-daily", net, { minutes: String(Math.round((v.limitS ?? 0) / 60)) }).copy;
       tone = "text-warning";
       break;
     case "mic-blocked":

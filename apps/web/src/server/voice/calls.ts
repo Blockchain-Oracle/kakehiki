@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ChatTurn } from "@kakehiki/agents/talk";
-import { type Network, readbackMismatch, VOICE, type VoiceName } from "@kakehiki/core";
+import { condition, type Network, readbackMismatch, VOICE, type VoiceName } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
 import { eq, sql } from "drizzle-orm";
 import OpenAI from "openai";
@@ -27,7 +27,8 @@ export type CallEvent =
   | { type: "fix"; fix: string; fixCopy: string | null }
   | { type: "still-there" }
   | { type: "minutes"; usedS: number; limitS: number }
-  | { type: "ended"; reason: string };
+  /** At the day's limit it carries the limit's words and fix, as the start route's refusal does. */
+  | { type: "ended"; reason: string; copy?: string; fix?: string | null; fixCopy?: string | null };
 
 interface Fragment {
   text: string;
@@ -484,6 +485,16 @@ export function interrupt(call: LiveCall, content: string): void {
   });
 }
 
+/** `voice-daily` in the graph's words for this person: the minutes they get, and Connect for more unless they have. */
+export function dailyLimit(
+  who: VoiceWho,
+  limitS: number,
+): { copy: string; fix: string | null; fixCopy: string | null } {
+  const c = condition("voice-daily", who.net, { minutes: String(Math.round(limitS / 60)) });
+  const more = who.who !== "wallet";
+  return { copy: c.copy, fix: more ? "connect" : null, fixCopy: more ? c.fixCopy : null };
+}
+
 export async function endCall(call: LiveCall, reason: string, close = true): Promise<void> {
   if (call.ended) return;
   call.ended = reason;
@@ -499,7 +510,7 @@ export async function endCall(call: LiveCall, reason: string, close = true): Pro
     .where(eq(schema.voiceCalls.id, call.id))
     .catch((error) => console.error("voice end", error));
   emit(call, { type: "minutes", usedS: call.usedBeforeS + seconds, limitS: call.limitS });
-  emit(call, { type: "ended", reason });
+  emit(call, { type: "ended", reason, ...(reason === "limit" ? dailyLimit(call.who, call.limitS) : {}) });
   setTimeout(() => {
     try {
       call.sideband?.close({ code: 1000, reason: "ended" });

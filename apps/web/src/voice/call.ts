@@ -238,11 +238,15 @@ function listen(s: Session): void {
   on("minutes", (e) => voice.set({ usedS: e.usedS, limitS: e.limitS }));
   on("ended", (e) => {
     cleanup(s);
+    const limit = e.reason === "limit";
     voice.set({
-      phase: e.reason === "limit" ? "limit" : "ended",
+      phase: limit ? "limit" : "ended",
       endReason: e.reason,
       label: null,
       level: 0,
+      ...(limit && e.copy
+        ? { error: e.copy, fix: e.fix ? { fix: e.fix, fixCopy: e.fixCopy ?? null } : null }
+        : {}),
     });
   });
 }

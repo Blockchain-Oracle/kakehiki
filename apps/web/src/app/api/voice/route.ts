@@ -1,6 +1,6 @@
-import { condition, VOICE } from "@kakehiki/core";
+import { VOICE } from "@kakehiki/core";
 import { z } from "zod";
-import { calls, startCall } from "@/server/voice/calls";
+import { calls, dailyLimit, startCall } from "@/server/voice/calls";
 import { closeOrphans, voiceToday, whoIsTalking } from "@/server/voice/who";
 
 const noStore = { "Cache-Control": "no-store" };
@@ -41,15 +41,8 @@ export async function POST(request: Request): Promise<Response> {
   await closeOrphans([...calls().keys()]).catch(() => {});
   const today = await voiceToday(who);
   if (today.usedS >= today.limitS) {
-    const c = condition("voice-daily", body.net, { minutes: String(Math.round(today.limitS / 60)) });
     return Response.json(
-      {
-        error: "voice-daily",
-        copy: c.copy,
-        fix: who.who === "wallet" ? null : "connect",
-        fixCopy: c.fixCopy,
-        ...today,
-      },
+      { error: "voice-daily", ...dailyLimit(who, today.limitS), ...today },
       { status: 429, headers: noStore },
     );
   }
