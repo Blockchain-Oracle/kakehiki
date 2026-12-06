@@ -300,7 +300,7 @@ async function delegated(call: LiveCall, delegationId: string): Promise<void> {
         send(call, {
           type: "session.commentary.append",
           delegation_id: delegationId,
-          content: "Say you didn't catch that and ask them to say it again.",
+          content: V.said.notCaught,
         });
         return;
       }
@@ -310,7 +310,7 @@ async function delegated(call: LiveCall, delegationId: string): Promise<void> {
       send(call, {
         type: "session.commentary.append",
         delegation_id: delegationId,
-        content: "Say you couldn't get that just now and they can try again or type it.",
+        content: V.said.failed,
       });
     } finally {
       call.busy = false;
@@ -334,7 +334,7 @@ async function turn(call: LiveCall, said: string, delegationId: string): Promise
   send(call, {
     type: "session.commentary.append",
     delegation_id: delegationId,
-    content: `Say this, with its numbers exactly as written: ${result.say}`,
+    content: result.say,
   });
   emit(call, { type: "said", text: result.say, turnId });
   if (result.card) {
@@ -397,7 +397,7 @@ function guardCheck(call: LiveCall): void {
   send(call, {
     type: "session.commentary.append",
     delegation_id: null,
-    content: `Correct yourself in one short sentence: the figure is ${wrong.fact}, not ${wrong.said}. The full answer: ${g.say}`,
+    content: `Correction: it's ${wrong.fact}, not ${wrong.said}. ${g.say}`,
   });
 }
 
@@ -423,7 +423,7 @@ async function tick(call: LiveCall): Promise<void> {
     send(call, {
       type: "session.commentary.append",
       delegation_id: null,
-      content: `Say: ${V.said.stillThere}`,
+      content: V.said.stillThere,
     });
   } else if (call.askedStillThere && quietS >= VOICE.silenceAskS + VOICE.silenceEndS) {
     await endCall(call, "silence");
@@ -471,7 +471,7 @@ export function cardOutcome(
   card.href = href;
   emit(call, { type: "card", card });
   if (state === "done" && !call.ended)
-    send(call, { type: "session.commentary.append", delegation_id: null, content: `Say: ${V.said.done}` });
+    send(call, { type: "session.commentary.append", delegation_id: null, content: V.said.done });
   return card;
 }
 
@@ -480,7 +480,7 @@ export function interrupt(call: LiveCall, content: string): void {
   send(call, {
     type: "session.commentary.append",
     delegation_id: null,
-    content: `Stop and say only: ${content}`,
+    content,
   });
 }
 

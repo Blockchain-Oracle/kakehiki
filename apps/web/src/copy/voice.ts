@@ -128,6 +128,8 @@ export const VOICE_COPY = {
     help: "I can tell you prices, your balance, your calls, your loan and its guardian, and what your agents decided and why. Ask me to make a call or repay and I'll put a card on screen for you to confirm.",
     hidden: "Amounts are hidden in your settings, so I won't say them.",
     stillThere: "Still there? I'll hang up if you're done.",
+    notCaught: "Sorry, I didn't catch that. Could you say it again?",
+    failed: "I couldn't get that just now. Try again, or type it.",
     alert: "Your borrow position needs attention.",
   },
   errors: {
