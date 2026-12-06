@@ -8,8 +8,12 @@ import {
   ChartCandlestick,
   Check,
   CircleAlert,
+  CircleStop,
+  Fuel,
   Gauge,
+  ListOrdered,
   type LucideIcon,
+  Repeat,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -37,12 +41,20 @@ const ICONS: Record<string, LucideIcon> = {
   "stake-back": ArrowDownLeft,
   paid: ArrowDownLeft,
   refunded: ArrowDownLeft,
+  "agent-limits": ShieldCheck,
+  "agent-revoke": X,
+  "dca-open": Repeat,
+  "dca-gas": Fuel,
+  "dca-stop": CircleStop,
+  "orders-grant": ListOrdered,
+  "orders-hbar": ArrowRightLeft,
+  "order-cancel": X,
 };
 
 /** Actions on a round: their line names the round and side ("BTC 12:05–12:10 · Up"), not a recipient. */
 const ON_A_ROUND: ReadonlySet<string> = new Set(["call", "sell-back", "fill", "collect", "stake-back"]);
 /** Actions whose amount left the account. */
-const SPENT: ReadonlySet<string> = new Set(["send", "call"]);
+const SPENT: ReadonlySet<string> = new Set(["send", "call", "dca-open", "dca-gas"]);
 
 /** A live call or sale that ended without a fill (its transaction went through, the House never filled it). */
 function unfilled(row: ActivityView): string | null {

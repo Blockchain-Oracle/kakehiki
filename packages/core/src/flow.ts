@@ -21,6 +21,18 @@ export const MONEY_ACTIONS = {
   "agent-limits": "agent-policy",
   /** An owner's `AgentPolicy.revoke`: the agent can't make a new call from the next block. */
   "agent-revoke": "agent-policy",
+  /** A Smart DCA plan opened on DcaScheduler for one of the owner's agents, with its backstop deposit. */
+  "dca-open": "agent-policy",
+  /** HBAR added to a plan's backstop deposit. */
+  "dca-gas": "agent-policy",
+  /** A plan stopped by its owner: no more buys, the deposit back. */
+  "dca-stop": "agent-policy",
+  /** An owner's grant to an Order manager on the order vault (size per order, end). */
+  "orders-grant": "agent-policy",
+  /** HBAR left on the order vault for an agent's sells, or taken back. */
+  "orders-hbar": "funds",
+  /** An open order cancelled by its owner: what's left comes back to their wallet. */
+  "order-cancel": "position",
 } as const;
 
 export type MoneyAction = keyof typeof MONEY_ACTIONS;
