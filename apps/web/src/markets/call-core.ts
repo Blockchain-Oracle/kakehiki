@@ -53,15 +53,16 @@ const wadOf = (price: number) => BigInt(Math.round(price * 1e6)) * BigInt(10) **
 
 type CallAnswer = { ok: true; result: Hex } | { ok: false; revert: Hex | null; message: string };
 
-/** A call run on the mirror node's EVM at the latest block: its result, or the contract's revert data. */
+/** A call run on the mirror node's EVM, at the latest block or a given one: its result, or the contract's revert data. */
 async function mirrorCall(
   network: Network,
-  call: { from?: Hex; to: Hex; data: Hex; estimate: boolean },
+  call: { from?: Hex; to: Hex; data: Hex; estimate: boolean; block?: number },
 ): Promise<CallAnswer> {
+  const { block, ...rest } = call;
   const response = await fetch(`${NETWORK_CONFIG[network].mirrorUrl}/api/v1/contracts/call`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ ...call, block: "latest" }),
+    body: JSON.stringify({ ...rest, block: block === undefined ? "latest" : `0x${block.toString(16)}` }),
     signal: AbortSignal.timeout(8_000),
   });
   const body = (await response.json().catch(() => null)) as {
@@ -89,6 +90,40 @@ export async function readQuoteNext(network: Network, asset: Asset, cadence: Cad
   });
   if (!answer.ok) throw new Error(`quoteNext: ${answer.message}`);
   return decodeFunctionResult({ abi: roundBookAbi, functionName: "quoteNext", data: answer.result });
+}
+
+/**
+ * The second RoundBook stamped a live request or a sell-back with, the one its fill window [t + 1 s, t + 3 s) counts
+ * from. It is Hedera's `block.timestamp`, the start of the transaction's record-file block, up to 2 s before the
+ * transaction's own consensus time (6 Dec 16:30 UTC: request 3 stamped …656, consensus …658.3), so it is read from
+ * the contract rather than worked out from the mirror's timestamp, at the block that holds the request (the block
+ * before it still shows it empty). Null if the read fails.
+ */
+export async function requestCreatedAt(
+  network: Network,
+  kind: "entry" | "sell",
+  id: bigint,
+  block?: number,
+): Promise<number | null> {
+  const book = roundBook(network);
+  if (!book) return null;
+  const functionName = kind === "entry" ? "requests" : "sells";
+  try {
+    const answer = await mirrorCall(network, {
+      to: book.address,
+      data: encodeFunctionData({ abi: roundBookAbi, functionName, args: [id] }),
+      estimate: false,
+      block,
+    });
+    if (!answer.ok) return null;
+    const request = decodeFunctionResult({ abi: roundBookAbi, functionName, data: answer.result }) as {
+      createdAt: number | bigint;
+    };
+    const createdAt = Number(request.createdAt);
+    return createdAt > 0 ? createdAt : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface CallInput {

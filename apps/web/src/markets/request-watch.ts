@@ -5,7 +5,7 @@
  */
 import { NETWORK_CONFIG, type Network, roundBookAbi } from "@kakehiki/core";
 import { decodeEventLog, type Hex, pad, toHex } from "viem";
-import { roundBook } from "./call-tx";
+import { requestCreatedAt, roundBook } from "./call-tx";
 
 interface MirrorLog {
   address: string;
@@ -41,12 +41,28 @@ function decode(log: MirrorLog) {
   }
 }
 
-/** The request a `requestEnter` opened, and its consensus second: read from the transaction's logs. */
+/**
+ * The second a request's fill window and its 20 s life count from: RoundBook's own stamp (Hedera's block start, up to
+ * 2 s before the consensus time), or the consensus second if the contract can't be read. A page that counted from the
+ * consensus second picked a proof the contract refused (6 Dec 16:31 UTC, "Your fill didn't go through").
+ */
+async function stampOf(
+  network: Network,
+  kind: "entry" | "sell",
+  id: bigint,
+  result: { timestamp: string; block_number?: number },
+): Promise<number> {
+  return (
+    (await requestCreatedAt(network, kind, id, result.block_number)) ?? Math.floor(Number(result.timestamp))
+  );
+}
+
+/** The request a `requestEnter` opened, read from the transaction's logs, and the second RoundBook stamped it with. */
 export async function requestOf(
   network: Network,
   txId: string,
 ): Promise<{ id: bigint; createdS: number; price: number | null } | null> {
-  const result = await mirror<{ logs: MirrorLog[]; timestamp: string }>(
+  const result = await mirror<{ logs: MirrorLog[]; timestamp: string; block_number?: number }>(
     network,
     `/contracts/results/${mirrorTxId(txId)}`,
   );
@@ -55,7 +71,11 @@ export async function requestOf(
     const event = decode(log);
     if (event?.eventName === "EntryRequested") {
       const args = event.args as { request: bigint; maxPrice: bigint };
-      return { id: args.request, createdS: Math.floor(Number(result.timestamp)), price: null };
+      return {
+        id: args.request,
+        createdS: await stampOf(network, "entry", args.request, result),
+        price: null,
+      };
     }
   }
   return null;
@@ -118,12 +138,12 @@ export async function requestEnd(network: Network, id: bigint, createdS: number)
   return null;
 }
 
-/** The sell-back a `requestSellBack` opened, and its consensus second. */
+/** The sell-back a `requestSellBack` opened, and the second RoundBook stamped it with. */
 export async function sellRequestOf(
   network: Network,
   txId: string,
 ): Promise<{ id: bigint; createdS: number } | null> {
-  const result = await mirror<{ logs: MirrorLog[]; timestamp: string }>(
+  const result = await mirror<{ logs: MirrorLog[]; timestamp: string; block_number?: number }>(
     network,
     `/contracts/results/${mirrorTxId(txId)}`,
   );
@@ -131,10 +151,8 @@ export async function sellRequestOf(
   for (const log of result.logs) {
     const event = decode(log);
     if (event?.eventName === "SellBackRequested") {
-      return {
-        id: (event.args as { request: bigint }).request,
-        createdS: Math.floor(Number(result.timestamp)),
-      };
+      const id = (event.args as { request: bigint }).request;
+      return { id, createdS: await stampOf(network, "sell", id, result) };
     }
   }
   return null;
