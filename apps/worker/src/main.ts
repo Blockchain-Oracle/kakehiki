@@ -4,7 +4,7 @@
  * market status (oracle age, Chainlink band, vault, breakers) and Coinbase candles. The archiver runs apart
  * (src/archiver.ts) with its own key and its own feed.
  */
-import { HOUSE_RULES, LEDGER_POST_EVERY_MS, NETWORKS, NEWS_POLL_MS } from "@kakehiki/core";
+import { HOUSE_RULES, LEDGER_POST_EVERY_MS, NETWORKS, NEWS_POLL_MS, ORDER_MANAGER } from "@kakehiki/core";
 import { createDb, savePrices } from "@kakehiki/db";
 import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
@@ -27,6 +27,7 @@ import { createHealthState, startHealthServer } from "./health";
 import { HouseAgent, houseAgentId } from "./house/agent";
 import { LedgerPoster } from "./house/ledger-post";
 import { HOUSE_POLICY, Keeper } from "./keeper/keeper";
+import { OrderKeeper } from "./keeper/orders";
 import { SweepScheduler } from "./keeper/sweeps";
 import { every } from "./loop";
 import { checkRole, marketOf, roleFromEnv } from "./market";
@@ -178,6 +179,11 @@ for (const network of NETWORKS) {
   stops.push(every(SWEEPS_EVERY_MS, () => sweeps.tick()));
   closers.push(() => sweeps.close());
   health.sections[`sweeps:${network}`] = () => ({ lastError: sweeps.lastError });
+
+  // Fills the order vault's limit orders once the pool reaches them; its own Hedera schedule sweeps when we're down.
+  const orders = new OrderKeeper(network, signer);
+  stops.push(every(ORDER_MANAGER.keeperEveryS * 1000, () => orders.tick()));
+  health.sections[`orders:${network}`] = () => orders.health;
 
   // The House as an agent (A9): its choices go to its own HCS topic before it acts; without a topic it doesn't act.
   if (!role.topicId) {
