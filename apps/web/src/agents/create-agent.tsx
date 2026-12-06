@@ -15,7 +15,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AGENTS, AUTONOMY_COPY, CREATE, ENFORCER, KIND, PERSONA_COPY } from "@/copy/agents";
-import { DCA_COPY, fmt, ORDERS_COPY } from "@/copy/jobs";
+import { DCA_COPY, fmt, GUARDIAN_COPY, ORDERS_COPY } from "@/copy/jobs";
 import { formatUsd } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -41,6 +41,13 @@ import {
   useTestRead,
 } from "./api";
 import {
+  GuardianBudgetStep,
+  GuardianInputsStep,
+  GuardianLimitsStep,
+  type GuardianTestRead,
+  GuardianTestResult,
+} from "./create-guardian";
+import {
   DcaBudgetStep,
   DcaInputsStep,
   DcaLimitsStep,
@@ -62,11 +69,27 @@ const STEP_TITLE: Record<Step, string> = CREATE.steps;
  * to a line with Edit, the draft kept in this browser. Signing in (once) proves the agent is yours; the test read runs
  * it once on live data with nothing sent; Publish writes it and follows the worker and your wallet step by step.
  */
-export function CreateAgent({ copy }: { copy: { draft: Partial<AgentDraft>; name: string } | null }) {
+export function CreateAgent({
+  copy,
+  startKind = null,
+}: {
+  copy: { draft: Partial<AgentDraft>; name: string } | null;
+  /** From `?kind=`: the kind a link asked for (the Borrow page's Protect it), chosen once on arrival. */
+  startKind?: AgentDraft["kind"] | null;
+}) {
   const { network: net } = useDeviceSettings();
   const { state, update, go, reset } = useDraft(net, copy);
   const { active } = useConnections();
   const owner = useOwner(active, net);
+  const chose = useRef(false);
+  useEffect(() => {
+    if (!state || chose.current || !startKind || copy) return;
+    chose.current = true;
+    if (state.draft.kind !== startKind) {
+      update({ kind: startKind });
+      go(0);
+    }
+  }, [state, startKind, copy, update, go]);
 
   if (!state) return <CreateSkeleton />;
   const { draft, at, reached } = state;
@@ -257,11 +280,14 @@ function summaryOf(step: Step, d: AgentDraft): string {
         return `${formatUsd(d.dca.baseUsd)} · ${DCA_COPY.inputs.periods[d.dca.period]} · ${d.inputs.sources.length} sources`;
       if (d.kind === "order_manager" && d.orders)
         return `${d.orders.sides.map((x) => ORDERS_COPY.inputs.side[x]).join(", ")} · ${d.inputs.sources.length} sources`;
+      if (d.kind === "liquidation_guardian" && d.guardian)
+        return `Under ${d.guardian.trigger.toFixed(2)} → ${d.guardian.target.toFixed(2)} · ${GUARDIAN_COPY.inputs.sources[d.guardian.source]}`;
       return `${d.inputs.assets.join(", ")} · ${d.inputs.cadences.join(", ")} · ${d.inputs.sources.length} sources`;
     case "limits":
       if (d.kind === "smart_dca" && d.dca)
         return `${fmt.mul(d.dca.minMul)}–${fmt.mul(d.dca.maxMul)} · skips under ${formatUsd(d.dca.floorUsd)}`;
       if (d.kind === "order_manager" && d.orders) return `${formatUsd(d.orders.sizeUsd)} an order`;
+      if (d.kind === "liquidation_guardian") return `${formatUsd(d.limits.perTradeUsd)} an action`;
       return `${formatUsd(d.limits.perTradeUsd)} a call · ${formatUsd(d.limits.perDayUsd)} a day`;
     case "budget":
       return formatUsd(d.limits.budgetUsd);
@@ -380,6 +406,8 @@ function StepBody({
             <DcaInputsStep draft={draft} update={update} />
           ) : draft.kind === "order_manager" ? (
             <OrdersInputsStep net={net} draft={draft} update={update} />
+          ) : draft.kind === "liquidation_guardian" ? (
+            <GuardianInputsStep net={net} draft={draft} update={update} />
           ) : (
             <InputsStep draft={draft} update={update} />
           )}
@@ -393,6 +421,8 @@ function StepBody({
             <DcaLimitsStep draft={draft} update={update} />
           ) : draft.kind === "order_manager" ? (
             <OrdersLimitsStep draft={draft} update={update} />
+          ) : draft.kind === "liquidation_guardian" ? (
+            <GuardianLimitsStep net={net} draft={draft} update={update} />
           ) : (
             <LimitsStep net={net} draft={draft} update={update} />
           )}
@@ -406,6 +436,8 @@ function StepBody({
             <DcaBudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
           ) : draft.kind === "order_manager" ? (
             <OrdersBudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
+          ) : draft.kind === "liquidation_guardian" ? (
+            <GuardianBudgetStep net={net} draft={draft} update={update} />
           ) : (
             <BudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
           )}
@@ -1121,7 +1153,12 @@ function TestStep({ net, draft, ownerId }: { net: Network; draft: AgentDraft; ow
         </p>
       ) : null}
       {state === "done" && read.data?.result ? (
-        "job" in read.data.result ? (
+        (read.data.result as { job?: string }).job === "liquidation_guardian" ? (
+          <GuardianTestResult
+            result={read.data.result as unknown as GuardianTestRead}
+            costUsd={read.data.costUsd}
+          />
+        ) : "job" in read.data.result ? (
           <JobTestResult result={read.data.result as unknown as JobTestRead} costUsd={read.data.costUsd} />
         ) : (
           <TestResult result={read.data.result} costUsd={read.data.costUsd} />

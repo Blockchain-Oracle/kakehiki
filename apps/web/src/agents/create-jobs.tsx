@@ -262,7 +262,7 @@ function useJobAllowance(net: Network, ownerId: string | null, spender: EntityId
   });
 }
 
-function Receipt({
+export function Receipt({
   rows,
   can,
   never,

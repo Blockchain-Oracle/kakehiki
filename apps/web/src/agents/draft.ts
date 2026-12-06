@@ -8,6 +8,8 @@ import {
   AGENT_RULES,
   type AgentDraft,
   agentDraftSchema,
+  BORROW_RULES,
+  GUARDIAN,
   NEWS_SOURCES,
   NEWS_TRADER,
   type Network,
@@ -48,6 +50,7 @@ export function freshDraft(): AgentDraft {
     },
     dca: freshDca(),
     orders: freshOrders(),
+    guardian: freshGuardian(),
     autonomy: "ask",
     limits: { perTradeUsd: 1, perDayUsd: 5, budgetUsd: 10, expiresDay: 0 },
     copiedFrom: null,
@@ -79,6 +82,11 @@ export function freshOrders(): NonNullable<AgentDraft["orders"]> {
   };
 }
 
+/** The Liquidation guardian's starting terms: act under 1.25, lift back to 1.50, whichever way lifts health more. */
+export function freshGuardian(): NonNullable<AgentDraft["guardian"]> {
+  return { trigger: BORROW_RULES.trigger, target: BORROW_RULES.target, source: "both", hbarForTopUps: 0 };
+}
+
 /**
  * The limits a Smart DCA or Order manager agent's record carries, from its plan or orders: the largest single buy or
  * order, the most in a day, and its budget. The contracts hold it to these (bounds, grant), not AgentPolicy.
@@ -97,6 +105,8 @@ export function jobLimits(d: AgentDraft): AgentDraft["limits"] {
       perDayUsd: round2(perOrder * ORDER_MANAGER.maxOpen * 4),
     };
   }
+  // A guardian's size per action and budget are its guard's; it has no day cap of its own beyond the budget.
+  if (d.kind === "liquidation_guardian") return { ...d.limits, perDayUsd: d.limits.budgetUsd };
   return d.limits;
 }
 
@@ -118,6 +128,7 @@ function load(net: Network): DraftState | null {
         ...saved.draft,
         dca: saved.draft.dca ?? fresh.dca,
         orders: saved.draft.orders ?? fresh.orders,
+        guardian: saved.draft.guardian ?? fresh.guardian,
       },
     };
   } catch {
@@ -184,20 +195,26 @@ export function stepProblem(step: Step, draft: AgentDraft): string | null {
       "orders.sellAboveBps",
       "orders.moveAfterBps",
       "orders.venue",
+      "guardian",
+      "guardian.trigger",
+      "guardian.target",
+      "guardian.source",
     ],
     limits: ["limits", "dca.minMul", "dca.maxMul", "dca.floorUsd", "orders.sizeUsd"],
-    budget: ["limits", "orders.hbarForSells"],
+    budget: ["limits", "orders.hbarForSells", "guardian.hbarForTopUps"],
     test: [],
     publish: ["autonomy"],
   };
   const keyOf = (path: PropertyKey[]) =>
-    path.length > 1 && (path[0] === "dca" || path[0] === "orders")
+    path.length > 1 && (path[0] === "dca" || path[0] === "orders" || path[0] === "guardian")
       ? `${String(path[0])}.${String(path[1])}`
       : String(path[0]);
   const issue = parsed.error.issues.find((i) => fields[step].includes(keyOf(i.path)));
   if (!issue) return null;
   if (issue.path[0] === "name")
     return `Names are ${AGENT_RULES.nameMin}–${AGENT_RULES.nameMax} letters or digits`;
+  if (issue.message === "guardian-target-low")
+    return `Lift it back to at least ${GUARDIAN.minGap.toFixed(2)} above the trigger`;
   if (issue.message === "orderbook-testnet")
     return "SaucerSwap has no order book on testnet: use the order vault";
   return issue.message;

@@ -1,5 +1,5 @@
 /**
- * Every word for Smart DCA and the Order manager (flows/defi-jobs.md §1–2): their Create agent steps, what the owner
+ * Every word for Smart DCA, the Order manager and the Liquidation guardian (flows/defi-jobs.md §1–3): their Create agent steps, what the owner
  * signs at publish, and their tabs on the agent's home. Amounts in the owner's terms; who enforces each limit named.
  */
 
@@ -229,6 +229,136 @@ export const ORDERS_COPY = {
   },
 } as const;
 
+export const GUARDIAN_COPY = {
+  inputs: {
+    loan: "The loan it guards",
+    loanLine: (hbar: string, owed: string, health: string, liq: string) =>
+      `${hbar} HBAR posted · ${owed} owed · health ${health} · liquidation at HBAR ${liq}`,
+    loading: "Reading your loan on the borrow market…",
+    readFailed: "Couldn't read your loan just now",
+    connect: "Connect the wallet that holds the loan to see it here",
+    noLoan: "You don't owe anything on the borrow market yet: the guardian has nothing to guard",
+    noLoanFix: "Open a loan",
+    noLoanHint: "You can still make it now: it starts guarding as soon as you borrow",
+    markTrigger: (h: string) => `acts under ${h}`,
+    markTarget: (h: string) => `back to ${h}`,
+    trigger: "Act when health falls under",
+    triggerHint: (price: string) => `For your loan now, that's HBAR at ${price}`,
+    triggerNoLoan: "Health is your borrowing limit over what you owe; Morpho liquidates under 1.00",
+    target: "Lift it back to",
+    targetHint: "Each action restores health to this, within its size per action",
+    targetLow: "Lift it to at least 0.10 above the trigger",
+    source: "How it protects you",
+    sources: {
+      repay: "Repay with my USDC",
+      collateral: "Add my HBAR as collateral",
+      both: "Either: whichever lifts health more",
+    },
+    sourceHints: {
+      repay: "Lowers what you owe: what a falling HBAR can take shrinks with it",
+      collateral: "Keeps your USDC: you wrap some HBAR now and it adds it to the loan only when needed",
+      both: "It works out both each time and says why it picked one",
+    },
+    sources2: "News it reads",
+    sourcesHint: "HBAR headlines from these sources go into each decision to act",
+  },
+  limits: {
+    perAction: "Most per action",
+    perActionHint:
+      "One repay or top-up never moves more than this · a top-up's HBAR counted at Chainlink's price",
+    rule: "What it would do",
+    ruleLines: (trigger: string, target: string, per: string) => [
+      `Health over ${trigger}: nothing; it checks every 30 seconds`,
+      `Health under ${trigger}: it repays or tops up toward ${target}, up to ${per} each time`,
+      "Health under 1.00: it acts only if that lifts health back above 1.00",
+      "It writes why on Hedera before every action",
+    ],
+    example: (health: string, repay: string, hbar: string, target: string) =>
+      `At health ${health} your loan would need ${repay} repaid or ${hbar} HBAR added to reach ${target}`,
+  },
+  budget: {
+    total: "Guard budget",
+    totalHint: "The most all its actions spend together · MorphoGuardian refuses past it",
+    hbar: "HBAR to keep for top-ups",
+    hbarHint: (have: string) =>
+      `Wrapped to WHBAR now and kept in your wallet; it adds only this much to the loan · you have ${have} HBAR`,
+    hbarOver: "More than your HBAR, after 3 kept for fees",
+    spender: "MorphoGuardian, for your loan only",
+    usdc: (usd: string) => `USDC · ${usd} for repays`,
+    whbar: (hbar: string) => `WHBAR · ${hbar} for top-ups (wrapped from your HBAR)`,
+    guard: "Your guard",
+    guardValue: (trigger: string, target: string, per: string, ends: string) =>
+      `Acts under ${trigger}, restores ${target}, ${per} an action · ${ends}`,
+    canItems: [
+      "Repay part of your loan with your USDC while health is under your trigger",
+      "Add your WHBAR to the loan as collateral while health is under your trigger",
+      "Write why on Hedera before each action",
+    ],
+    neverItems: [
+      "Act while health is at or above your trigger",
+      "Spend past its size per action or budget, or lift health past your target",
+      "Borrow, take collateral back, or send your money anywhere else",
+    ],
+    revoke: "Revoke the guard on the Borrow page or the agent's home any time: it stops from the next block.",
+  },
+  test: {
+    scenario: (price: string, health: string) => `If HBAR fell to ${price} (health ${health}), it would:`,
+    repay: (usd: string, after: string) => `Repay ${usd} of your loan · health to ${after}`,
+    topUp: (hbar: string, usd: string, after: string) =>
+      `Add ${hbar} WHBAR (${usd}) as collateral · health to ${after}`,
+    hold: "Hold",
+    cantAct: "Nothing it could do within your limits",
+    noLoan:
+      "You don't owe anything yet, so there's nothing to test against: it starts guarding once you borrow",
+    rule: (what: string) => `The rule says ${what}`,
+    options: "Both ways out",
+    outcome: { repay: "Would repay", top_up: "Would top up", hold: "Would hold" },
+    now: (health: string, price: string) => `Now: health ${health} at HBAR ${price}`,
+  },
+  home: {
+    tab: "Loan",
+    rules: (trigger: string, target: string, how: string, per: string, left: string) =>
+      `Under health ${trigger} it lifts the loan back to ${target} (${how}), up to ${per} an action · ${left} budget left`,
+    readFailed: "Couldn't read the loan it guards",
+    states: {
+      watching: (health: string) => `Watching · health ${health} · checks every 30 seconds`,
+      acting: (health: string, trigger: string) =>
+        `Health ${health} is under your ${trigger} trigger · it repays or tops up within its limits`,
+      liquidatable: (health: string) =>
+        `Health ${health}: anyone can liquidate the loan now · it acts only if that lifts health over 1.00`,
+      noLoan: "The loan owes nothing: it starts guarding as soon as you borrow",
+      off: "Its guard isn't on Hedera: it can't act on the loan",
+      moved: "The guard now names another agent: this one can't act",
+    },
+    manage: "Manage the loan",
+    view: "View the loan",
+    noLoanCard: "No debt on the borrow market, so nothing to guard yet",
+    guard: "Its guard on MorphoGuardian",
+    trigger: "Acts under health",
+    target: "Restores to",
+    perAction: "Most per action",
+    budgetLeft: "Budget",
+    budgetValue: (left: string, spent: string) => `${left} left · ${spent} spent`,
+    actions: "Actions",
+    ends: "Ends",
+    noEnd: "When you revoke it",
+    budgetLow:
+      "Its budget left is under one action: add budget by signing a new guard, or it can only part-fill",
+    noGuard: "No guard on Hedera for this loan",
+    noActions: "No repays or top-ups yet: it acts only under your trigger",
+    overview: {
+      hint: "Its actions that lifted health back over its trigger: more is better",
+      line: (n: number, liq: number) =>
+        `${n} action${n === 1 ? "" : "s"} this week · ${liq === 0 ? "no liquidations" : `${liq} liquidation${liq === 1 ? "" : "s"}`}`,
+      none: "No actions yet: it acts only when health falls under its trigger",
+      health: "Loan health",
+      actions: "Repays and top-ups",
+      spent: "Spent",
+      decisions: "Decisions",
+    },
+  },
+} as const;
+
 export const JOB_PUBLISH = {
   smart_dca: {
     allowance: "Your USDC limit for its buys",
@@ -238,6 +368,11 @@ export const JOB_PUBLISH = {
     allowance: "Your USDC limit for its buy orders",
     policy: "Your grant on the order vault",
     hbar: "HBAR for its sells",
+  },
+  liquidation_guardian: {
+    allowance: "Your USDC limit for its repays",
+    policy: "Your guard on MorphoGuardian",
+    hbar: "WHBAR for its top-ups, and its limit",
   },
   connectOwner: (owner: string) => `Connect ${owner} to sign its plan`,
 } as const;

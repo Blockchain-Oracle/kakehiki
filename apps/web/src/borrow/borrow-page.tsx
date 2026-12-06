@@ -174,7 +174,14 @@ const BAND_TONE = {
 } as const;
 
 /** The health bar in its four bands (0.8–2.0), with a marker where this position sits. */
-export function HealthBar({ health }: { health: number | null }) {
+export function HealthBar({
+  health,
+  marks = [],
+}: {
+  health: number | null;
+  /** Lines at chosen healths (a guardian's trigger and target), each with its words under the bar. */
+  marks?: { at: number; label: string }[];
+}) {
   const at = barPosition(health);
   // Band edges on the 0.8–2.0 scale: 1.0, 1.2, 1.5.
   const segments = [
@@ -199,11 +206,24 @@ export function HealthBar({ health }: { health: number | null }) {
         className="absolute top-0.5 h-5 w-2.5 -translate-x-1/2 rounded-full border-2 border-surface1 bg-neutral1"
         style={{ left: `${at * 100}%` }}
       />
+      {marks.length ? (
+        <div className="relative mt-1 h-4">
+          {marks.map((m) => (
+            <span
+              key={m.label}
+              className="absolute top-0 -translate-x-1/2 whitespace-nowrap border-l border-neutral2 pl-1 text-body-4 text-neutral2 tabular-nums"
+              style={{ left: `${barPosition(m.at) * 100}%` }}
+            >
+              {m.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function PositionCard({
+export function PositionCard({
   view,
   onAction,
 }: {
@@ -486,7 +506,7 @@ function amountOf(row: HistoryRow): string {
   }
 }
 
-function History({
+export function History({
   view,
   network,
   owner,
