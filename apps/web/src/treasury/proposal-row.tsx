@@ -2,7 +2,7 @@
 
 import type { Network } from "@kakehiki/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, CircleAlert, Clock } from "lucide-react";
+import { Bot, Check, ChevronRight, CircleAlert, Clock } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { pictureUrl } from "@/agents/api";
@@ -168,7 +168,7 @@ export function SignatureChips({ view, p }: { view: TreasuryView; p: ProposalVie
         })}
       </span>
       <span className="text-body-3 text-neutral2 tabular-nums">
-        {P.signatures(p.signers.length, view.threshold)}
+        {P.signatures(p.signers.length, view.owners.length, view.threshold, p.state)}
       </span>
     </span>
   );
@@ -186,9 +186,7 @@ export function Outcome({ view, p, link = true }: { view: TreasuryView; p: Propo
       <span className="flex flex-wrap items-center gap-2 text-body-3 text-success">
         <Check className="size-4" /> {P.executed(clock.dateTime(p.executedAtMs))}
         {link && p.executedTs ? (
-          <HashscanLink href={hashscanAt(net, p.executedTs)} quiet>
-            {P.executedTx}
-          </HashscanLink>
+          <HashscanLink href={hashscanAt(net, p.executedTs)}>{P.executedTx(p.move.kind)}</HashscanLink>
         ) : null}
       </span>
     );
@@ -223,18 +221,20 @@ export function ProposalRow({ view, p }: { view: TreasuryView; p: ProposalView }
     <li className="flex flex-col gap-3 border-surface3 border-b px-4 py-4 last:border-b-0 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1.5">
-          <span className="flex items-center gap-2">
-            <span className={cn("rounded-8 px-1.5 text-button-4", STATE_TONE[p.state])}>
+          {/* On a phone the state sits above the move, so the move's line gets the whole width. */}
+          <span className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
+            <span className={cn("shrink-0 rounded-8 px-1.5 text-button-4", STATE_TONE[p.state])}>
               {T.states[p.state]}
             </span>
             <Link
               href={`/treasury/${view.accountId}/${p.scheduleId}`}
               className={cn(
-                "min-w-0 text-body-1 hover:underline",
+                "group inline-flex min-w-0 items-center gap-1 text-body-1 hover:underline",
                 unknown ? "text-critical" : "text-neutral1",
               )}
             >
               {moveLine(p.move, (id) => who(id, a.you))}
+              <ChevronRight className="size-4 shrink-0 text-neutral2 group-hover:text-neutral1" aria-hidden />
             </Link>
           </span>
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -244,7 +244,7 @@ export function ProposalRow({ view, p }: { view: TreasuryView; p: ProposalView }
                 <Clock className="size-3.5" /> {P.expires(clock.dateTime(p.expiresAtMs))}
               </span>
             ) : null}
-            <HashscanLink href={hashscanTx(view.net, p.createTx)} quiet>
+            <HashscanLink href={hashscanTx(view.net, p.createTx)}>
               {P.schedule} {p.scheduleId}
             </HashscanLink>
           </span>

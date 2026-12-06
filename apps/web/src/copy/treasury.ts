@@ -9,7 +9,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export const TREASURY_COPY = {
   title: "Treasury",
-  sub: "Shared money that moves only when enough of its owners sign. Every move is a scheduled transaction on Hedera; no contract holds the money.",
+  sub: "Shared money that moves only when enough of its owners sign, each move a scheduled transaction on Hedera.",
   create: "Create treasury",
   list: {
     heading: "Your treasuries",
@@ -23,22 +23,10 @@ export const TREASURY_COPY = {
     readFailed: "Couldn't read your treasuries",
   },
   visitor: {
-    title: "Connect to see your treasuries",
+    title: "Get started to make one or see yours",
     body: "Treasuries you hold a seat in show here. A test account works too.",
-    facts: [
-      {
-        title: "One account, several keys",
-        body: "A Hedera account whose key is “2 of 3” of its owners' keys.",
-      },
-      {
-        title: "Every move is a proposal",
-        body: "A scheduled transaction waits on Hedera until enough owners sign, then runs by itself.",
-      },
-      {
-        title: "An agent can propose, never move",
-        body: "A Treasury agent watches the mix and proposes swaps with its reasons; owners still sign.",
-      },
-    ],
+    recent: "On Kakehiki",
+    none: "None listed yet on this network",
   },
   /** Create stepper (`/treasury/new`). */
   new: {
@@ -108,6 +96,8 @@ export const TREASURY_COPY = {
     balances: "Balances",
     total: "Total",
     receive: "Receive",
+    /** A visitor funds someone else's treasury: the same QR sheet, in their words. */
+    sendTo: "Send to it",
     propose: "Propose",
     proposals: "Proposals",
     waitingCount: (n: number) => plural(n, "waiting", "waiting"),
@@ -115,17 +105,18 @@ export const TREASURY_COPY = {
     noProposalsBody: "Propose a send or a swap; it runs on Hedera once enough owners sign.",
     owners: "Owners",
     threshold: (t: number, n: number) => `${t} of ${n} must sign`,
-    cancelHolder: (holder: string) => `Cancels: the proposer or ${holder}`,
-    theApp: "the app",
+    cancelHolder: (holder: string) => `The proposer or ${holder} can cancel`,
+    theApp: "Kakehiki",
     history: "History",
     noHistory: "Nothing has run yet",
     account: "Account",
     created: (date: string) => `Created ${date}`,
-    viewer: "You're viewing this treasury: only its owners can propose or sign.",
+    viewer: (t: number, n: number) => `Shared money: it moves only when ${t} of its ${n} owners sign.`,
+    makeOwn: "Make your own",
     agent: {
       title: "Treasury agent",
-      none: "No agent yet",
-      noneBody: `An agent can watch this treasury's mix of HBAR and USDC and propose swaps toward your target, with its reasons on Hedera. Owners still sign every move.`,
+      none: "None yet",
+      noneBody: "Proposes swaps toward the owners' target mix; never moves funds alone.",
       make: "Make a Treasury agent",
       open: "Open",
       line: (target: number, drift: number) => `Keeps USDC near ${target}% · proposes past ±${drift} points`,
@@ -152,7 +143,13 @@ export const TREASURY_COPY = {
     by: (who: string) => `Proposed by ${who}`,
     byAgent: (name: string, n: number) => `Proposed by ${name} · decision #${n}`,
     reasons: "Its reasons",
-    signatures: (signed: number, threshold: number) => `${signed} of ${threshold} signed`,
+    /** One count everywhere: signatures out of the owners, with the threshold named while it waits. */
+    signatures: (signed: number, owners: number, threshold: number, state: string) =>
+      state === "executed"
+        ? `Executed with ${signed} of ${owners}`
+        : state === "waiting"
+          ? `Signed by ${signed} of ${owners} · ${threshold} needed`
+          : `Signed by ${signed} of ${owners}`,
     expires: (when: string) => `Expires ${when}`,
     approve: "Approve",
     approving: "Approving",
@@ -169,12 +166,23 @@ export const TREASURY_COPY = {
     alreadyExecuted: "Already executed · your signature wasn't needed",
     unknownWhy: (why: string) => `${why}. Only moves made here can be approved here.`,
     schedule: "Schedule",
-    executedTx: "Executed move",
+    /** The executed move's HashScan link, named for what it opens. */
+    executedTx: (kind: string) =>
+      kind === "swap"
+        ? "Swap on HashScan"
+        : kind === "owners"
+          ? "Key change on HashScan"
+          : kind === "allowance"
+            ? "Allowance on HashScan"
+            : "Transfer on HashScan",
     created: "Proposed",
     owner: "Owner",
     signedAt: (time: string) => `Signed ${time}`,
     notYet: "Not yet",
-    viaEvm: "from an EVM wallet",
+    /** An owner who didn't sign a proposal that has run (theirs wasn't needed) or ended without running. */
+    notNeeded: "Not needed",
+    didntSign: "Didn't sign",
+    viaEvm: "From an EVM wallet",
     minNote: (price: string, time: string) => `Minimum fixed from ${price} (Chainlink) at ${time}, less 1%`,
     open: "Open proposal",
     back: "Back to the treasury",

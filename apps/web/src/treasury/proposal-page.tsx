@@ -82,8 +82,13 @@ function Proposal({ view, p }: { view: TreasuryView; p: ProposalView }) {
 
       {p.agentId && p.decisionSeq !== null ? <Reasons agentId={p.agentId} seq={p.decisionSeq} /> : null}
 
-      <section aria-label={P.signatures(p.signers.length, view.threshold)} className="flex flex-col gap-3">
-        <h2 className="text-subheading-1 text-neutral1">{P.signatures(p.signers.length, view.threshold)}</h2>
+      <section
+        aria-label={P.signatures(p.signers.length, view.owners.length, view.threshold, p.state)}
+        className="flex flex-col gap-3"
+      >
+        <h2 className="text-subheading-1 text-neutral1">
+          {P.signatures(p.signers.length, view.owners.length, view.threshold, p.state)}
+        </h2>
         <ul className="overflow-hidden rounded-20 border border-surface3">
           {[...view.owners, ...(p.move.kind === "owners" ? (p.move.accounts ?? []) : [])]
             .filter((o, i, all) => all.findIndex((x) => x.accountId === o.accountId) === i)
@@ -106,12 +111,16 @@ function Proposal({ view, p }: { view: TreasuryView; p: ProposalView }) {
                       ) : null}
                     </span>
                     {s ? (
-                      <span className="flex flex-wrap items-center gap-x-1.5 text-body-3 text-success">
-                        <Check className="size-4 shrink-0" /> {P.signedAt(clock.dateTime(s.atS * 1000))}
-                        {s.via === "evm" ? <span className="text-neutral2">· {P.viaEvm}</span> : null}
+                      <span className="flex flex-col text-body-3 text-success sm:items-end">
+                        <span className="flex items-center gap-1.5">
+                          <Check className="size-4 shrink-0" /> {P.signedAt(clock.dateTime(s.atS * 1000))}
+                        </span>
+                        {s.via === "evm" ? <span className="text-body-4 text-neutral2">{P.viaEvm}</span> : null}
                       </span>
                     ) : (
-                      <span className="text-body-3 text-neutral2">{P.notYet}</span>
+                      <span className="text-body-3 text-neutral2">
+                        {p.state === "waiting" ? P.notYet : p.state === "executed" ? P.notNeeded : P.didntSign}
+                      </span>
                     )}
                   </span>
                 </li>
@@ -136,7 +145,7 @@ function Proposal({ view, p }: { view: TreasuryView; p: ProposalView }) {
             {P.schedule} {p.scheduleId}
           </HashscanLink>
           {p.executedTs ? (
-            <HashscanLink href={hashscanAt(view.net, p.executedTs)}>{P.executedTx}</HashscanLink>
+            <HashscanLink href={hashscanAt(view.net, p.executedTs)}>{P.executedTx(p.move.kind)}</HashscanLink>
           ) : null}
         </div>
         <span className="text-body-4 text-neutral2">
