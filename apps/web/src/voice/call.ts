@@ -1,9 +1,9 @@
 "use client";
 
-import type { Network } from "@kakehiki/core";
-import { VOICE_COPY as V } from "@/copy/voice";
+import { type Network, parseUtterance } from "@kakehiki/core";
+import { VOICE_COPY as V, voiceLabel } from "@/copy/voice";
 import type { CallEvent } from "@/server/voice/calls";
-import type { VoiceCard } from "@/server/voice/turn";
+import type { VoiceCard, VoiceLink } from "@/server/voice/turn";
 import { voice, voiceSettings, voiceSupported } from "./store";
 
 /**
@@ -226,7 +226,9 @@ function listen(s: Session): void {
   });
   on("label", (e) => voice.set({ phase: "thinking", label: e.text }));
   on("said", (e) => {
-    voice.addTurn({ id: `a-${e.turnId}`, role: "assistant", text: e.text, surface: "voice" });
+    // A turn whose card says it all writes nothing: the card is the answer on screen.
+    if (e.text)
+      voice.addTurn({ id: `a-${e.turnId}`, role: "assistant", text: e.text, surface: "voice", link: e.link });
     voice.set({ label: null });
   });
   on("card", (e) => showCard(e.card));
@@ -330,12 +332,13 @@ export async function post(live: { callId: string; token: string }, body: Record
 export async function sendText(text: string, ctx: PageContext): Promise<void> {
   const id = newId();
   voice.addTurn({ id: `u-${id}`, role: "user", text, surface: "text" });
-  voice.set({ typing: true, label: null, fix: null });
+  // The tool in words while it works, read here the way the server will read it.
+  voice.set({ typing: true, label: voiceLabel(parseUtterance(text, [])), fix: null });
   const live = liveCall();
   try {
     const history = voice
       .get()
-      .turns.filter((t) => t.text)
+      .turns.filter((t) => t.text && !t.retry)
       .slice(-8)
       .map((t) => ({ role: t.role, text: t.text }));
     const res = await fetch("/api/voice/text", {
@@ -346,6 +349,8 @@ export async function sendText(text: string, ctx: PageContext): Promise<void> {
     const body = (await res.json().catch(() => ({}))) as {
       error?: string;
       say?: string;
+      show?: string | null;
+      link?: VoiceLink | null;
       card?: VoiceCard | null;
       client?: { type: "network"; net: Network } | { type: "refresh" } | null;
       fix?: string | null;
@@ -360,14 +365,34 @@ export async function sendText(text: string, ctx: PageContext): Promise<void> {
       });
       return;
     }
-    voice.addTurn({ id: `a-${id}`, role: "assistant", text: body.say, surface: "text" });
+    const written = body.show ?? body.say;
+    if (written)
+      voice.addTurn({
+        id: `a-${id}`,
+        role: "assistant",
+        text: written,
+        surface: "text",
+        link: body.link ?? null,
+      });
     if (body.card) showCard(body.card);
     if (body.client) {
       if (body.client.type === "network") voiceHandlers.network(body.client.net);
       else voiceHandlers.refresh();
     }
     if (body.fix) voice.set({ fix: { fix: body.fix, fixCopy: body.fixCopy ?? null } });
+  } catch {
+    // Offline or the connection dropped: say so under the question, with Retry.
+    voice.addTurn({ id: `a-${id}`, role: "assistant", text: V.offline, surface: "text", retry: text });
   } finally {
-    voice.set({ typing: false });
+    voice.set({ typing: false, label: null });
   }
+}
+
+/** Retry on a question that didn't send: the question and its failure go, and it is sent again. */
+export function retryText(turnId: string, ctx: PageContext): void {
+  const turn = voice.get().turns.find((t) => t.id === turnId);
+  if (!turn?.retry) return;
+  voice.removeTurn(turnId);
+  voice.removeTurn(turnId.replace(/^a-/, "u-"));
+  void sendText(turn.retry, ctx);
 }

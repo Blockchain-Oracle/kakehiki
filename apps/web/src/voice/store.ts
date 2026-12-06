@@ -2,7 +2,7 @@
 
 import { VOICE, type VoiceName } from "@kakehiki/core";
 import { useSyncExternalStore } from "react";
-import type { VoiceCard } from "@/server/voice/turn";
+import type { VoiceCard, VoiceLink } from "@/server/voice/turn";
 
 /**
  * The voice panel's state, shared by the nav orb, "Talk to {name}" on an agent's home and the panel itself, so the
@@ -27,6 +27,10 @@ export interface VoiceTurn {
   text: string;
   surface: "voice" | "text";
   card?: VoiceCard;
+  /** One quiet link under an answer, to where its subject lives. */
+  link?: VoiceLink | null;
+  /** A typed question that didn't send: Retry sends this again. */
+  retry?: string;
 }
 
 export interface VoiceState {
@@ -90,6 +94,9 @@ export const voice = {
   subscribe(listener: () => void) {
     listeners.add(listener);
     return () => listeners.delete(listener);
+  },
+  removeTurn(id: string) {
+    voice.set((s) => ({ turns: s.turns.filter((t) => t.id !== id) }));
   },
   addTurn(turn: VoiceTurn) {
     voice.set((s) => ({ turns: [...s.turns.filter((t) => t.id !== turn.id), turn].slice(-40) }));

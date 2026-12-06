@@ -2,7 +2,7 @@
 
 import { type Condition, condition, type Network } from "@kakehiki/core";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Clock } from "@/clock/clock";
 import { useClock } from "@/clock/use-clock";
 import { NAV, TICKET } from "@/copy/web";
@@ -173,6 +173,15 @@ export function useTicket(input: {
     stop: input.stop,
     closed,
   });
+
+  // A voice card's Confirm (`?review=1`) opens the review once the ticket can take the call; its Change leaves the
+  // filled ticket to edit.
+  const wantsReview = useRef(params.get("review") === "1");
+  useEffect(() => {
+    if (!wantsReview.current || button.kind !== "review") return;
+    wantsReview.current = false;
+    setReviewOpen(true);
+  }, [button.kind]);
 
   return {
     net,

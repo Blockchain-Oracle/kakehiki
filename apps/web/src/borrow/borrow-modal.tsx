@@ -75,7 +75,8 @@ export function BorrowModal({
   network: Network;
   snapshot: AccountSnapshot | null;
   /** Amounts a voice card heard ("Repay three dollars"), filled in for the person to check and sign. */
-  seed?: { usd: number | null; hbar: number | null; all: boolean } | null;
+  /** A voice card's amounts; `edit` (its Change) focuses the amount to type a different one. */
+  seed?: { usd: number | null; hbar: number | null; all: boolean; edit?: boolean } | null;
 }) {
   const market = view.market;
   const queryClient = useQueryClient();
@@ -330,6 +331,7 @@ export function BorrowModal({
                 max={Math.floor((freeHbar + whbarHeld) * 100) / 100}
                 hint={M.supplyHint(F.hbar(freeHbar + whbarHeld))}
                 disabled={busy}
+                autoFocus={seed?.edit === true && mode === "add"}
               />
             ) : null}
             {mode === "open" || mode === "borrow" ? (
@@ -359,6 +361,7 @@ export function BorrowModal({
                 maxLabel={M.repayAll}
                 hint={M.repayHint(F.usd(debt), F.usd(usdcHeld))}
                 disabled={busy}
+                autoFocus={seed?.edit === true}
               />
             ) : null}
             {mode === "withdraw" ? (
@@ -458,6 +461,7 @@ function AmountField({
   maxLabel,
   hint,
   disabled,
+  autoFocus = false,
 }: {
   id: string;
   label: string;
@@ -470,6 +474,7 @@ function AmountField({
   maxLabel?: string;
   hint: string;
   disabled: boolean;
+  autoFocus?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -479,6 +484,8 @@ function AmountField({
       <div className="flex items-center gap-2 rounded-16 border border-surface3 bg-surface1 px-4 focus-within:border-accent1">
         <input
           id={id}
+          // biome-ignore lint/a11y/noAutofocus: opened by a voice card's Change to type a different amount
+          autoFocus={autoFocus}
           inputMode="decimal"
           autoComplete="off"
           placeholder="0"

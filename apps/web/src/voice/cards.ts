@@ -104,11 +104,14 @@ export async function confirmByCall(card: VoiceCard, refused: (error: string) =>
   else settle(card, "failed", refused(body?.error ?? "unavailable"), null);
 }
 
-/** A card's link with its id, so the page it opens can report back to it. */
-export function hrefWithCard(card: VoiceCard): string | null {
+/**
+ * A card's link with its id, so the page it opens can report back to it: Confirm's, or Change's when it opens
+ * somewhere else to edit (the hash, such as `#limits`, kept).
+ */
+export function hrefWithCard(card: VoiceCard, which: "confirm" | "change" = "confirm"): string | null {
   if (card.handoff.type !== "go") return null;
-  const [path, query = ""] = card.handoff.href.split("?");
-  const params = new URLSearchParams(query);
-  params.set("card", card.id);
-  return `${path}?${params.toString()}`;
+  const raw = which === "change" ? (card.handoff.change ?? card.handoff.href) : card.handoff.href;
+  const url = new URL(raw, "https://kakehiki.invalid");
+  url.searchParams.set("card", card.id);
+  return `${url.pathname}${url.search}${url.hash}`;
 }

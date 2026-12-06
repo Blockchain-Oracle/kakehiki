@@ -470,13 +470,15 @@
       transform 90ms linear,
       box-shadow 200ms var(--ease-fast),
       filter 200ms var(--ease-fast);
-    &[data-state="idle"],
+    /* Idle invites a call: the brand pink, still. Ended and every "can't" are grey and still, unlike Connecting's
+       grey pulse. */
     &[data-state="ended"],
     &[data-state="error"],
     &[data-state="limit"],
     &[data-state="mic-blocked"],
     &[data-state="unsupported"] {
-      filter: saturate(0.35);
+      filter: grayscale(1);
+      opacity: 0.6;
     }
     &[data-state="connecting"] {
       filter: grayscale(1);
@@ -533,6 +535,16 @@
       border-radius: 20px 20px 0 0;
       border-bottom: 0;
       padding-bottom: env(safe-area-inset-bottom);
+      /* Non-modal (it stays open across pages), so no scrim: a top shadow makes its edge read as a layer. */
+      box-shadow: 0 -8px 28px rgb(0 0 0 / 0.22);
+      animation-name: voice-sheet-in;
+      transition: transform 200ms var(--ease-fast);
+    }
+  }
+  @keyframes voice-sheet-in {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
     }
   }
   @keyframes voice-panel-in {

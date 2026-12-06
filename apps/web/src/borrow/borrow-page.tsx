@@ -703,7 +703,7 @@ function useVoiceSeed(
   data: BorrowView | undefined,
   connected: boolean,
   open: (mode: BorrowMode) => void,
-): { usd: number | null; hbar: number | null; all: boolean } | null {
+): { usd: number | null; hbar: number | null; all: boolean; edit: boolean } | null {
   const params = useSearchParams();
   const action = params.get("do");
   const [seed] = useState(() => {
@@ -717,6 +717,7 @@ function useVoiceSeed(
       usd: num("usd"),
       hbar: num("hbar"),
       all: params.get("all") === "true",
+      edit: params.get("edit") === "1",
     };
   });
   const opened = useRef(false);

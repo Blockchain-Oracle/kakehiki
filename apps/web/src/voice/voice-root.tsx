@@ -1,6 +1,6 @@
 "use client";
 
-import { condition, NETWORK_NAMES } from "@kakehiki/core";
+import { type Asset, type Cadence, condition, NETWORK_NAMES } from "@kakehiki/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -39,23 +39,39 @@ function usePageContext(): PageContext {
   );
 }
 
-/** Three suggestions that change with the page (flows/voice.md "Idle"). */
-function useChips(onScreen: string | null): readonly string[] {
+const SERIES_PATH = /^\/markets\/(btc|eth|hbar)\/(5m|15m)/;
+
+/**
+ * Three suggestions that change with the page and with who is asking (flows/voice.md "Idle"): a visitor gets only
+ * what voice answers without an account, so no first offer ends in "Connect"; someone else's agent gets the general
+ * ones (only the House's agents answer anyone). Also the panel's title: the agent's name when "Talk to" opened it.
+ */
+function useChips(ctx: PageContext, opened: string | null): { chips: readonly string[]; title: string } {
   const pathname = usePathname();
   const agent = useQuery({
-    queryKey: ["agents", "one", onScreen],
-    queryFn: async () => (await (await fetch(`/api/agents/${onScreen}`)).json()) as AgentAnswer,
-    enabled: !!onScreen,
+    queryKey: ["agents", "one", ctx.onScreen],
+    queryFn: async () => (await (await fetch(`/api/agents/${ctx.onScreen}`)).json()) as AgentAnswer,
+    enabled: !!ctx.onScreen,
     staleTime: 60_000,
   });
-  const name = agent.data?.agent?.name;
-  if (onScreen && name) return V.chips.agent(name);
-  if (pathname.startsWith("/agents")) return V.chips.agents;
-  if (pathname.startsWith("/markets")) return V.chips.markets;
-  if (pathname.startsWith("/borrow") || pathname.startsWith("/portfolio/borrow")) return V.chips.borrow;
-  if (pathname.startsWith("/treasury")) return V.chips.treasury;
-  if (pathname.startsWith("/portfolio")) return V.chips.portfolio;
-  return V.chips.home;
+  const row = agent.data?.agent;
+  const title = row && opened === row.id ? V.talkTo(row.name) : V.orbTitle;
+  const C = ctx.account ? V.chips : V.visitorChips;
+  if (ctx.onScreen && row) {
+    if (row.isHouse) return { chips: V.visitorChips.houseAgent(row.name), title };
+    if (ctx.account && row.owner === ctx.account) return { chips: V.chips.agent(row.name), title };
+    return { chips: V.visitorChips.agents, title };
+  }
+  const series = pathname.match(SERIES_PATH);
+  let chips: readonly string[];
+  if (series) chips = C.series(series[1]?.toUpperCase() as Asset, series[2] as Cadence);
+  else if (pathname.startsWith("/agents")) chips = C.agents;
+  else if (pathname.startsWith("/markets")) chips = C.markets;
+  else if (pathname.startsWith("/borrow") || pathname.startsWith("/portfolio/borrow")) chips = C.borrow;
+  else if (pathname.startsWith("/treasury")) chips = C.treasury;
+  else if (pathname.startsWith("/portfolio")) chips = C.portfolio;
+  else chips = C.home;
+  return { chips, title };
 }
 
 /**
@@ -65,8 +81,8 @@ function useChips(onScreen: string | null): readonly string[] {
  */
 export function VoiceRoot() {
   const ctx = usePageContext();
-  const chips = useChips(ctx.onScreen);
   const v = useVoice();
+  const { chips, title } = useChips(ctx, v.agentId);
   const { requestSwitch } = useNetworkSwitch();
   const queryClient = useQueryClient();
 
@@ -172,7 +188,7 @@ export function VoiceRoot() {
     [],
   );
 
-  return <VoicePanel ctx={ctx} chips={chips} />;
+  return <VoicePanel ctx={ctx} chips={chips} title={title} />;
 }
 
 /** The orb in the nav, left of the bell; a live dot while a call is on. Without WebRTC it says why instead. */
@@ -181,6 +197,8 @@ export function VoiceOrbButton() {
   const hydrated = useHydrated();
   const live =
     v.phase === "listening" || v.phase === "thinking" || v.phase === "speaking" || v.phase === "connecting";
+  // A card waiting on the person keeps the dot after the call ends and the panel closes.
+  const waiting = v.turns.some((t) => t.card?.state === "waiting");
   if (hydrated && !voiceSupported())
     return (
       <Tooltip content={condition("voice-unsupported", "testnet").copy}>
@@ -203,7 +221,7 @@ export function VoiceOrbButton() {
       onClick={() => voice.set((s) => ({ open: !s.open }))}
     >
       <AudioLines />
-      {live ? (
+      {live || waiting ? (
         <span className="absolute top-2 right-2 size-2.5 rounded-full bg-accent1 md:top-1.5 md:right-1.5" />
       ) : null}
     </IconButton>
