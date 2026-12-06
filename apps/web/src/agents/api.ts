@@ -16,6 +16,7 @@ import type {
   DecisionDetail,
   DecisionView,
   MemoryItem,
+  ThinkingPaid,
 } from "@/server/agents";
 
 export type {
@@ -28,6 +29,7 @@ export type {
   DecisionDetail,
   DecisionView,
   MemoryItem,
+  ThinkingPaid,
 };
 
 /** A refused request: its code (`agent-name-taken`, `sign-in-needed`…) and the values its copy fills in. */
@@ -75,6 +77,8 @@ export interface AgentAnswer {
   copy: Partial<AgentDraft>;
   isOwner: boolean;
   asks: AskView[];
+  /** Its thinking paid to the House, by day (R55). */
+  thinking: ThinkingPaid[];
 }
 
 export interface TestRead {

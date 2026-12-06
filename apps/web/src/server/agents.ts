@@ -605,3 +605,28 @@ export async function readAgentCalls(net: Network, evm: string, limit = 60): Pro
     atMs: p.enteredAtMs,
   }));
 }
+
+export interface ThinkingPaid {
+  day: string;
+  usd: number;
+  hbar: number;
+  tx: string | null;
+  state: string;
+}
+
+/** Its thinking paid to the House, day by day (R55): the measured model cost, the HBAR sent and the transaction. */
+export async function readThinkingPaid(agentId: string, limit = 14): Promise<ThinkingPaid[]> {
+  const rows = await db()
+    .select()
+    .from(schema.thinkingPayments)
+    .where(eq(schema.thinkingPayments.agentId, agentId))
+    .orderBy(desc(schema.thinkingPayments.day))
+    .limit(limit);
+  return rows.map((r) => ({
+    day: r.day,
+    usd: Number(r.usd),
+    hbar: Number(r.tinybars) / 1e8,
+    tx: r.transactionId,
+    state: r.state,
+  }));
+}

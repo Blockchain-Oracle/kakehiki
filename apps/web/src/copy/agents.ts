@@ -456,6 +456,14 @@ export const HOME = {
     signIn: (wallet: string) => `Sign in ${wallet}`,
     signTest: "Sign with the test account",
   },
+  thinkingPaid: {
+    title: "Thinking paid to the House",
+    hint: "Each finished UTC day, its model cost goes from its own account to the House in HBAR",
+    none: "Nothing owed yet · its first day is paid after midnight UTC",
+    row: (usd: string, hbar: string) => `${usd} · ${hbar} HBAR`,
+    sending: "Sending",
+    failed: "Not paid yet · retried every 10 minutes",
+  },
   calls: {
     empty: "No calls yet",
     emptyBody: "When it calls a round, the call shows here with its result.",

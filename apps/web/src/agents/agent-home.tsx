@@ -140,7 +140,9 @@ export function AgentHome({ id, initial }: { id: string; initial: AgentAnswer | 
         ))}
       </div>
       <div role="tabpanel" className="min-w-0">
-        {tab === "overview" ? <Overview agent={agent} stats={stats} isOwner={isOwner} /> : null}
+        {tab === "overview" ? (
+          <Overview agent={agent} stats={stats} isOwner={isOwner} thinking={data.thinking ?? []} />
+        ) : null}
         {tab === "decisions" ? <Decisions agent={agent} stats={stats} /> : null}
         {tab === "memory" ? <Memory agent={agent} isOwner={isOwner} /> : null}
         {tab === "rules" ? <Rules agent={agent} isOwner={isOwner} /> : null}
@@ -515,10 +517,12 @@ function Overview({
   agent,
   stats,
   isOwner,
+  thinking,
 }: {
   agent: AgentView;
   stats: AgentAnswer["stats"];
   isOwner: boolean;
+  thinking: AgentAnswer["thinking"];
 }) {
   const control = useAgentControl(agent.id, agent.net);
   const [confirmAuto, setConfirmAuto] = useState(false);
@@ -597,6 +601,7 @@ function Overview({
           <p className="text-body-3 text-neutral2">{AUTONOMY_COPY[agent.autonomy].line}</p>
         </div>
       ) : null}
+      <ThinkingPaidCard agent={agent} rows={thinking} />
       <Modal
         open={confirmAuto}
         onOpenChange={setConfirmAuto}
@@ -627,6 +632,43 @@ function Overview({
         </div>
       </Modal>
     </div>
+  );
+}
+
+/** Its thinking paid to the House, day by day (R55): each a transfer from its own account anyone can open. */
+function ThinkingPaidCard({ agent, rows }: { agent: AgentView; rows: AgentAnswer["thinking"] }) {
+  const clock = useClock();
+  return (
+    <section className="flex flex-col gap-3 rounded-20 border border-surface3 p-5">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-subheading-1">{HOME.thinkingPaid.title}</h2>
+        <p className="text-body-3 text-neutral2">{HOME.thinkingPaid.hint}</p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-body-3 text-neutral3">{HOME.thinkingPaid.none}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {rows.map((r) => (
+            <li
+              key={r.day}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-surface3 py-2 text-body-3 first:border-t-0"
+            >
+              <span className="text-neutral1">{clock.utcDay(r.day)}</span>
+              <span className="text-neutral2 tabular-nums">
+                {HOME.thinkingPaid.row(`$${r.usd.toFixed(4)}`, r.hbar.toFixed(6))}
+              </span>
+              {r.state === "done" && r.tx ? (
+                <HashscanLink href={hashscanTx(agent.net, r.tx)}>HashScan</HashscanLink>
+              ) : (
+                <span className="text-neutral3">
+                  {r.state === "sending" ? HOME.thinkingPaid.sending : HOME.thinkingPaid.failed}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

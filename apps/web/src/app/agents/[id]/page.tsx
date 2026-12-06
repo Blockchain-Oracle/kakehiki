@@ -10,7 +10,7 @@ import { ClockZoneProvider } from "@/clock/use-clock";
 import { HOME, KIND } from "@/copy/agents";
 import { RowsSkeleton } from "@/kit/states";
 import { draftOf } from "@/server/agent-actions";
-import { agentRow, readAsks, statsFor, toView } from "@/server/agents";
+import { agentRow, readAsks, readThinkingPaid, statsFor, toView } from "@/server/agents";
 import { owns } from "@/server/session";
 
 /** Agents and decisions are made at runtime, so these pages render per request (the shell reads the path). */
@@ -46,7 +46,11 @@ async function AgentLoader({ params }: { params: Params }) {
   if (!row) notFound();
   let initial: AgentAnswer | null = null;
   try {
-    const [stats, owner] = await Promise.all([statsFor([row], "season"), owns(row.net, row.ownerAccount)]);
+    const [stats, owner, thinking] = await Promise.all([
+      statsFor([row], "season"),
+      owns(row.net, row.ownerAccount),
+      readThinkingPaid(row.id),
+    ]);
     const isOwner = owner !== null;
     initial = {
       agent: toView(row),
@@ -54,6 +58,7 @@ async function AgentLoader({ params }: { params: Params }) {
       copy: draftOf(row),
       isOwner,
       asks: isOwner ? await readAsks([row.id]) : [],
+      thinking,
     };
   } catch (error) {
     console.error("agent page", error);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { controlAgent, deleteAgent, draftOf, isRefusal } from "@/server/agent-actions";
-import { agentRow, readAsks, statsFor, toView } from "@/server/agents";
+import { agentRow, readAsks, readThinkingPaid, statsFor, toView } from "@/server/agents";
 import { owns } from "@/server/session";
 
 const noStore = { "Cache-Control": "no-store" };
@@ -14,7 +14,11 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/agents/[id]
   const row = await agentRow(id);
   if (!row) return Response.json({ error: "not-found" }, { status: 404, headers: noStore });
   try {
-    const [stats, owner] = await Promise.all([statsFor([row], "season"), owns(row.net, row.ownerAccount)]);
+    const [stats, owner, thinking] = await Promise.all([
+      statsFor([row], "season"),
+      owns(row.net, row.ownerAccount),
+      readThinkingPaid(row.id),
+    ]);
     const isOwner = owner !== null;
     return Response.json(
       {
@@ -23,6 +27,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/agents/[id]
         copy: draftOf(row),
         isOwner,
         asks: isOwner ? await readAsks([row.id]) : [],
+        thinking,
       },
       { headers: noStore },
     );
