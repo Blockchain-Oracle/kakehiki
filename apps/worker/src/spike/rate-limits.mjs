@@ -1,7 +1,7 @@
 // S00 spike: rate limits of the public services the worker and the browser call, measured from the
 // production worker's own egress IP. Each target steps through request rates for STEP_S seconds each
 // and stops at its first 429. Plain Node (fetch only), so it runs inside the worker container:
-//   ssh agari-box "docker exec -i <worker container> node --input-type=module -" < rate-limits.mjs
+//   ssh "$COOLIFY_SSH_HOST" "docker exec -i <worker container> node --input-type=module -" < rate-limits.mjs
 const STEP_S = 5;
 const TIMEOUT_MS = 8000;
 const SUPRA_BODY = JSON.stringify({ pair_indexes: [18, 19, 432], chain_type: "evm" });
