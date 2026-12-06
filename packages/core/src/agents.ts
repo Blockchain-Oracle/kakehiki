@@ -243,9 +243,9 @@ export const JOB_PERSONAS: Partial<Record<AgentKind, Record<Persona, string>>> =
       "Trend-aware. Treats a falling HBAR with bad news as urgent and repays rather than adding more HBAR.",
   },
   treasury: {
-    careful: "Careful. Proposes small moves toward the target, only when the drift is clear.",
-    contrarian: "Contrarian. Rebalances into what the news is selling, within the owners' target.",
-    momentum: "Momentum. Leans each move with HBAR's trend and the news.",
+    careful: "Careful. Proposes small swaps toward the target, only when the drift is clear.",
+    contrarian: "Steady. Proposes a swap back to the target whenever the drift passes the trigger.",
+    momentum: "News-aware. Proposes sooner, or holds off, when HBAR headlines move the price.",
   },
 };
 

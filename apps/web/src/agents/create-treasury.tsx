@@ -30,6 +30,9 @@ import { Receipt } from "./create-jobs";
 import { jobLimits } from "./draft";
 import { Enforcer, Field, INPUT, MoneyInput, Toggle } from "./form";
 
+/** HBAR headlines: Bitcoin Magazine writes about Bitcoin, so it isn't offered for a treasury's HBAR mix. */
+const TREASURY_NEWS = NEWS_SOURCES.filter((s) => s.id !== "bitcoinmagazine");
+
 type Update = (patch: Partial<AgentDraft>) => void;
 type Treasury = NonNullable<AgentDraft["treasury"]>;
 
@@ -185,7 +188,7 @@ export function TreasuryInputsStep({
       ) : null}
       <Field label={T.inputs.sources} hint={T.inputs.sourcesHint}>
         <div className="flex flex-wrap gap-2">
-          {NEWS_SOURCES.map((s) => (
+          {TREASURY_NEWS.map((s) => (
             <Toggle
               key={s.id}
               on={inputs.sources.includes(s.id)}
