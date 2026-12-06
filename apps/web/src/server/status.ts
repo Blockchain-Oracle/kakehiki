@@ -2,6 +2,7 @@ import { currentDeployment, NETWORK_CONFIG, type Network } from "@kakehiki/core"
 import { latestPrices, readFunderStatus, readMarketStatus, schema } from "@kakehiki/db";
 import { and, desc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { seriesHref } from "@/markets/model";
+import { hashscanRecord } from "@/wallet/sign";
 import { MCP_URL } from "./api-v1";
 import { db } from "./db";
 
@@ -303,7 +304,7 @@ export async function readStatus(net: Network, nowMs = Date.now()): Promise<Stat
       lastMs: archived,
       lastHref:
         row?.topicId && row.sequence !== null
-          ? `${hashscan}/topic/${row.topicId}/message/${row.sequence}`
+          ? hashscanRecord(net, row.topicId, row.sequence)
           : row?.topicId
             ? `${hashscan}/topic/${row.topicId}`
             : null,

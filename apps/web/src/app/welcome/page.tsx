@@ -198,9 +198,10 @@ function Shot({ name, theme, alt }: { name: string; theme: "light" | "dark"; alt
 
 /**
  * A real decision on Hedera to open: House Guardian's first repay on Testnet (decision #1 on topic 0.0.11755525), a
- * record that acted, checked five limits and was on the topic before its transaction.
+ * record that acted, checked five limits and was on the topic before its transaction. HashScan opens a message by
+ * its consensus timestamp, so this links that.
  */
-const SAMPLE_RECORD = `${NETWORK_CONFIG.testnet.hashscanUrl}/topic/0.0.11755525/message/1`;
+const SAMPLE_RECORD = `${NETWORK_CONFIG.testnet.hashscanUrl}/transaction/1796525623.304871022`;
 
 function RecordLink({ label }: { label: string }) {
   return (

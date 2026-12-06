@@ -2,6 +2,7 @@ import { NETWORK_CONFIG } from "@kakehiki/core";
 import { z } from "zod";
 import { agentRow, readDecisions, toView } from "@/server/agents";
 import { APP_URL, badRequest, json, preflight, readLimit } from "@/server/api-v1";
+import { hashscanRecord } from "@/wallet/sign";
 import { query } from "../../../_shared";
 import { publicAgent } from "../../_public";
 
@@ -44,7 +45,7 @@ export async function GET(
       tx: d.executionTxId ? `${hashscan}/transaction/${d.executionTxId}` : null,
       record:
         agent.decisionTopicId && d.decisionSeq
-          ? `${hashscan}/topic/${agent.decisionTopicId}/message/${d.decisionSeq}`
+          ? `${APP_URL}${hashscanRecord(agent.net, agent.decisionTopicId, d.decisionSeq)}`
           : null,
       recordHash: d.recordHash,
       prevHash: d.prevHash,

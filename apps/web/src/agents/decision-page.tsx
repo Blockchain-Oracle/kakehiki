@@ -22,7 +22,7 @@ import { HashscanLink } from "@/kit/hashscan-link";
 import { RetryNote, RowsSkeleton } from "@/kit/states";
 import { seriesHref } from "@/markets/model";
 import type { Check } from "@/markets/verify-round";
-import { hashscanTopic, hashscanTx } from "@/wallet/sign";
+import { hashscanRecord, hashscanTx } from "@/wallet/sign";
 import { type AgentView, type DecisionDetail, pictureUrl, useDecision } from "./api";
 import { decisionBadge, decisionTitle, pct, sentence } from "./format";
 import { verifyDecision } from "./verify-decision";
@@ -580,7 +580,10 @@ function ProofCard({ agent, d }: { agent: AgentView; d: DecisionDetail }) {
           <dt className="text-neutral2">Decision record</dt>
           <dd>
             {agent.decisionTopicId && d.decisionSeq ? (
-              <HashscanLink href={hashscanTopic(agent.net, agent.decisionTopicId)} className="tabular-nums">
+              <HashscanLink
+                href={hashscanRecord(agent.net, agent.decisionTopicId, d.decisionSeq)}
+                className="tabular-nums"
+              >
                 {agent.decisionTopicId} · #{d.decisionSeq}
               </HashscanLink>
             ) : (
@@ -592,7 +595,7 @@ function ProofCard({ agent, d }: { agent: AgentView; d: DecisionDetail }) {
           <dt className="text-neutral2">Execution record</dt>
           <dd className="tabular-nums">
             {agent.decisionTopicId && d.executionSeq ? (
-              <HashscanLink href={hashscanTopic(agent.net, agent.decisionTopicId)}>
+              <HashscanLink href={hashscanRecord(agent.net, agent.decisionTopicId, d.executionSeq)}>
                 #{d.executionSeq}
               </HashscanLink>
             ) : (

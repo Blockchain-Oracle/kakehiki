@@ -1,6 +1,5 @@
 "use client";
 
-import { NETWORK_CONFIG } from "@kakehiki/core";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { pictureUrl } from "@/agents/api";
@@ -12,6 +11,7 @@ import { ButtonLink } from "@/kit/button";
 import { HashscanLink } from "@/kit/hashscan-link";
 import { useNow } from "@/live/clock";
 import type { LiveAgent } from "@/server/agents";
+import { hashscanRecord } from "@/wallet/sign";
 
 /**
  * "Agents calling now": each live agent's face, name and kind, its newest decision in words, how long ago, and that
@@ -49,7 +49,7 @@ export function AgentsNow({ rows, nowMs }: { rows: LiveAgent[]; nowMs: number })
           {rows.map(({ agent, last }) => {
             const record =
               last && agent.decisionTopicId && last.decisionSeq !== null
-                ? `${NETWORK_CONFIG[agent.net].hashscanUrl}/topic/${agent.decisionTopicId}/message/${last.decisionSeq}`
+                ? hashscanRecord(agent.net, agent.decisionTopicId, last.decisionSeq)
                 : null;
             const href = last ? `/agents/${agent.id}/decisions/${last.n}` : `/agents/${agent.id}`;
             return (

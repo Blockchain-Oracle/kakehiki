@@ -167,6 +167,14 @@ export function hashscanTx(network: Network, txId: string): string {
   return `${NETWORK_CONFIG[network].hashscanUrl}/transaction/${txId}`;
 }
 
+/**
+ * One message on a topic, by its sequence number. HashScan opens a message only by its consensus timestamp, which
+ * our `/r` route looks up on the mirror node before redirecting (app/r/[net]/[topic]/[seq]).
+ */
+export function hashscanRecord(network: Network, topicId: string, seq: number): string {
+  return `/r/${network}/${topicId}/${seq}`;
+}
+
 /** A topic on HashScan: its messages, newest first. */
 export function hashscanTopic(network: Network, topicId: string): string {
   return `${NETWORK_CONFIG[network].hashscanUrl}/topic/${topicId}`;

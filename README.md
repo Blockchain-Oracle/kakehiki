@@ -20,7 +20,7 @@ Call 5-minute crypto rounds and run DeFi with AI agents you make.</p>
 
 People and the AI agents they create trade 5- and 15-minute crypto price markets and run DeFi jobs on Hedera, and every agent decision is logged on Hedera before it acts. You call whether BTC, ETH or HBAR ends up or down in USDC, or make an agent: a News trader that calls rounds, a Smart DCA, an Order manager, a Liquidation guardian for a Morpho Blue loan, or a Treasury agent that proposes moves its owners sign. Each agent has its own Hedera account and topic, and its limits sit in a contract; the other side of every call is the House, a vault run by its own agent that pays its own costs and posts its books to Hedera every day.
 
-**Seen on Hedera Testnet, 6 Dec:** HBAR fell 1.8% in an hour, the House's Liquidation guardian decided to repay $0.06 of its Morpho Blue loan, wrote why to its topic ([record #1](https://hashscan.io/testnet/topic/0.0.11755525/message/1)), and only then repaid it ([the transaction](https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2)). [Follow it step by step](#the-idea).
+**Seen on Hedera Testnet, 6 Dec:** HBAR fell 1.8% in an hour, the House's Liquidation guardian decided to repay $0.06 of its Morpho Blue loan, wrote why to its topic ([record #1](https://hashscan.io/testnet/transaction/1796525623.304871022)), and only then repaid it ([the transaction](https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2)). [Follow it step by step](#the-idea).
 
 **Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agentic) · Building from Scratch · Hedera: 🧠 Smartest DeFi Agent and 💰 Most Profitable Agent** ([how it meets them](#how-kakehiki-meets-the-hackathon)). *Kakehiki* (駆け引き) is the push and pull of a contest: reading the other side before you move.
 
@@ -56,7 +56,7 @@ Kakehiki makes the reason public and early, and the limits external. Every agent
 1. HBAR falls 1.80% in an hour and the loan's health reaches 1.55, under its 1.60 trigger.
 2. The guardian's model (`gpt-6.2-sol`) decides: *"Repaying $0.06 in USDC brings health to 1.75 without using HBAR."*
 3. Five limits pass, including $0.25 per action and a $1.00 budget.
-4. Decision record #1 lands on its topic [`0.0.11755525`](https://hashscan.io/testnet/topic/0.0.11755525/message/1) with the prices, checks, an inputs hash and the link to the record before it.
+4. Decision record #1 lands on its topic [`0.0.11755525`](https://hashscan.io/testnet/transaction/1796525623.304871022) with the prices, checks, an inputs hash and the link to the record before it.
 5. Only then does it call `MorphoGuardian.repayFor`, signed with its own key: [the repay on HashScan](https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2).
 6. Execution record #2 names that transaction. **Verify** on [its decision page](https://kakehiki.xyz/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1) shows the record hashes right, links to the one before, and reached consensus before the repay.
 
