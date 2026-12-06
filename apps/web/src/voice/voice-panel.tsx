@@ -157,7 +157,12 @@ export function VoicePanel({
         </div>
       ) : null}
       {hasTurns ? (
-        <ChipRow chips={chips} disabled={v.typing} onChip={(text) => void sendText(text, ctx)} />
+        <ChipRow
+          // What was already asked in this conversation isn't offered again.
+          chips={chips.filter((chip) => !v.turns.some((t) => t.role === "user" && t.text === chip))}
+          disabled={v.typing}
+          onChip={(text) => void sendText(text, ctx)}
+        />
       ) : null}
       <Composer ctx={ctx} inputRef={inputRef} disabled={v.typing} divided={!hasTurns} />
     </section>
@@ -403,6 +408,7 @@ function ChipRow({
   disabled: boolean;
   onChip: (text: string) => void;
 }) {
+  if (chips.length === 0) return null;
   return (
     <div className="flex gap-2 overflow-x-auto border-surface3 border-t px-4 pt-3 [scrollbar-width:none]">
       {chips.map((chip) => (
