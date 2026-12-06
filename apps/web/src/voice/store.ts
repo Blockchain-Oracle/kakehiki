@@ -31,6 +31,8 @@ export interface VoiceTurn {
   link?: VoiceLink | null;
   /** A typed question that didn't send: Retry sends this again. */
   retry?: string;
+  /** A refused question's fix, under its answer (the day's limit keeps its own fix where Start talking was). */
+  fix?: { fix: string; fixCopy: string | null } | null;
 }
 
 export interface VoiceState {

@@ -415,13 +415,14 @@ export async function sendText(text: string, ctx: PageContext): Promise<void> {
         text: written,
         surface: "text",
         link: body.link ?? null,
+        // A refusal's fix sits under its own answer, so it never takes the limit's place.
+        fix: body.fix ? { fix: body.fix, fixCopy: body.fixCopy ?? null } : null,
       });
     if (body.card) showCard(body.card);
     if (body.client) {
       if (body.client.type === "network") voiceHandlers.network(body.client.net);
       else voiceHandlers.refresh();
     }
-    if (body.fix) voice.set({ fix: { fix: body.fix, fixCopy: body.fixCopy ?? null } });
   } catch {
     // Offline or the connection dropped: say so under the question, with Retry.
     voice.addTurn({ id: `a-${id}`, role: "assistant", text: V.offline, surface: "text", retry: text });
