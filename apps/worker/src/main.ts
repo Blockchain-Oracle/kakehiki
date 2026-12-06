@@ -10,6 +10,7 @@ import { runMigrations } from "@kakehiki/db/migrate";
 import { EvmSigner } from "@kakehiki/hedera";
 import { Reconciler } from "./activity/reconciler";
 import { DecisionLog } from "./agents/decisions";
+import { HouseAgents } from "./agents/house-agents";
 import { Journal } from "./agents/journal";
 import { hasMasterKey } from "./agents/keys";
 import { MarketView } from "./agents/market-view";
@@ -105,6 +106,8 @@ for (const network of NETWORKS) {
     stops.push(every(PROVISION_EVERY_MS, () => provisioner.tick()));
     const watch = new PolicyWatch(db, network, market);
     stops.push(every(POLICY_EVERY_MS, () => watch.tick()));
+    const houseAgents = new HouseAgents(db, network, market, agentsRole);
+    stops.push(every(POLICY_EVERY_MS, () => houseAgents.tick()));
     const view = new MarketView(db, network, market);
     const runner = new AgentRunner(db, network, market, view);
     stops.push(every(AGENTS_EVERY_MS, () => runner.tick()));
@@ -115,6 +118,7 @@ for (const network of NETWORKS) {
       ...runner.health,
       provisioner: provisioner.lastError,
       policy: watch.lastError,
+      houseAgents: houseAgents.lastError,
       testReads: testReads.lastError,
     });
     console.log(`[worker:${network}] agents from ${agentsRole.accountId}`);
