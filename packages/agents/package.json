@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./news": "./src/news/index.ts"
+    "./news": "./src/news/index.ts",
+    "./talk": "./src/talk/answer.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
