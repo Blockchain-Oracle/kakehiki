@@ -2,6 +2,7 @@ export * from "./house/policy";
 export * from "./house/pool";
 export * from "./jobs/brain";
 export * from "./jobs/dca";
+export * from "./jobs/guardian";
 export * from "./jobs/orders";
 export * from "./jobs/stats";
 export * from "./news/rss";

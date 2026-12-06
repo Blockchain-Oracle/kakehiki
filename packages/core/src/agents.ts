@@ -43,7 +43,28 @@ export const AGENT_KINDS = [
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
 /** Kinds the stepper offers now; each later stage adds its own (S04 DCA and orders, S05 guardian, S06 treasury). */
-export const BUILT_KINDS: readonly AgentKind[] = ["news_trader", "smart_dca", "order_manager"];
+export const BUILT_KINDS: readonly AgentKind[] = [
+  "news_trader",
+  "smart_dca",
+  "order_manager",
+  "liquidation_guardian",
+];
+
+/** The Liquidation guardian's bounds and pacing beyond BORROW_RULES' trigger and target (flows/defi-jobs.md §3). */
+export const GUARDIAN = {
+  minTrigger: 1.05,
+  maxTrigger: 2,
+  /** The target sits at least this far above the trigger, so one action doesn't leave it under again. */
+  minGap: 0.1,
+  maxTarget: 3,
+  defaultPerActionUsd: 2,
+  defaultBudgetUsd: 10,
+  /** An ask waits this long: a falling loan can't wait ten minutes. */
+  askTtlS: 300,
+  /** A blocked check is written again only after this long, or when health falls this much further. */
+  blockedQuietS: 600,
+  blockedStepHealth: 0.05,
+} as const;
 
 export const AUTONOMY = ["watch", "ask", "auto"] as const;
 export type Autonomy = (typeof AUTONOMY)[number];
@@ -278,6 +299,16 @@ export const agentDraftSchema = z
         floorUsd: z.number().min(0).max(100),
       })
       .nullish(),
+    /** The Liquidation guardian's terms, signed by the owner on MorphoGuardian at publish (`guard`). */
+    guardian: z
+      .object({
+        trigger: z.number().min(1.05).max(2),
+        target: z.number().min(1.15).max(3),
+        source: z.enum(["repay", "collateral", "both"]),
+        /** HBAR the owner wraps to WHBAR at publish for top-ups (0 when it only repays). */
+        hbarForTopUps: z.number().min(0).max(100_000),
+      })
+      .nullish(),
     /** The Order manager's orders, kept on the order vault under the owner's grant. */
     orders: z
       .object({
@@ -310,6 +341,14 @@ export const agentDraftSchema = z
       ctx.addIssue({ code: "custom", path: ["dca"], message: "Smart DCA needs its plan" });
     if (draft.kind === "order_manager" && !draft.orders)
       ctx.addIssue({ code: "custom", path: ["orders"], message: "The Order manager needs its orders" });
+    if (draft.kind === "liquidation_guardian" && !draft.guardian)
+      ctx.addIssue({ code: "custom", path: ["guardian"], message: "The guardian needs its terms" });
+    if (
+      draft.kind === "liquidation_guardian" &&
+      draft.guardian &&
+      draft.guardian.target < draft.guardian.trigger + 0.1
+    )
+      ctx.addIssue({ code: "custom", path: ["guardian", "target"], message: "guardian-target-low" });
     if (draft.kind === "order_manager" && draft.orders?.venue === "saucerswap")
       ctx.addIssue({ code: "custom", path: ["orders", "venue"], message: "orderbook-testnet" });
   });

@@ -318,6 +318,11 @@ export const CONDITIONS = {
     fix: "place:/borrow",
     fixCopy: "Open one",
   },
+  "guardian-cant-act": {
+    copy: "Health {health} is under your trigger and the guardian has nothing to act with · add USDC, WHBAR or budget",
+    fix: "step:budget",
+    fixCopy: "Add budget",
+  },
   "guardian-topup-short": {
     copy: "A top-up needs {need} · the guardian's budget has {left}",
     fix: "step:budget",

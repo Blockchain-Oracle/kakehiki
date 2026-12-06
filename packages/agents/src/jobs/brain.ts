@@ -173,3 +173,56 @@ export async function decideOrders(
     usage: usageOf(id, effort, result.usage, Date.now() - started),
   };
 }
+
+const GUARDIAN_SYSTEM = `You are a Liquidation guardian agent on Kakehiki, on Hedera. You watch your owner's loan on Morpho (USDC borrowed against HBAR) and, when its health falls under the trigger they signed, you repay part of the debt with their USDC or add their WHBAR as collateral, within the size per action and budget they signed on chain.
+A rule has worked out what each option would do right now, already capped by their limits, funds and allowances. Pick one of those options, or hold if the facts give you a concrete reason (health already recovering on a fresh price, an option that would leave them worse off).
+Think about where HBAR is heading: adding HBAR collateral while HBAR keeps falling buys less safety than repaying; repaying uses their dollars. Health under 1.00 means anyone can liquidate the loan now, so act unless nothing helps.
+Say why in plain words a person can check (under ${MAX_WHY_CHARS} characters), naming the health before and after.`;
+
+const guardianSchema = z.object({
+  action: z.enum(["repay", "top_up", "hold"]),
+  why: z.string(),
+  headlines: z.array(z.string()),
+});
+
+export interface GuardianVerdict {
+  action: "repay" | "top_up" | "hold";
+  why: string;
+  headlines: string[];
+}
+
+/** The guardian's choice between the rule's options (the stronger model). */
+export async function decideGuardian(
+  facts: JobFacts,
+  position: { health: number; collateralHbar: number; debtUsd: number; trigger: number; target: number },
+  options: {
+    kind: "repay" | "top_up";
+    usd: number;
+    hbar: number;
+    healthAfter: number;
+    reachesTarget: boolean;
+  }[],
+  rulePick: "repay" | "top_up" | null,
+): Promise<{ verdict: GuardianVerdict; usage: Usage }> {
+  const { id, effort } = AGENT_MODELS.decide;
+  const started = Date.now();
+  const listed = options
+    .map((o) =>
+      o.kind === "repay"
+        ? `- repay: $${o.usd.toFixed(2)} of USDC, health to ${o.healthAfter.toFixed(2)}${o.reachesTarget ? "" : " (short of the target)"}`
+        : `- top_up: ${o.hbar.toFixed(2)} WHBAR ($${o.usd.toFixed(2)}) as collateral, health to ${o.healthAfter.toFixed(2)}${o.reachesTarget ? "" : " (short of the target)"}`,
+    )
+    .join("\n");
+  const result = await generateText({
+    model: openai()(id),
+    system: GUARDIAN_SYSTEM,
+    prompt: `${factsText(facts)}\n\nThe loan: ${position.collateralHbar.toFixed(2)} HBAR collateral, $${position.debtUsd.toFixed(2)} owed, health ${position.health.toFixed(2)}; your owner's trigger ${position.trigger.toFixed(2)}, target ${position.target.toFixed(2)}.\nOptions now:\n${listed || "- none"}\nThe rule would ${rulePick ?? "hold"}.\n\nDecide now.`,
+    output: Output.object({ schema: guardianSchema }),
+    providerOptions: { openai: { reasoningEffort: effort } },
+  });
+  const v = result.output;
+  return {
+    verdict: { ...v, why: v.why.trim().slice(0, MAX_WHY_CHARS), headlines: v.headlines.slice(0, 6) },
+    usage: usageOf(id, effort, result.usage, Date.now() - started),
+  };
+}
