@@ -60,7 +60,7 @@ export const PITCH = {
     steps: [
       "Reads the oracle's prices, fresh headlines and its own memory",
       "Decides what to do, how much, its stated chance and why",
-      "Checks every limit; AgentPolicy on chain enforces its caps",
+      "Checks every limit; contracts on chain enforce its caps",
       "Writes the decision to its own Hedera topic and waits for consensus",
       "Acts from its own account, then records what happened",
     ],
@@ -94,7 +94,7 @@ export const PITCH = {
       { service: "Threshold keys", use: "Treasuries several owners control; an agent can only propose" },
       {
         service: "Mirror node",
-        use: "Verify checks a record and its link to the one before against Hedera, in the browser, with no trust in our server",
+        use: "Verify checks a record and its link to the one before against Hedera, in the browser; our server only says which record",
       },
     ],
   },

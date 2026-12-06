@@ -64,7 +64,7 @@ export const DEMO = {
     },
     limits: {
       title: "Limits an agent can't cross",
-      sub: "AgentPolicy holds each agent's per-call and per-day limits; RoundBook checks every call.",
+      sub: "AgentPolicy holds each round trader's per-call and per-day limits; RoundBook checks every call.",
     },
     schedules: {
       title: "Hedera schedules as a backstop",
