@@ -1,0 +1,142 @@
+# The availability graph, as data. core/graph.ts reads this file.
+# Every fact names its source: (R0n §x) = ../10-build/research/0n-…, (owner asks.md:N), (decision Dn) = README.md.
+# Copy is one line, identical on every surface. {placeholders} are filled by the server from live state.
+# fix forms: place:<route>  step:<flow-step>  switch:<network>  connect  ask:<role>  null (no fix; say so)
+
+conditions:
+  # ── Account and readiness ──────────────────────────────────────────────
+  no-account:            { copy: "Connect a wallet or use a test account", fix: "connect", fix_copy: "Get started" }                     # (owner asks.md:16; C16)
+  mainnet-needs-wallet:  { copy: "Mainnet uses real money · connect your own wallet", fix: "connect", fix_copy: "Connect wallet" }      # (D6)
+  wallet-wrong-network:  { copy: "Your wallet is on {walletNetwork} · this page is {network}", fix: "step:switch-wallet-network", fix_copy: "Switch to {network}" }  # (R06 §4.5: switch at action time)
+  hashpack-reconnect:    { copy: "HashPack connected without Hedera signing · reconnect with the QR code", fix: "step:reconnect-walletconnect", fix_copy: "Reconnect" }  # (R05 §4, issue #670)
+  account-not-created:   { copy: "No account at this address yet · HBAR sent to it makes one", fix: "step:get-hbar", fix_copy: "{testnet: Get test HBAR | mainnet: Receive HBAR}" }  # an EVM address with no account; a transfer creates it (hollow), then account-not-active
+  account-not-active:    { copy: "This account is new · your first transaction activates it", fix: "step:activate", fix_copy: "Activate" }  # hollow (R03 §6.3)
+  no-hbar-fees:          { copy: "You need about {hbar} HBAR for network fees", fix: "step:get-hbar", fix_copy: "{testnet: Get test HBAR | mainnet: Add HBAR}" }  # (R03 §6.1)
+  usdc-not-allowed:      { copy: "Your account can't hold USDC yet · one-time, about $0.05", fix: "step:associate", fix_copy: "Allow USDC" }  # (R03 §6.3)
+  spend-limit-short:     { copy: "Allow the Kakehiki vault to use up to {amount} USDC", fix: "step:approve", fix_copy: "Allow in wallet" }  # (D4)
+  balance-short:         { copy: "Not enough USDC · you have {balance}", fix: "step:add-usdc", fix_copy: "{testnet: Get test USDC | mainnet: Add USDC}" }
+  test-funds-wait:       { copy: "Test funds: one top-up a day · next at {time}", fix: null, fix_copy: null }                             # (R03 §6.1 faucet limits)
+  test-funds-out:        { copy: "Test funds are out for now · we're refilling them", fix: "connect", fix_copy: "Connect a wallet" }       # D55 decision 15: truthful, no promised time
+  test-account-limit:    { copy: "One test account per browser · this one is yours", fix: "place:/portfolio", fix_copy: "Open it" }     # (R05 §3 "One test wallet per visitor")
+  test-account-ip-limit: { copy: "Test accounts from your network are used up today · connect a wallet instead", fix: "connect", fix_copy: "Connect a wallet" }   # TEST_ACCOUNT.perIpPerDay; a judge code lifts it
+  session-restoring:     { copy: "Reconnecting your wallet…", fix: null, fix_copy: null }                                                  # shown, never an error
+  readiness-unknown:     { copy: "Couldn't read your account · Retry", fix: "step:retry", fix_copy: "Retry" }                               # D55: the mirror node didn't answer; never guessed
+  ed25519-native:        { verdict: available, copy: "Signed as a Hedera transaction in HashPack", entry: "review" }                        # D55: Ed25519 accounts send ContractExecute, not EVM
+  network-not-live:      { copy: "Mainnet markets open once the vault is funded", fix: "step:switch-network:testnet", fix_copy: "Switch to Testnet" }  # D55, until S09
+  hbar-pay-testnet:      { copy: "Paying with HBAR works on mainnet · on testnet, use test USDC", fix: "step:add-usdc", fix_copy: "Get test USDC" }  # (R03 §6.2: no testnet pool)
+
+  # ── Rounds ─────────────────────────────────────────────────────────────
+  round-next-closed:     { copy: "The {time} round starts in under 10 s · entries closed", fix: "place:/markets/{asset}/{cadence}?round=next", fix_copy: "Go to the {nextTime} round" }  # (R01 §6.2 lane A)
+  round-live-not-open:   { copy: "Live entries open once the opening price is final · about {s} s", fix: null, fix_copy: null }          # (R01 §6.4, D36)
+  round-live-closed:     { copy: "Entries close 60 s before the end · next round in {mmss}", fix: "place:/markets/{asset}/{cadence}?round=next", fix_copy: "Go to the {nextTime} round" }
+  round-ended:           { copy: "Waiting for the {time} price", fix: null, fix_copy: null }
+  round-refunded:        { copy: "No oracle price at {time} · every amount refunded", fix: null, fix_copy: null }                         # (R01 §6.4 void)
+  below-min:             { copy: "The minimum is {min}", fix: "step:set-amount:min", fix_copy: "Use {min}" }  # {min} read from the vault (D52, D55: $0.30 today)
+  over-per-trade:        { copy: "The most per trade is {cap} on {network}", fix: "step:set-amount:{cap}", fix_copy: "Use {cap}" }        # 2% of vault (R01 §6.4)
+  house-side-full:       { copy: "The house can take {left} more {side} this round", fix: "step:set-amount:{left}", fix_copy: "Use {left}" }  # 4% of vault
+  house-at-limit:        { copy: "The house is at its open-risk limit · next round in {mmss}", fix: "place:/markets?round=next", fix_copy: "See next rounds" }  # 10% of vault
+  oracle-stale:          { copy: "Prices paused: the oracle is {age} s old", fix: null, fix_copy: null }                                 # circuit breaker (R01 §6.4)
+  oracle-diverged:       { copy: "Prices paused: the oracle and Chainlink differ by {bps} bps", fix: null, fix_copy: null }             # (R08 §10.2 PriceGate)
+  house-paused:          { copy: "Markets paused: the house is down 20% today · back at {time}", fix: null, fix_copy: null }            # (R01 §6.4)
+  house-holding:         { copy: "The House has stopped taking new trades for now · open positions still settle, pay and sell back", fix: "place:/house", fix_copy: "See why" }  # HouseVault.houseHold, its reason on the House's HCS topic (A9, D49)
+  quote-moved:           { copy: "Price moved · now {now}¢ (was {was}¢)", fix: "step:requote", fix_copy: "Use new price" }
+  not-filled:            { copy: "Not filled: the price moved past your limit · your stake is back in your wallet", fix: "step:requote", fix_copy: "Try again" }  # commit-then-price (R01 §6.2)
+  request-expired:       { copy: "Nobody filled it in 20 s · your stake is back in your wallet", fix: "step:requote", fix_copy: "Try again" }  # (D37)
+  request-waiting:       { copy: "Still waiting for the house", fix: "step:fill-myself", fix_copy: "Fill it myself" }                   # after 8 s (D37)
+  sell-back-closed:      { copy: "Selling back closes 60 s before the end", fix: null, fix_copy: null }
+  not-sold:              { copy: "Not sold: the price fell more than 2¢ before the house bought · you keep your position", fix: "step:requote", fix_copy: "Try again" }  # the sale's minimum is its held price − 2¢ (D53)
+  sell-expired:          { copy: "Nobody bought it back in 20 s · you keep your position", fix: "step:requote", fix_copy: "Try again" }  # expireSellBack (D37)
+  nothing-to-collect:    { copy: "Nothing to collect · winnings were paid to your wallet", fix: "place:/portfolio/activity", fix_copy: "See payment" }
+  round-voided-unrefunded: { copy: "Round voided · the refund of {amount} runs after {time}", fix: "step:refund", fix_copy: "Get my stake back now" }  # D25, D40, D55
+  payout-unassociated:   { copy: "Payment waiting · your account doesn't accept USDC yet", fix: "step:collect-to", fix_copy: "Collect to another address" }  # HTS 184 (D31, D41, D55)
+  payout-frozen:         { copy: "Payment waiting · USDC is frozen on your account", fix: "step:collect-to", fix_copy: "Collect to another address" }  # HTS 165 (D31, D41, D55)
+
+  # ── Agents ─────────────────────────────────────────────────────────────
+  agent-not-owner:       { copy: "Only {owner} can change this agent", fix: "step:copy-agent", fix_copy: "Copy it" }                   # A6
+  agent-limit-day:       { copy: "{agent} used today's {limit} · resets {time}", fix: "place:/agents/{id}#limits", fix_copy: "Change limits" }
+  agent-limit-trade:     { copy: "{agent} can spend at most {limit} a trade", fix: "place:/agents/{id}#limits", fix_copy: "Change limits" }
+  agent-budget-used:     { copy: "{agent}'s budget is used: {used} of {budget}", fix: "step:budget", fix_copy: "Add budget" }        # HIP-336 total (R03 §5.1)
+  agent-no-hbar:         { copy: "{agent} needs HBAR for fees · about {hbar} HBAR", fix: "step:fund-agent-hbar", fix_copy: "Add {hbar} HBAR" }  # spender pays fees (R04 §4.3)
+  agent-paused:          { copy: "{agent} is paused", fix: "step:resume", fix_copy: "Resume" }
+  agent-watch-only:      { copy: "{agent} only watches · let it ask you first to act", fix: "place:/agents/{id}#autonomy", fix_copy: "Change" }
+  agent-brain-budget:    { copy: "{agent} has used today's thinking budget · back in {hours} h", fix: null, fix_copy: null }          # model cost cap (decision in plan)
+  agent-max-count:       { copy: "Up to {n} agents per account on {network} · delete one to add another", fix: "place:/agents?tab=yours", fix_copy: "Your agents" }
+  agent-name-taken:      { copy: "That name is taken on {network}", fix: null, fix_copy: null }
+  agent-picture-size:    { copy: "Pictures up to 5 MB · we store a 256 px copy on Hedera", fix: null, fix_copy: null }                # HCS-1 (R04 §2.2)
+  agent-test-read-failed: { copy: "The test read couldn't reach {source}", fix: "step:retry", fix_copy: "Try again" }
+  agent-asks-first:      { verdict: needs_approval, copy: "{agent} wants to {action} · approve?", approver: owner }                   # D8
+  erc8004-mainnet:       { copy: "ERC-8004 has no mainnet registry yet · this agent's ID is its HCS-14 ID", fix: null, fix_copy: null }  # (R04 §1.3)
+  season-unranked:       { copy: "Ranked after {min} decisions this season · {n} so far", fix: null, fix_copy: null }                 # (R04 §5.2)
+  kind-treasury-autonomy: { copy: "Treasury agents only propose · owners sign every move", fix: null, fix_copy: null }                # (R03 §4.4)
+
+  # ── DeFi jobs ──────────────────────────────────────────────────────────
+  order-filled:          { copy: "This order already filled · nothing to cancel", fix: null, fix_copy: null }
+  order-cancel-pending:  { copy: "Cancel sent · SaucerSwap confirms in a few seconds", fix: null, fix_copy: null }                   # async cancel (R03 §2.1)
+  orderbook-testnet:     { copy: "SaucerSwap's order book isn't on testnet · orders use the order vault", fix: null, fix_copy: null }  # (R03 §2.2, 503)
+  pool-oracle-gap:       { copy: "Pool price is {bps} bps from the oracle · order held for safety", fix: null, fix_copy: null }       # vault guard (R03 §2.3)
+  borrow-over-limit:     { copy: "That goes past the {lltv}% limit · borrow at most {max}", fix: "step:set-amount:{max}", fix_copy: "Use {max}" }
+  borrow-no-liquidity:   { copy: "The market can lend {available} right now", fix: "step:set-amount:{available}", fix_copy: "Use {available}" }
+  withdraw-over-health:  { copy: "Withdrawing that would leave health at {health} · keep at least 1.10", fix: "step:set-amount:{max}", fix_copy: "Use {max}" }
+  guardian-no-position:  { copy: "You have no borrow position to protect", fix: "place:/borrow", fix_copy: "Open one" }
+  guardian-topup-short:  { copy: "A top-up needs {need} · the guardian's budget has {left}", fix: "step:budget", fix_copy: "Add budget" }
+  treasury-not-owner:    { copy: "Only this treasury's owners can sign", fix: null, fix_copy: null }
+  treasury-signed:       { copy: "You signed · waiting for {n} more", fix: null, fix_copy: null }
+  treasury-evm-wallet:   { copy: "MetaMask can approve proposals, not create a treasury or propose · use HashPack, Kabila or a test account", fix: "connect", fix_copy: "Connect HashPack" }  # (R03 §4.2) approve works by HIP-755 (proven 6 Dec, S06 evidence); create and propose are native only
+  proposal-expired:      { copy: "This proposal expired on {date} · nothing moved", fix: null, fix_copy: null }
+  proposal-executed:     { copy: "Executed {time}", fix: "place:{hashscan}", fix_copy: "View on HashScan" }
+  proposal-cancel-key:   { copy: "Only {holder} can cancel this proposal", fix: null, fix_copy: null }                               # HashPack refuses ScheduleDelete (R03 §4)
+
+  # ── Voice ──────────────────────────────────────────────────────────────
+  voice-mic-blocked:     { copy: "Microphone blocked · allow it in this site's settings", fix: null, fix_copy: null }
+  voice-unsupported:     { copy: "Voice needs a browser with WebRTC · type instead", fix: "step:focus-chat", fix_copy: "Type" }
+  voice-daily:           { copy: "Today's {minutes} voice minutes are used · back in {hours} h", fix: "connect", fix_copy: "Connect a wallet" }  # $0.05/min (R05 §1.1)
+  voice-down:            { copy: "Voice isn't answering right now · type instead", fix: "step:focus-chat", fix_copy: "Type" }
+  voice-confirm-on-screen: { verdict: available, copy: "It's on screen · press Confirm", entry: "card" }                               # D10
+
+  # ── Providers ──────────────────────────────────────────────────────────
+  provider-down:         { copy: "{provider} isn't answering · showing values from {age} ago", fix: "step:retry", fix_copy: "Retry" }
+  rate-limited:          { copy: "Too many requests · try again in {s} s", fix: null, fix_copy: null }                                 # never "invalid key"
+
+networks:
+  testnet:
+    usdc: "0.0.429274"                       # (R03 §6.2)
+    test_account: true                        # (D6)
+    test_funds: { hbar_daily: true, usdc: "unknown stock; measure" }   # (R03 §6.1, integrations.md unknown 6)
+    oracle_pull: "0x6bf7b21145Cbd7BB0b9916E6eB24EDA8A675D7C0"          # (R02 §0)
+    pay_with_hbar: { available: false, condition: hbar-pay-testnet }
+    order_venues: [order_vault]                                         # (R03 §2.2)
+    dca_pool: our_whbar_usdc_pool                                       # (R03 §6.2)
+    erc8004: true                                                       # (R04 §1.2)
+    vault_caps: { per_trade: "2% NAV", per_side_round: "4% NAV", open_total: "10% NAV" }  # (D16)
+  mainnet:
+    usdc: "0.0.456858"
+    test_account: { available: false, condition: mainnet-needs-wallet }
+    oracle_pull: "0x41AB2059bAA4b73E9A3f55D30Dff27179e0eA181"
+    pay_with_hbar: { available: true, pool: "0.0.3964804" }
+    order_venues: [order_vault, saucerswap_book]                        # (R03 §2.1)
+    dca_pool: saucerswap
+    erc8004: { available: false, condition: erc8004-mainnet }
+    vault_caps: { seed: "$50", per_trade: "$1.00", per_side_round: "$2.00", open_total: "$5.00", min: "$0.30 (D52)" }  # (R01 §6.4, owner asks.md:18)
+
+rounds:
+  assets: [BTC, ETH, HBAR]                   # (D2)
+  cadences: [5m, 15m]
+  lanes:
+    next: { price: "fair Up Φ(half step ÷ σ√cadence) + 2.5¢ ± skew (52.5¢ both on BTC and ETH)", closes: "T0 − 10 s" }   # (R01 §6.4, D38)
+    live: { price: "Φ(ln(S/(K − half step))/(σ√τ)) + 2.5¢ + φ(d)√(2 s/τ) + skew", opens: "opening price final (≈ T0 + 36 s)", closes: "T1 − 60 s", fill: "oracle price 1–3 s after the request, by anyone; expires after 20 s" }   # (D36, D37)
+  ties: "Up wins"
+  prices: { submit_until: "T + 9 min 30 s", final: "30 s after first recorded" }   # (D36)
+  void_after: "a needed price can no longer become final: opening at T0 + 10 min, closing at T1 + 10 min"   # (D36)
+
+wallets:
+  hashpack: { namespace: hedera, connect: "WalletConnect QR or deeplink only", signs_schedules: true, signs_schedule_delete: false }  # (R05 §4; R03 §4)
+  kabila:   { namespace: hedera, connect: "WalletConnect", signs_schedules: true, signs_schedule_delete: true }
+  metamask: { namespace: eip155, chains: [295, 296], signs_native: false, signs_schedules: { available: true, via: hip-755, proposes: false, condition: treasury-evm-wallet } }
+  test_account: { network: testnet, key: "this browser", signs_native: true, signs_schedules: true }
+
+surfaces:
+  web:   { enter: "button" }
+  phone: { enter: "button; sheets instead of modals and menus" }
+  voice: { enter: "spoken ask → card on screen", writes: card, reads: spoken }       # (D10)
+  push:  { enter: "tap opens the thing" }                                            # (A1)
+  api:   { enter: "HTTP/MCP; writes return unsigned drafts", writes: draft }          # (A3)
