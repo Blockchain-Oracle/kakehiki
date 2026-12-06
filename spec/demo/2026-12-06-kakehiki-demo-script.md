@@ -38,7 +38,6 @@ You record everything that has your voice or your clicks. The agent records noth
    8. https://kakehiki.84.46.247.92.sslip.io/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1 (the Guardian's repay)
    9. https://docs.kakehiki.84.46.247.92.sslip.io/docs/build (the system map, for Part 13)
    10. https://docs.kakehiki.84.46.247.92.sslip.io (docs home, for Part 14)
-4. Tell me your X handle so the end card can carry it.
 
 One take per part. Mistakes are fine: stop, breathe, say the sentence again. I cut it.
 
@@ -163,14 +162,14 @@ Hedera does the rest. Our eight smart contracts hold the money and the limits. U
 
 *Agent draws, in order: web app and you → worker (agents, House, keeper) → Supra and Chainlink → the four steps, each lighting up → the hash chain → contracts, Token Service, Schedule Service, mirror node.*
 
-## PART 14 · DOCS AND X · screen · 3:25
+## PART 14 · DOCS · screen · 3:25
 
 **SCREEN** https://docs.kakehiki.84.46.247.92.sslip.io
 
 **SAY**
-Everything's in the docs, and the code is open source. And follow us on X, at HANDLE.
+Everything's in the docs: how rounds, markets and tickets work, the proof and Verify, and the architecture diagram of how it all connects. And the code is open source.
 
-*Agent adds: the QR code to the docs, and the X handle.*
+*Agent adds: the QR code to the docs. No X account, so no handle anywhere.*
 
 ## PART 15 · CLOSE · camera · 3:31
 
