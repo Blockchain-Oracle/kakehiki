@@ -26,7 +26,7 @@ interface ContractResult {
   logs: { address: string; data: Hex; topics: Hex[] }[];
 }
 
-async function mirror<T>(net: Network, path: string): Promise<T> {
+export async function mirror<T>(net: Network, path: string): Promise<T> {
   const response = await fetch(`${NETWORK_CONFIG[net].mirrorUrl}/api/v1${path}`, {
     headers: { accept: "application/json" },
   });
@@ -38,7 +38,7 @@ const fromBase64 = (b64: string) =>
   new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
 /** An HCS message as it was sent: its chunks joined in order (a long message lands as several sequence numbers). */
-async function topicMessage(net: Network, topicId: string, sequence: number): Promise<string> {
+export async function topicMessage(net: Network, topicId: string, sequence: number): Promise<string> {
   const first = await mirror<TopicMessage>(net, `/topics/${topicId}/messages/${sequence}`);
   const info = first.chunk_info;
   if (!info || info.total <= 1) return fromBase64(first.message);
