@@ -31,11 +31,13 @@ function ago(ms: number, nowMs: number): string {
 /** The line under a service: what it last did, and the number that says how it's doing. */
 function factLine(s: ServiceStatus, nowMs: number): string {
   if (s.state === "unknown") return STATUS.unread;
+  const words = STATUS.service[s.id] as { last?: (ago: string) => string; never?: string };
   const parts: string[] = [];
-  if (s.id !== "api" && s.id !== "mcp")
-    parts.push(s.lastMs ? STATUS.last(ago(s.lastMs, nowMs)) : STATUS.never);
+  // Each service names its own sign of life ("Newest price 2 s ago"); a service that's off says why below instead.
+  if (words.last && s.lastMs) parts.push(words.last(ago(s.lastMs, nowMs)));
+  else if (words.never && s.state !== "off") parts.push(words.never);
   const f = s.facts;
-  if (typeof f.overdue === "number" && f.overdue > 0) parts.push(STATUS.facts.overdue(f.overdue));
+  if (typeof f.overdue === "number" && s.state !== "off") parts.push(STATUS.facts.overdue(f.overdue));
   if (typeof f.live === "number" && f.live > 0) parts.push(STATUS.facts.live(f.live));
   if (typeof f.grantsLeft === "number") parts.push(STATUS.facts.grantsLeft(Math.max(0, f.grantsLeft)));
   if (typeof f.readMs === "number") parts.push(STATUS.facts.readMs(f.readMs));
@@ -116,6 +118,7 @@ export function StatusPage({ report }: { report: StatusReport }) {
         {report.services.map((s) => {
           const words = STATUS.service[s.id];
           const why = meaning(s);
+          const fact = factLine(s, report.atMs);
           return (
             <li
               key={s.id}
@@ -132,7 +135,7 @@ export function StatusPage({ report }: { report: StatusReport }) {
                   {STATUS.state[s.state]}
                 </span>
               </div>
-              <span className="text-body-4 text-neutral2 tabular-nums">{factLine(s, report.atMs)}</span>
+              {fact ? <span className="text-body-4 text-neutral2 tabular-nums">{fact}</span> : null}
               {why ? (
                 <p className={cn("text-body-3", s.state === "off" ? "text-neutral2" : TONE[s.state].text)}>
                   {why}
