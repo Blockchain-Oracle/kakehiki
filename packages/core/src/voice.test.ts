@@ -51,6 +51,23 @@ describe("intents", () => {
     assert.equal(read("Explain why the round voided").type, "ask");
   });
 
+  it("explains the House even though the House's agent shares its name", () => {
+    const withHouse = (said: string) => parseUtterance(said, ["Kumo", "The House"]);
+    assert.deepEqual(withHouse("What is the House?"), {
+      type: "fact",
+      fact: { kind: "explain", topic: "house", cadence: null },
+    });
+    assert.equal(
+      (withHouse("What does the House do?") as { fact?: { topic?: string } }).fact?.topic,
+      "house",
+    );
+    // What it's doing is the House agent's own status, not what the House is.
+    assert.notEqual(
+      (withHouse("What is the House doing?") as { fact?: { kind?: string } }).fact?.kind,
+      "explain",
+    );
+  });
+
   it("turns writes into cards, never facts", () => {
     assert.deepEqual(read("Repay three dollars"), {
       type: "write",

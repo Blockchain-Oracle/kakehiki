@@ -205,7 +205,9 @@ export function agentIn(text: string, names: readonly string[]): string | null {
 const has = (s: string, re: RegExp) => re.test(s);
 
 function explainIn(s: string, agent: string | null): Extract<VoiceFact, { kind: "explain" }> | null {
-  if (agent) return null;
+  // "What is the House?" names the House's own agent, but asks what the House is: the explainer answers it.
+  const houseNamed = agent !== null && /^(the )?house$/i.test(agent.trim());
+  if (agent && !houseNamed) return null;
   if (
     !has(
       s,
@@ -215,7 +217,7 @@ function explainIn(s: string, agent: string | null): Extract<VoiceFact, { kind: 
     return null;
   if (has(s, /\b(my|mine|i|i'm|me|why|did|last|latest|doing|today|now|left|should|would)\b/)) return null;
   const topic = EXPLAIN_TOPICS.find((t) => has(s, EXPLAIN_WORDS[t]));
-  if (!topic) return null;
+  if (!topic || (houseNamed && topic !== "house")) return null;
   const cadence: Cadence | null = has(s, /\b(15|fifteen)[ -]?min/)
     ? "15m"
     : has(s, /\b(5|five)[ -]?min/)
