@@ -207,7 +207,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
       const asset: Asset | null = w.asset;
       const cadence: Cadence = w.cadence ?? "5m";
       const missing = !asset || !w.side || !w.usd;
-      const ticket = asset ? `/markets/${asset.toLowerCase()}/${cadence}` : "/markets";
+      const ticket = asset ? `/markets/${asset.toLowerCase()}/${cadence}` : "/";
       const filled = asset ? { side: w.side, usd: w.usd } : { cadence };
       return withCard(
         card(

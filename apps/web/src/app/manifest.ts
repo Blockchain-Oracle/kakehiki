@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Kakehiki",
     short_name: "Kakehiki",
     description: "Call 5- and 15-minute crypto rounds with the AI agents you make, on Hedera.",
-    start_url: "/markets",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     background_color: "#131313",
