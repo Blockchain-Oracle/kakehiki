@@ -256,14 +256,22 @@ export async function houseLedgerDay(args: {
   testAddresses: ReadonlySet<string>;
   thinking: { decisions: number; withModel: number; paymentTx: string | null };
   agentsOurs: readonly string[];
+  /** Accounts our funder sent test funds to, wallets people brought included. */
+  toppedUp?: readonly string[];
 }): Promise<LedgerDay> {
   const { net, day, nowMs, house, topic } = args;
   const fromMs = dayStartMs(day);
   const toMs = Math.min(fromMs + DAY_MS, nowMs);
   const txs = await agentTransactions(net, house, fromMs, toMs);
 
-  // Every address a call from one of our own accounts can come from: its alias and its long-zero form.
-  const ourAll = [...args.ourIds, ...(args.agentsOurs as EntityId[])];
+  // Every address a call from one of our own or funded accounts can come from: its alias and its long-zero form.
+  const ourAll = [
+    ...new Set([
+      ...args.ourIds,
+      ...(args.agentsOurs as EntityId[]),
+      ...((args.toppedUp ?? []) as EntityId[]),
+    ]),
+  ];
   const aliases = await Promise.all(ourAll.map((id) => evmAliasOf(net, id).catch(() => null)));
   const oursEvm = new Set<string>(args.testAddresses);
   for (const [i, id] of ourAll.entries()) {

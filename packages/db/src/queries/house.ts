@@ -10,6 +10,7 @@ import {
   requests,
   rounds,
   testAccounts,
+  testTopUps,
   vaultSnapshots,
 } from "../schema";
 
@@ -270,6 +271,18 @@ export async function testAccountAddresses(db: Db, net: Network): Promise<Set<st
 }
 
 /**
+ * Every account our funder sent test funds to on `net`, test accounts and wallets people brought alike: a call from
+ * one of them is funded by us, not outside revenue (R52).
+ */
+export async function toppedUpAccounts(db: Db, net: Network): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ accountId: testTopUps.accountId })
+    .from(testTopUps)
+    .where(and(eq(testTopUps.net, net), eq(testTopUps.state, "sent")));
+  return rows.map((r) => r.accountId);
+}
+
+/**
  * The House agent's thinking in [fromMs, toMs): how many decisions it made, how many of those a model made, and the
  * transaction of a `pay_thinking` decision for that day, once it has paid the day's model cost back on chain.
  */
@@ -367,13 +380,14 @@ export async function ledgerInputs(
   toMs: number,
   day: string,
 ) {
-  const [calls, fees, testAddresses, thinking, post, agentsOurs] = await Promise.all([
+  const [calls, fees, testAddresses, thinking, post, agentsOurs, toppedUp] = await Promise.all([
     ledgerCalls(db, net, version, fromMs, toMs),
     houseFees(db, net, version, fromMs, toMs),
     testAccountAddresses(db, net),
     agentThinking(db, net, house, fromMs, toMs, day),
     topic ? ledgerPost(db, net, topic, day) : Promise.resolve(null),
     agentAccountsOwnedBy(db, net, ourIds),
+    toppedUpAccounts(db, net),
   ]);
-  return { calls, fees, testAddresses, thinking, post, agentsOurs };
+  return { calls, fees, testAddresses, thinking, post, agentsOurs, toppedUp };
 }

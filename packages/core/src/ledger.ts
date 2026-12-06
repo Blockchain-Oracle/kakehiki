@@ -10,8 +10,8 @@ import { canonicalJson, type LedgerFields, sha256 } from "./records";
  * Two accounts keep them. The vault (`HouseVault`) takes the other side of every call: a call that loses leaves its
  * stake, one that wins takes its payout. The House agent (its own Hedera account) runs the rounds: it earns a fee from
  * the vault for each round it settles and pays the network for every record, settlement, swap and backstop it sends.
- * Every call names its counterparty as funded by us (our own accounts and the test accounts our server funds) or from
- * outside, since only outside money is revenue (R52).
+ * Every call names its counterparty as funded by us (our own accounts, the test accounts our server makes and any wallet
+ * it sent test funds to) or from outside, since only outside money is revenue (R52).
  */
 
 export type Funding = "ours" | "outside";
