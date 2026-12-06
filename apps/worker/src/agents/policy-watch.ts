@@ -1,6 +1,14 @@
 import { agentPolicyAbi, type Network } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
-import { findDcaPlan, grantLive, publicClient, readDcaPlan, readGrant } from "@kakehiki/hedera";
+import {
+  findDcaPlan,
+  grantLive,
+  guardLive,
+  publicClient,
+  readDcaPlan,
+  readGrant,
+  readGuard,
+} from "@kakehiki/hedera";
 import { and, eq, gte } from "drizzle-orm";
 import type { Hex } from "viem";
 import type { Market } from "../market";
@@ -19,8 +27,9 @@ const REVOKED: Record<string, string> = {
 /**
  * An agent goes live once its owner's authority for it is on chain, each kind its own: a News trader's
  * `AgentPolicy.set` (the budget Hedera and our contract enforce, flows/agents.md §1), a Smart DCA plan opened on
- * DcaScheduler, an Order manager's grant on the order vault. An active agent whose owner revoked it, from any wallet,
- * is stopped; a Smart DCA plan that stops is written to the agent's topic by the agent itself (runner), not here.
+ * DcaScheduler, an Order manager's grant on the order vault, a Liquidation guardian's guard on MorphoGuardian.
+ * An active agent whose owner revoked it, from any wallet, is stopped; a Smart DCA plan that stops or a guard that
+ * ends is written to the agent's topic by the agent itself (runner), not here.
  */
 export class PolicyWatch {
   lastError: string | null = null;
@@ -39,6 +48,10 @@ export class PolicyWatch {
       return planId !== null && (await readDcaPlan(this.network, planId)).active;
     }
     if (row.kind === "order_manager") return grantLive(await readGrant(this.network, owner, agent));
+    if (row.kind === "liquidation_guardian") {
+      const guard = await readGuard(this.network, owner);
+      return guard !== null && guard.agent.toLowerCase() === agent.toLowerCase() && guardLive(guard);
+    }
     return publicClient(this.network).readContract({
       address: this.market.contracts.AgentPolicy.address as Hex,
       abi: agentPolicyAbi,

@@ -84,7 +84,7 @@ export class TestReads {
       .from(schema.agentTestReads)
       .where(and(eq(schema.agentTestReads.state, "done"), gte(schema.agentTestReads.createdAt, day)));
     if ((today?.n ?? 0) >= PER_DAY) throw new Error("agent-brain-budget: today's test reads are used up");
-    if (draft.kind !== "news_trader") return testJobRead(this.db, this.network, draft);
+    if (draft.kind !== "news_trader") return testJobRead(this.db, this.network, draft, owner as EntityId);
 
     const nowMs = Date.now();
     const inputs = { ...draft.inputs, persona: draft.persona, instructions: draft.instructions };

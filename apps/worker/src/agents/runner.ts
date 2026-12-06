@@ -25,6 +25,7 @@ import {
   type Asset,
   type Autonomy,
   agentPolicyAbi,
+  BORROW_RULES,
   CADENCES,
   canonicalJson,
   DCA_RULES,
@@ -43,7 +44,16 @@ import { bytesToHex, decodeEventLog, encodeFunctionData, type Hex, hexToBytes } 
 import type { Market } from "../market";
 import { type Decided, DecisionLog } from "./decisions";
 import { agentClient } from "./identity";
-import { executeDca, executeOrder, type JobKit, runDca, runOrders } from "./jobs";
+import {
+  executeDca,
+  executeGuardian,
+  executeOrder,
+  guardianStillNeeded,
+  type JobKit,
+  runDca,
+  runGuardian,
+  runOrders,
+} from "./jobs";
 import { Journal } from "./journal";
 import type { MarketView } from "./market-view";
 import { agentKeyOf } from "./provision";
@@ -112,7 +122,7 @@ export type AskListener = (ask: {
  * then the call from its own account, then the execution record. Holds and blocks are written too, with why.
  */
 /** The kinds the runner wakes; the rest wait for their stage. */
-const RUNNABLE = new Set(["news_trader", "smart_dca", "order_manager"]);
+const RUNNABLE = new Set(["news_trader", "smart_dca", "order_manager", "liquidation_guardian"]);
 
 export class AgentRunner {
   lastError: string | null = null;
@@ -218,9 +228,11 @@ export class AgentRunner {
             });
           continue;
         }
+        // A guardian checks its loan every 30 s: every oracle move is caught within one.
+        const every =
+          row.kind === "liquidation_guardian" ? BORROW_RULES.checkEveryS : AGENT_RULES.checkEveryS;
         const due =
-          (s.checkNowAt ?? 0) > (s.lastCheckMs ?? 0) ||
-          nowMs - (s.lastCheckMs ?? 0) >= AGENT_RULES.checkEveryS * 1000;
+          (s.checkNowAt ?? 0) > (s.lastCheckMs ?? 0) || nowMs - (s.lastCheckMs ?? 0) >= every * 1000;
         if (row.state !== "active" || !due || live.busy) continue;
         live.busy = true;
         const asked = (s.checkNowAt ?? 0) > (s.lastCheckMs ?? 0);
@@ -229,7 +241,9 @@ export class AgentRunner {
             ? runDca(this.jobKit, live, asked)
             : row.kind === "order_manager"
               ? runOrders(this.jobKit, live, asked)
-              : this.run(live, asked);
+              : row.kind === "liquidation_guardian"
+                ? runGuardian(this.jobKit, live, asked)
+                : this.run(live, asked);
         void wake
           .catch((error: unknown) => {
             this.lastError = `${row.name}: ${error instanceof Error ? error.message : String(error)}`;
@@ -974,6 +988,24 @@ export class AgentRunner {
         units,
         mul: Number(a.mul),
         reason: String(a.reason),
+      });
+      return { ok: true, reason: "sent" };
+    }
+    if (a.kind === "guardian") {
+      // The loan may have recovered (or the guard ended) while the owner read the ask.
+      const still = await guardianStillNeeded(this.network, live.row);
+      if (!still.ok) return expire(still.reason);
+      const kind = a.option === "top_up" ? "top_up" : "repay";
+      const decided = await record(
+        kind === "repay" ? "guardian_repay" : "guardian_top_up",
+        "HBAR/USDC loan · Morpho",
+        kind === "repay" ? (Number(a.usdUnits) / USDC).toFixed(2) : null,
+        null,
+      );
+      await executeGuardian(this.jobKit, live, decided, {
+        kind,
+        usdUnits: String(a.usdUnits),
+        whbarUnits: String(a.whbarUnits),
       });
       return { ok: true, reason: "sent" };
     }

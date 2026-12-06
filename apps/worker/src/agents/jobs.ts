@@ -9,7 +9,9 @@ import {
   type DcaPlanView,
   type DcaVerdict,
   decideDca,
+  decideGuardian,
   decideOrders,
+  type GuardianVerdict,
   type HbarStats,
   hbarStats,
   type JobFacts,
@@ -17,6 +19,7 @@ import {
   type OrderInputs,
   type OrderIntent,
   type OrdersVerdict,
+  planGuardian,
   planOrders,
   sizeBuy,
   type Usage,
@@ -30,7 +33,11 @@ import {
   DCA_RULES,
   dcaSchedulerAbi,
   type EntityId,
+  GUARDIAN,
+  HEALTH_BPS,
+  healthOf,
   type JobsDeployment,
+  morphoGuardianAbi,
   NETWORK_CONFIG,
   type Network,
   ORDER_MANAGER,
@@ -43,17 +50,21 @@ import {
 import { type Db, schema } from "@kakehiki/db";
 import {
   accountInfo,
+  borrowOn,
   type ChainOrder,
   findDcaPlan,
   grantLive,
+  guardLive,
   jobPrices,
   jobsOf,
   openOrderIds,
   orderSnapshot,
   planSnapshot,
   publicClient,
+  readBorrowPosition,
   readDcaPlan,
   readGrant,
+  readGuard,
   readOrder,
   tokenAllowance,
   tokenRelationship,
@@ -121,6 +132,14 @@ interface JobSettings {
   inputs?: { persona?: Persona; instructions?: string };
   dca?: DcaInputs;
   orders?: OrdersInputs;
+  guardian?: {
+    trigger: number;
+    target: number;
+    source: "repay" | "collateral" | "both";
+    hbarForTopUps: number;
+  };
+  guardianBlocked?: { atMs: number; health: number } | null;
+  guardianStoppedLogged?: boolean;
   dcaPlanId?: number;
   dcaPlan?: Record<string, unknown>;
   dcaDecidedDue?: number;
@@ -796,6 +815,392 @@ export async function executeOrder(
   }
 }
 
+// ── Liquidation guardian ──────────────────────────────────────────────────────────────────────────────────────
+
+const WHBAR_UNITS = 1e8;
+
+/** What the guardian reads each wake: the owner's guard, their position and what they hold and allowed it. */
+async function guardianRead(network: Network, owner: Hex, ownerAccount: EntityId) {
+  const market = borrowOn(network);
+  if (!market?.guardian) return null;
+  const config = NETWORK_CONFIG[network];
+  const spender = market.guardian.id;
+  const [guard, position, usdcRel, usdcAllowed, whbarRel, whbarAllowed] = await Promise.all([
+    readGuard(network, owner),
+    readBorrowPosition(network, owner),
+    tokenRelationship(network, ownerAccount, config.usdc).catch(() => null),
+    tokenAllowance(network, ownerAccount, spender, config.usdc).catch(() => 0),
+    tokenRelationship(network, ownerAccount, config.whbar).catch(() => null),
+    tokenAllowance(network, ownerAccount, spender, config.whbar).catch(() => 0),
+  ]);
+  return {
+    market,
+    guard,
+    position,
+    lltv: Number(market.lltv) / 1e18,
+    usdcHeld: (usdcRel?.balance ?? 0) / USDC,
+    usdcAllowed: usdcAllowed / USDC,
+    whbarHeld: (whbarRel?.balance ?? 0) / WHBAR_UNITS,
+    whbarAllowed: whbarAllowed / WHBAR_UNITS,
+  };
+}
+
+function positionView(p: NonNullable<Awaited<ReturnType<typeof readBorrowPosition>>>) {
+  return {
+    collateralHbar: p.collateralHbar,
+    debtUsd: p.debtUsd,
+    health: p.health,
+    liquidationPrice: p.liquidationPrice,
+    usdPerHbar: p.usdPerHbar,
+  };
+}
+
+const h2 = (x: number | null) => (x === null || !Number.isFinite(x) ? "no debt" : x.toFixed(2));
+
+/**
+ * One wake of a Liquidation guardian (every 30 s): quiet while the loan's health is above the owner's trigger; under
+ * it, the rule works out what repaying or topping up would each do, the model picks, and by the owner's autonomy it
+ * holds, asks (with a 5-minute expiry) or sends `repayFor`/`topUpFor` on MorphoGuardian with its decision's number.
+ */
+export async function runGuardian(kit: JobKit, live: JobLive, ownerAsked: boolean): Promise<void> {
+  const row = live.row;
+  const s = row.settings as JobSettings;
+  const nowMs = Date.now();
+  const owner = row.ownerEvm as Hex;
+  const read = s.guardian ? await guardianRead(kit.network, owner, row.ownerAccount as EntityId) : null;
+  if (!read || !s.guardian) return kit.patch(row.id, { lastCheckMs: nowMs });
+  const { guard, position } = read;
+  const ours = guard !== null && guard.agent.toLowerCase() === (row.evmAddress ?? "").toLowerCase();
+  await kit.patch(row.id, {
+    lastCheckMs: nowMs,
+    guardianGuard: guard ? { ...guard, live: ours && guardLive(guard, nowMs) } : null,
+    guardianPosition: position ? positionView(position) : null,
+  });
+
+  if (!ours || !guardLive(guard, nowMs)) {
+    if (s.guardianStoppedLogged) return;
+    const why = !guard
+      ? "The owner revoked the guard on Hedera: the guardian no longer acts on the loan"
+      : !ours
+        ? "The owner gave the guard to another agent on Hedera: this guardian no longer acts"
+        : "The guard's end date passed on Hedera: the guardian no longer acts on the loan";
+    const decided = await live.log.decide({
+      outcome: "hold",
+      action: "hold",
+      market: "HBAR/USDC loan · Morpho",
+      size: null,
+      px: null,
+      why,
+      checks: [
+        {
+          name: "guard on chain",
+          limit: "this agent, live",
+          value: guard ? "ended or moved" : "none",
+          pass: false,
+        },
+      ],
+      feeds: [],
+      inputs: { guard, condition: "guardian-revoked" },
+      model: null,
+    });
+    await kit.saw(row.id, decided.id, why);
+    await kit.db.update(schema.agents).set({ state: "stopped" }).where(eq(schema.agents.id, row.id));
+    await kit.patch(row.id, { guardianStoppedLogged: true, stoppedWhy: "guardian-revoked" });
+    return;
+  }
+  if (!position || position.health === null) {
+    if (!ownerAsked) return;
+    const decided = await live.log.decide({
+      outcome: "hold",
+      action: "hold",
+      market: "HBAR/USDC loan · Morpho",
+      size: null,
+      px: position ? position.usdPerHbar.toFixed(6) : null,
+      why: "The loan owes nothing: nothing to guard until you borrow",
+      checks: [{ name: "debt", limit: "> $0", value: "$0.00", pass: false }],
+      feeds: [],
+      inputs: {
+        guard,
+        position: position ? positionView(position) : null,
+        condition: "guardian-no-position",
+      },
+      model: null,
+    });
+    await kit.saw(row.id, decided.id, "Checked on request: the loan owes nothing");
+    return;
+  }
+  const health = position.health;
+  const feeds = [{ src: "chainlink:HBAR/USD", price: position.usdPerHbar.toFixed(8), ms: nowMs }];
+  if (health >= guard.trigger) {
+    if (!ownerAsked) return;
+    const why = `Health ${h2(health)} is above your ${h2(guard.trigger)} trigger: nothing to do (liquidation at ${px5(position.liquidationPrice ?? 0)})`;
+    const decided = await live.log.decide({
+      outcome: "hold",
+      action: "hold",
+      market: "HBAR/USDC loan · Morpho",
+      size: null,
+      px: position.usdPerHbar.toFixed(6),
+      why,
+      checks: [
+        { name: "health vs your trigger", limit: `< ${h2(guard.trigger)}`, value: h2(health), pass: false },
+      ],
+      feeds,
+      inputs: { guard, position: positionView(position), condition: null },
+      model: null,
+    });
+    await kit.saw(row.id, decided.id, `Checked on request: ${why}`);
+    return;
+  }
+
+  // Under the trigger: what each way out would do now, capped as the contract caps it.
+  const plan = planGuardian(
+    {
+      trigger: guard.trigger,
+      target: guard.target,
+      perActionUsd: guard.perActionUsd,
+      budgetLeftUsd: guard.budgetLeftUsd,
+      source: s.guardian.source,
+    },
+    {
+      collateralHbar: position.collateralHbar,
+      debtUsd: position.debtUsd,
+      health,
+      usdPerHbar: position.usdPerHbar,
+      lltv: read.lltv,
+      usdcHeld: read.usdcHeld,
+      usdcAllowed: read.usdcAllowed,
+      whbarHeld: read.whbarHeld,
+      whbarAllowed: read.whbarAllowed,
+    },
+  );
+  // A blocked check isn't written every 30 s: again after 10 minutes, or when health falls further.
+  const blocked = s.guardianBlocked;
+  if (
+    !plan.pick &&
+    !ownerAsked &&
+    blocked &&
+    nowMs - blocked.atMs < GUARDIAN.blockedQuietS * 1000 &&
+    health > blocked.health - GUARDIAN.blockedStepHealth
+  )
+    return;
+
+  const float = await floatOk(kit.network, row);
+  const jobs = jobsOf(kit.network);
+  const nowStats = await hbarStats(SMART_DCA.averageDays, nowMs);
+  const prices = jobs ? await jobPrices(kit.network, jobs).catch(() => null) : null;
+  const f = await facts(
+    kit,
+    row,
+    prices ?? { oraclePrice: position.usdPerHbar, poolPrice: position.usdPerHbar, gapBps: 0 },
+    nowStats,
+    nowMs,
+  );
+  const memHash = await sha256(canonicalJson({ knows: f.knows, saw: f.saw, learned: f.learned }));
+  const newsHash = await sha256(canonicalJson(f.headlines));
+  const usages: { purpose: string; usage: Usage }[] = [];
+  let verdict: GuardianVerdict = {
+    action: plan.pick?.kind ?? "hold",
+    why: plan.why,
+    headlines: [],
+  };
+  let thought = false;
+  if (plan.pick && float.ok && !(await overBudget(kit, row.id))) {
+    const made = await decideGuardian(
+      f,
+      {
+        health,
+        collateralHbar: position.collateralHbar,
+        debtUsd: position.debtUsd,
+        trigger: guard.trigger,
+        target: guard.target,
+      },
+      plan.options,
+      plan.pick.kind,
+    );
+    usages.push({ purpose: "decide", usage: made.usage });
+    verdict = made.verdict;
+    thought = true;
+  }
+  // The model picks among the rule's options only; one it named that isn't there falls back to the rule's.
+  const chosen =
+    verdict.action === "hold" ? null : (plan.options.find((o) => o.kind === verdict.action) ?? plan.pick);
+  // Under 1.00 a hold is never the guardian's call: anything that lifts it above 1.00 goes.
+  const pick = plan.liquidatable && !chosen ? plan.pick : chosen;
+
+  let outcome: "act" | "hold" | "asked" | "blocked" = "act";
+  let condition: string | null = plan.condition;
+  let why = thought ? verdict.why : plan.why;
+  const autonomy = row.autonomy as Autonomy;
+  const checks = [
+    ...plan.checks,
+    {
+      name: "agent HBAR for fees",
+      limit: `≥ ${AGENT_FLOAT.minToActHbar} HBAR`,
+      value: `${float.hbar.toFixed(2)} HBAR`,
+      pass: float.ok,
+    },
+  ];
+  if (!float.ok) {
+    outcome = "blocked";
+    condition = "agent-out-of-hbar";
+    why = `Health ${h2(health)} is under your ${h2(guard.trigger)} trigger, but the guardian is out of HBAR for fees (${float.hbar.toFixed(2)} HBAR): add HBAR to it or act on the Borrow page`;
+  } else if (!plan.pick) {
+    outcome = "blocked";
+    condition = "guardian-cant-act";
+  } else if (!pick) {
+    outcome = "hold";
+    condition = null;
+  } else if (autonomy === "watch") {
+    outcome = "hold";
+    condition = "agent-watch-only";
+    why = `Watch only · would ${pick.kind === "repay" ? `repay ${usd2(pick.usd)}` : `add ${pick.hbar.toFixed(2)} WHBAR`} to lift health ${h2(health)} → ${h2(pick.healthAfter)}`;
+  } else if (autonomy === "ask") {
+    outcome = "asked";
+  }
+  const action =
+    outcome === "blocked" || !pick ? "hold" : pick.kind === "repay" ? "guardian_repay" : "guardian_top_up";
+
+  const decided = await live.log.decide({
+    outcome,
+    action,
+    market: "HBAR/USDC loan · Morpho",
+    size: pick && action !== "hold" ? pick.usd.toFixed(2) : null,
+    px: position.usdPerHbar.toFixed(6),
+    why,
+    checks,
+    feeds,
+    inputs: {
+      guard,
+      position: positionView(position),
+      holdings: {
+        usdcHeld: read.usdcHeld,
+        usdcAllowed: read.usdcAllowed,
+        whbarHeld: read.whbarHeld,
+        whbarAllowed: read.whbarAllowed,
+      },
+      plan: { options: plan.options, pick: plan.pick, liquidatable: plan.liquidatable },
+      verdict,
+      condition,
+    },
+    model: thought ? (usages[0]?.usage.model ?? null) : null,
+    effort: thought ? (usages[0]?.usage.effort ?? null) : null,
+    mem: memHash,
+    news: newsHash,
+    chance: null,
+  });
+  await kit.finishDecision(row.id, decided.id, usages, null, null);
+  const verb =
+    outcome === "act"
+      ? pick?.kind === "repay"
+        ? "Repaying"
+        : "Topping up"
+      : outcome === "asked"
+        ? "Asked to act"
+        : outcome === "blocked"
+          ? "Blocked"
+          : "Held";
+  await kit.saw(row.id, decided.id, `${verb} at health ${h2(health)}: ${why}`.slice(0, 220));
+  if (outcome === "blocked") {
+    await kit.patch(row.id, { guardianBlocked: { atMs: nowMs, health } });
+    return;
+  }
+  await kit.patch(row.id, { guardianBlocked: null });
+  if (!pick || outcome === "hold") return;
+  const args = {
+    kind: pick.kind,
+    usdUnits: Math.floor(pick.usd * USDC).toString(),
+    whbarUnits: Math.floor(pick.hbar * WHBAR_UNITS).toString(),
+    healthBefore: health,
+    healthAfter: pick.healthAfter,
+  };
+  if (outcome === "asked") {
+    await kit.ask({
+      row,
+      decisionId: decided.id,
+      action: { ...args, kind: "guardian", option: args.kind },
+      summary:
+        pick.kind === "repay"
+          ? `repay ${usd2(pick.usd)} of your loan (health ${h2(health)} → ${h2(pick.healthAfter)})`
+          : `add ${pick.hbar.toFixed(2)} WHBAR to your loan (health ${h2(health)} → ${h2(pick.healthAfter)})`,
+      expiresMs: nowMs + GUARDIAN.askTtlS * 1000,
+    });
+    return;
+  }
+  await executeGuardian(kit, live, decided, args);
+}
+
+/** `repayFor` or `topUpFor` on MorphoGuardian from the agent's account, then its execution record. */
+export async function executeGuardian(
+  kit: JobKit,
+  live: JobLive,
+  decided: Decided,
+  a: { kind: "repay" | "top_up"; usdUnits: string; whbarUnits: string },
+): Promise<void> {
+  const market = borrowOn(kit.network);
+  if (!market?.guardian) throw new Error(`No guardian contract on ${kit.network}`);
+  const owner = live.row.ownerEvm as Hex;
+  const data =
+    a.kind === "repay"
+      ? encodeFunctionData({
+          abi: morphoGuardianAbi,
+          functionName: "repayFor",
+          args: [owner, BigInt(a.usdUnits), BigInt(decided.sequence)],
+        })
+      : encodeFunctionData({
+          abi: morphoGuardianAbi,
+          functionName: "topUpFor",
+          args: [owner, BigInt(a.whbarUnits), BigInt(decided.sequence)],
+        });
+  const sent = await sendAs(
+    kit,
+    live,
+    decided,
+    { id: market.guardian.id, address: market.guardian.address },
+    morphoGuardianAbi as Abi,
+    data,
+  );
+  const repaid = sent.logs.find((l) => l.eventName === "Repaid");
+  const topped = sent.logs.find((l) => l.eventName === "ToppedUp");
+  const healthOfBps = (v: unknown) => (Number(v) / HEALTH_BPS).toFixed(2);
+  const fill = repaid
+    ? `Repaid ${usd2(Number(repaid.args.assets) / USDC)} · health ${healthOfBps(repaid.args.healthBeforeBps)} → ${healthOfBps(repaid.args.healthAfterBps)}`
+    : topped
+      ? `Added ${(Number(topped.args.whbar) / WHBAR_UNITS).toFixed(2)} WHBAR (${usd2(Number(topped.args.usdValue) / USDC)}) · health ${healthOfBps(topped.args.healthBeforeBps)} → ${healthOfBps(topped.args.healthAfterBps)}`
+      : `refused: ${sent.error}`;
+  await live.log.executed(decided, {
+    status: sent.ok ? "done" : "refused",
+    tx: sent.hash,
+    fee: sent.fee,
+    fill,
+  });
+  const [guard, position] = await Promise.all([
+    readGuard(kit.network, owner),
+    readBorrowPosition(kit.network, owner),
+  ]);
+  await kit.patch(live.row.id, {
+    guardianGuard: guard ? { ...guard, live: guardLive(guard) } : null,
+    guardianPosition: position ? positionView(position) : null,
+  });
+}
+
+/** Whether an owner's yes to a guardian ask still holds: the guard is this agent's and health is still under. */
+export async function guardianStillNeeded(
+  network: Network,
+  row: AgentRow,
+): Promise<{ ok: boolean; reason: string }> {
+  const owner = row.ownerEvm as Hex;
+  const [guard, position] = await Promise.all([
+    readGuard(network, owner),
+    readBorrowPosition(network, owner),
+  ]);
+  if (!guard || guard.agent.toLowerCase() !== (row.evmAddress ?? "").toLowerCase() || !guardLive(guard))
+    return { ok: false, reason: "the guard ended on Hedera" };
+  if (!position || position.health === null) return { ok: false, reason: "the loan owes nothing now" };
+  if (position.health >= guard.trigger)
+    return { ok: false, reason: `health recovered to ${h2(position.health)}, above the trigger` };
+  return { ok: true, reason: "" };
+}
+
 /** How far the brain may widen the owner's distances: up to 3%, never past the widest distance allowed. */
 function widenRoom(inputs: OrderInputs): number {
   return Math.max(
@@ -805,17 +1210,105 @@ function widenRoom(inputs: OrderInputs): number {
 }
 
 /**
- * The Create agent test read for Smart DCA and the Order manager: the rule and the model once on live prices, the
- * 7-day candles and the owner's news sources, with the draft's own sizes and distances. Nothing is written or sent.
+ * The Create agent test read for Smart DCA, the Order manager and the Liquidation guardian: the rule and the model
+ * once on live prices, the 7-day candles and the owner's news sources, with the draft's own sizes, distances or terms
+ * (the guardian's on the owner's own loan, at 1% under its trigger price). Nothing is written or sent.
  */
 export async function testJobRead(
   db: Db,
   network: Network,
   draft: AgentDraft,
+  owner: EntityId,
 ): Promise<{ result: Record<string, unknown>; costUsd: number }> {
+  const nowMs = Date.now();
+  if (draft.kind === "liquidation_guardian" && draft.guardian) {
+    // The owner's loan as it stands, then what the guardian would do if HBAR fell to 1% under its trigger price.
+    const ownerEvm = (await accountInfo(network, owner))?.evmAddress;
+    const read = ownerEvm ? await guardianRead(network, ownerEvm, owner) : null;
+    if (!read) throw new Error("The borrow market's guardian isn't on this network yet");
+    const position = read.position;
+    if (!position || position.health === null)
+      return {
+        costUsd: 0,
+        result: {
+          job: "liquidation_guardian",
+          atMs: nowMs,
+          position: null,
+          condition: "guardian-no-position",
+        },
+      };
+    const terms = draft.guardian;
+    // The HBAR price at which health equals the trigger, and the scenario just under it.
+    const triggerPrice = (position.debtUsd * terms.trigger) / (position.collateralHbar * read.lltv);
+    const scenarioPrice = triggerPrice * 0.99;
+    const scenarioHealth = healthOf(position.collateralHbar, position.debtUsd, scenarioPrice, read.lltv);
+    const wraps = terms.source === "repay" ? 0 : terms.hbarForTopUps;
+    const plan = planGuardian(
+      {
+        trigger: terms.trigger,
+        target: terms.target,
+        perActionUsd: draft.limits.perTradeUsd,
+        budgetLeftUsd: draft.limits.budgetUsd,
+        source: terms.source,
+      },
+      {
+        collateralHbar: position.collateralHbar,
+        debtUsd: position.debtUsd,
+        health: scenarioHealth,
+        usdPerHbar: scenarioPrice,
+        lltv: read.lltv,
+        // At publish the owner signs these allowances up to the budget, and wraps the HBAR they chose.
+        usdcHeld: read.usdcHeld,
+        usdcAllowed: terms.source === "collateral" ? 0 : draft.limits.budgetUsd,
+        whbarHeld: read.whbarHeld + wraps,
+        whbarAllowed: terms.source === "repay" ? 0 : read.whbarHeld + wraps,
+      },
+    );
+    const [stats, headlines] = await Promise.all([
+      hbarStats(SMART_DCA.averageDays, nowMs),
+      hbarHeadlines(db, nowMs, draft.inputs.sources),
+    ]);
+    const base = {
+      job: "liquidation_guardian",
+      atMs: nowMs,
+      position: positionView(position),
+      holdings: { usdcHeld: read.usdcHeld, whbarHeld: read.whbarHeld, wraps },
+      triggerPrice,
+      scenario: { price: scenarioPrice, health: scenarioHealth },
+      plan: { options: plan.options, pick: plan.pick, why: plan.why, condition: plan.condition },
+      stats,
+      headlines,
+    };
+    if (!plan.pick) return { costUsd: 0, result: { ...base, verdict: null } };
+    const made = await decideGuardian(
+      {
+        name: draft.name,
+        persona: draft.persona,
+        instructions: draft.instructions,
+        oraclePrice: scenarioPrice,
+        poolPrice: scenarioPrice,
+        gapBps: 0,
+        stats,
+        headlines,
+        knows: [],
+        learned: [],
+        saw: [],
+        nowMs,
+      },
+      {
+        health: scenarioHealth,
+        collateralHbar: position.collateralHbar,
+        debtUsd: position.debtUsd,
+        trigger: terms.trigger,
+        target: terms.target,
+      },
+      plan.options,
+      plan.pick.kind,
+    );
+    return { costUsd: made.usage.costUsd, result: { ...base, verdict: made.verdict, usage: made.usage } };
+  }
   const jobs = jobsOf(network);
   if (!jobs) throw new Error("The DCA and order contracts aren't on this network yet");
-  const nowMs = Date.now();
   const [prices, stats, headlines] = await Promise.all([
     jobPrices(network, jobs),
     hbarStats(SMART_DCA.averageDays, nowMs),

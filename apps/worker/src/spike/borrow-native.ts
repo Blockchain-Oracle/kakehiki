@@ -18,14 +18,14 @@ import {
   TokenId,
   type TransactionResponse,
 } from "@hiero-ledger/sdk";
-import { BORROW, entityIdToEvmAddress, morphoAbi, NETWORK_CONFIG } from "@kakehiki/core";
+import { BORROW, type EntityId, entityIdToEvmAddress, morphoAbi, NETWORK_CONFIG } from "@kakehiki/core";
 import { readBorrowPosition, tokenRelationship } from "@kakehiki/hedera";
 import { encodeFunctionData, type Hex, hexToBytes } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 const hbar = Number(process.argv[2]);
 const usd = Number(process.argv[3] ?? "0");
-const id = process.env.KAKEHIKI_HOUSE_TESTNET_ACCOUNT;
+const id = process.env.KAKEHIKI_HOUSE_TESTNET_ACCOUNT as EntityId | undefined;
 const rawKey = process.env.KAKEHIKI_HOUSE_TESTNET_KEY;
 const market = BORROW.testnet;
 if (!(hbar >= 0) || !id || !rawKey || !market)
