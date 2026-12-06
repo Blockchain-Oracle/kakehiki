@@ -2,8 +2,8 @@
 context/
 .firecrawl/
 refs/
-AGENTS.md
-CLAUDE.md
+/AGENTS.md
+/CLAUDE.md
 .claude/
 
 # Secrets never live in the repo
