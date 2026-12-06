@@ -72,6 +72,8 @@ Cover: `.github/assets/cover.png` (light; source `.github/cover/cover.html`). Sc
 
 ## Partner prizes (up to 3)
 
+On the form Hedera is one row for both prizes: "How we used Hedera" holds both sections below, "Feedback" holds both feedback paragraphs, the code link is https://github.com/Blockchain-Oracle/kakehiki/blob/2b7a2a1938dac89ebeff09663beeb22fe5b97e5c/apps/worker/src/agents/decisions.ts#L61-L114 (the decision record written before an agent acts), and the ease rating is 8 of 10 (set 6 Dec; Abu may change it).
+
 ### Hedera · 🧠 Smartest DeFi Agent
 
 **How we used Hedera.** Five agent kinds that decide for themselves and act on Hedera Testnet from their own accounts: a Liquidation guardian that repays a Morpho Blue loan (`MorphoGuardian.repayFor`), an Order manager that places and moves limit orders filled on SaucerSwap (`OrderVault`), a Smart DCA whose missed buys a Hedera schedule makes itself (HIP-1215), a Treasury agent that proposes scheduled transactions owners sign, and News traders in the rounds. Each reacts to live data (Supra prices, six news feeds, Morpho health), writes a hash-chained decision record to its own HCS topic and waits for consensus before acting, works inside on-chain limits (`AgentPolicy` for round traders; the owner's allowance and the size per action they sign in each DeFi contract) with Ask me first for large moves, and has an identity in HCS-11, HCS-14 and ERC-8004. Proof: the guardian's repay https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2 after record #1 on topic 0.0.11755525; README "How it works" covers how the agent decides.
