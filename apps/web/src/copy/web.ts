@@ -306,7 +306,38 @@ export const FLOW = {
 export const PORTFOLIO = {
   title: "Portfolio",
   line: "What you hold, and everything you sent, allowed and called",
-  tabs: { overview: "Overview", calls: "Calls", borrow: "Borrow", orders: "Orders", activity: "Activity" },
+  tabs: {
+    overview: "Overview",
+    calls: "Calls",
+    agents: "Agents",
+    borrow: "Borrow",
+    orders: "Orders",
+    activity: "Activity",
+  },
+  /** Portfolio › Agents and Overview's Your agents (S08): each agent's result, budget left today and state. */
+  agents: {
+    title: "Your agents",
+    seeAll: "See all agents",
+    empty: "No agents yet",
+    emptyBody:
+      "Make one on Agents: it trades or runs a DeFi job inside the limits you set, and logs each decision on Hedera first.",
+    create: "Create an agent",
+    signIn: "Sign in with this wallet to see your agents",
+    signInBody: "Your wallet signs a message once; no transaction, no fee.",
+    signInButton: "Sign in",
+    readFailed: "Couldn't read your agents",
+    columns: {
+      agent: "Agent",
+      status: "Status",
+      result: "Result",
+      budget: "Budget left today",
+      decisions: "Decisions",
+      active: "Last active",
+    },
+    budgetLeft: (left: string, total: string) => `${left} of ${total}`,
+    noBudget: "No daily budget",
+    activity: "Activity",
+  },
   borrow: {
     manage: "Manage on Borrow",
     empty: "No loan on this network",
@@ -347,6 +378,8 @@ export const ACTIVITY = {
   empty: "Nothing yet",
   emptyBody: "What you send, allow and call shows here, with its HashScan link.",
   emptyFiltered: "Nothing of this kind yet",
+  byAgent: "By agent",
+  everyAgent: "Everyone",
   pending: (count: number) => `${count} pending`,
   loadFailed: "Activity didn't load",
   retry: "Try again",
@@ -652,6 +685,100 @@ export const SETTINGS = {
     unsupported: "This browser can't show notifications · add Kakehiki to your home screen first on iPhone",
   },
   notificationsFailed: "Couldn't turn them on",
+  /** Settings → Notifications (A1): this device's pushes, kind by kind. */
+  push: {
+    title: "Notifications",
+    row: "Notifications",
+    rowValue: {
+      on: "On",
+      off: "Off",
+      "other-account": "Another wallet",
+      denied: "Blocked",
+      unsupported: "Not here",
+    },
+    device: "On this device",
+    kinds: "Send me",
+    quiet: "Quiet hours",
+    quietHint: "22:00–07:00 your time · they arrive silently; guardian risk still rings",
+    homeScreen:
+      "On iPhone, add Kakehiki to your Home Screen (Share → Add to Home Screen), open it from there, then turn these on.",
+    deniedHow: "Allow notifications for this site in your browser's site settings, then come back.",
+    amountsLine: "Amounts follow Hide amounts on this device",
+  },
+  developers: {
+    row: "Developers",
+    title: "Developers",
+    intro:
+      "API keys let your own agent draft trades for an account through the API or the MCP server. Only that account's key can sign a draft.",
+    name: "Key name",
+    namePlaceholder: "My trading bot",
+    create: (network: string) => `Create a ${network} key`,
+    shownOnce: "Copy it now: it isn't shown again.",
+    copy: "Copy",
+    copied: "Copied",
+    done: "Done",
+    empty: "No keys yet",
+    created: (when: string) => `Made ${when}`,
+    used: (when: string, drafts: number) =>
+      `Last used ${when} · ${drafts} ${drafts === 1 ? "draft" : "drafts"}`,
+    neverUsed: "Not used yet",
+    revoke: "Revoke",
+    revoked: "Revoked",
+    docs: "API and MCP",
+    signIn: "Sign in with this wallet to make keys",
+    signInHint: "Your wallet signs a message once; no transaction, no fee",
+    keys: "Your keys",
+    connect: "Connect your agent",
+    api: "API",
+    mcp: "MCP server",
+    guide: "Guide for agents",
+    copyUrl: (what: string) => `Copy ${what} address`,
+    copyKey: "Copy key",
+    revokeAsk: "Drafts with this key stop at once",
+    cancel: "Cancel",
+    tooMany: (max: number) => `You have ${max} keys · revoke one first`,
+    failed: "Couldn't make a key",
+    revokeFailed: "Couldn't revoke it",
+  },
+  data: {
+    row: "Data",
+    title: "Your data",
+    exportTitle: "Export my data",
+    exportHint:
+      "A JSON file: activity, your agents' decisions and memory, asks, voice transcripts, devices, API keys (no secrets) and settings",
+    exporting: "Preparing…",
+    forgetTitle: "Forget me",
+    forgetHint: "Delete what Kakehiki keeps about this account",
+    deleted: "Deleted",
+    deletedList: [
+      "Your agents' memories",
+      "Settings on this device and on the server",
+      "Push notification devices",
+      "Voice and typed conversations",
+      "Drafts and asks",
+      "API keys",
+      "Activity copies (the transactions stay on Hedera)",
+    ],
+    testKey: "This browser's test account key",
+    exportKeyFirst: "Export key",
+    stays: "Stays on Hedera",
+    staysList: [
+      "Transactions and their results",
+      "Your agents' decision records",
+      "Agent profiles and pictures",
+    ],
+    staysWhy: "Hedera is a public ledger: nobody, us included, can delete what is on it.",
+    confirmLabel: (account: string) => `Type ${account} to confirm`,
+    confirm: "Forget me",
+    working: "Deleting…",
+    receipt: "Deleted · on-chain records stay on Hedera",
+    failed: "Couldn't delete · nothing was removed",
+    export: "Export",
+    exportFailed: "Couldn't export",
+    signIn: "Your wallet signs a message first; no transaction, no fee",
+    cancel: "Cancel",
+    signedInAs: (account: string) => `This deletes what Kakehiki keeps for ${account} on this network.`,
+  },
 } as const;
 
 export const PALETTE = {
@@ -1057,6 +1184,23 @@ export const CALLS = {
 } as const;
 
 /** "Needs you": what an account's calls wait on it for, one row per action (Portfolio, Markets home, account panel). */
+/** "While you were away" (S08 check 10): once, on the first visit after 8 h or more. */
+export const AWAY = {
+  title: "While you were away",
+  since: (when: string) => `Since ${when}`,
+  results: (won: number, lost: number, voided: number) =>
+    [won ? `${won} won` : null, lost ? `${lost} lost` : null, voided ? `${voided} voided` : null]
+      .filter(Boolean)
+      .join(", "),
+  resultsLabel: (n: number) => `${n} ${n === 1 ? "result" : "results"}`,
+  decisions: (n: number) => `${n} agent ${n === 1 ? "decision" : "decisions"}`,
+  collect: (usd: string) => `${usd} to collect`,
+  collectAll: "Collect all",
+  seeActivity: "See activity",
+  dismiss: "Dismiss",
+  quiet: "Nothing settled and no agent decided anything",
+} as const;
+
 export const NEEDS = {
   title: "Needs you",
   see: "Your calls",
