@@ -8,7 +8,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const CONTRACTS = ["RoundBook", "PriceGate", "HouseVault", "AgentPolicy"] as const;
+const CONTRACTS = [
+  "RoundBook",
+  "PriceGate",
+  "HouseVault",
+  "AgentPolicy",
+  "DcaScheduler",
+  "OrderVault",
+] as const;
 const OUT = fileURLToPath(new URL("../out", import.meta.url));
 const TARGET = fileURLToPath(new URL("../../core/src/abis.ts", import.meta.url));
 
