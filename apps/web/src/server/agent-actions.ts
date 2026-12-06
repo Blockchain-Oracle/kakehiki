@@ -13,6 +13,7 @@ import {
   JOBS,
   NETWORK_CONFIG,
   type Network,
+  TEST_READS_PER_DAY,
 } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
 import {
@@ -611,9 +612,6 @@ export async function answerAsk(
   return { state: updated[0]?.state ?? "answered" };
 }
 
-/** Test reads one owner may ask for in a day (each is a real model call). */
-const TEST_READS_PER_OWNER_PER_DAY = 25;
-
 const testReadSchema = z.object({
   net: z.enum(["testnet", "mainnet"]),
   owner: z.string().regex(/^0\.0\.\d+$/),
@@ -637,7 +635,7 @@ export async function queueTestRead(input: unknown): Promise<{ id: string } | Re
         sql`${schema.agentTestReads.createdAt} > now() - interval '1 day'`,
       ),
     );
-  if ((today?.n ?? 0) >= TEST_READS_PER_OWNER_PER_DAY) return refuse("agent-brain-budget", 429);
+  if ((today?.n ?? 0) >= TEST_READS_PER_DAY) return refuse("agent-brain-budget", 429);
   const [row] = await db()
     .insert(schema.agentTestReads)
     .values({ net, owner: owner.accountId, draft: draft as Record<string, unknown>, state: "waiting" })

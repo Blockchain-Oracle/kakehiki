@@ -8,6 +8,7 @@ import {
   type Autonomy,
   GUARDIAN_FLOAT,
   hoursToNextUtcDay,
+  TEST_READS_PER_DAY,
 } from "@kakehiki/core";
 
 export const KIND: Record<AgentKind | "house", { name: string; line: string }> = {
@@ -319,6 +320,7 @@ export const CREATE = {
     title: "Run it once on live data",
     body: "It reads the prices and headlines right now and says what it would do. Nothing is sent and nothing is written to Hedera.",
     run: "Run a test read",
+    needsOwner: `Connect a wallet or start a test account to run it: each test read is a real model call, up to ${TEST_READS_PER_DAY} a day each.`,
     again: "Run again",
     waiting: "Queued",
     running: "Reading prices and headlines…",

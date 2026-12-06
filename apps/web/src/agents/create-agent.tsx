@@ -1161,7 +1161,7 @@ function TestStep({ net, draft, ownerId }: { net: Network; draft: AgentDraft; ow
           {readId ? CREATE.test.again : CREATE.test.run}
         </Button>
       </div>
-      {!ownerId ? <p className="text-body-3 text-neutral2">{CREATE.signIn.title}</p> : null}
+      {!ownerId ? <p className="text-body-3 text-neutral2">{CREATE.test.needsOwner}</p> : null}
       {busy ? (
         <p role="status" className="text-body-3 text-neutral2">
           {state === "waiting" ? CREATE.test.waiting : CREATE.test.running}

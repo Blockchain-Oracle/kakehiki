@@ -121,6 +121,9 @@ export const GUARDIAN_FLOAT = {
   perRescueHbar: 0.35,
 } as const;
 
+/** Test reads one owner may ask for in a day: each is a real model call on live data, with nothing sent. */
+export const TEST_READS_PER_DAY = 25;
+
 /** The HBAR float an agent of this kind starts with and is topped up to. */
 export function floatOf(kind: string): {
   startHbar: number;
