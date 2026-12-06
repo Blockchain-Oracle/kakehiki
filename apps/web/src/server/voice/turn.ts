@@ -151,7 +151,9 @@ async function ownTarget(named: string | null, ctx: TurnContext): Promise<AgentR
   if ("none" in target) return reply(V.said.noAgents, { none: true });
   const row = target.agent;
   if (row.isHouse || !ctx.who.owners.some((o) => o.net === row.net && o.accountId === row.ownerAccount))
-    return reply(V.said.notYours(row.name), { refused: "not-owner", agentId: row.id });
+    return row.ownerAccount === ctx.who.reader?.accountId && !row.isHouse
+      ? reply(HOME.refused["sign-in-needed"] ?? "", { refused: "sign-in-needed", agentId: row.id })
+      : reply(V.said.notYours(row.name), { refused: "not-owner", agentId: row.id });
   return row;
 }
 
@@ -194,7 +196,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
     if (net === "mainnet") return reply(V.said.alreadyMainnet, { act: "mainnet", already: true });
     return withCard(card("mainnet", net, V.cards.mainnet, null, { type: "network", net: "mainnet" }));
   }
-  if (!ctx.who.account) {
+  if (!ctx.who.reader) {
     const c = condition("no-account", net);
     return reply(
       c.copy.replace(/ · /g, ". "),
@@ -207,7 +209,9 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
       const asset: Asset | null = w.asset;
       const cadence: Cadence = w.cadence ?? "5m";
       const missing = !asset || !w.side || !w.usd;
-      const href = `/markets/${(asset ?? "BTC").toLowerCase()}/${cadence}?${query({ side: w.side, usd: w.usd })}`;
+      const href = asset
+        ? `/markets/${asset.toLowerCase()}/${cadence}?${query({ side: w.side, usd: w.usd })}`
+        : `/markets?${query({ cadence })}`;
       return withCard(
         card(
           "call",
@@ -252,7 +256,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
           return withCard(
             card("budget", net, V.cards.budget(row.name, w.usd), V.cards.signs, {
               type: "go",
-              href: `${home}?${query({ do: "budget", usd: w.usd })}`,
+              href: `${home}?${query({ tab: "rules", do: "budget", usd: w.usd })}`,
             }),
           );
         case "autonomy":
@@ -304,8 +308,8 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
 
 /** Waiting proposals in the person's treasuries that their account hasn't signed, newest first. */
 async function waitingForMe(who: VoiceWho) {
-  if (!who.account) return [];
-  const account = who.account.accountId;
+  if (!who.reader) return [];
+  const account = who.reader.accountId;
   const rows = await db()
     .select({ p: schema.treasuryProposals, t: schema.treasuries })
     .from(schema.treasuryProposals)

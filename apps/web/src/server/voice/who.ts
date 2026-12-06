@@ -1,5 +1,6 @@
 import { type EntityId, type Network, VOICE } from "@kakehiki/core";
 import { schema, testAccountByAccountId } from "@kakehiki/db";
+import { accountInfo } from "@kakehiki/hedera";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { db } from "../db";
 import { ipHash } from "../requester";
@@ -10,8 +11,13 @@ export interface VoiceWho {
   net: Network;
   /** Every account this browser has proven (the sideband answers outside a request, so they're kept here). */
   owners: Owner[];
-  /** The account the page has active on this network, when the browser has proven it. */
+  /** The account the page has active on this network, when the browser has proven it: writes and agent control. */
   account: Owner | null;
+  /**
+   * The account voice reads public facts for (balance, calls, a loan): the proven one, or the page's active account
+   * before it signs in, since the mirror shows anyone those.
+   */
+  reader: Owner | null;
   who: "wallet" | "test" | "visitor";
   ipHash: string;
 }
@@ -28,7 +34,12 @@ export async function whoIsTalking(
     const test = await testAccountByAccountId(db(), net, active.accountId as EntityId).catch(() => null);
     who = test ? "test" : "wallet";
   }
-  return { net, owners: proven, account: active, who, ipHash: ipHash(request) };
+  let reader: Owner | null = active;
+  if (!reader && account && /^0\.0\.\d+$/.test(account)) {
+    const info = await accountInfo(net, account as EntityId).catch(() => null);
+    if (info) reader = { net, accountId: account as EntityId, evmAddress: info.evmAddress };
+  }
+  return { net, owners: proven, account: active, reader, who, ipHash: ipHash(request) };
 }
 
 /**

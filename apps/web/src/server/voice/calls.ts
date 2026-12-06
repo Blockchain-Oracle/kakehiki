@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ChatTurn } from "@kakehiki/agents/talk";
-import { readbackMismatch, VOICE, type VoiceName } from "@kakehiki/core";
+import { type Network, readbackMismatch, VOICE, type VoiceName } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
 import { eq, sql } from "drizzle-orm";
 import OpenAI from "openai";
@@ -436,9 +436,24 @@ export function nudge(call: LiveCall): void {
   call.askedStillThere = false;
 }
 
-export function setPage(call: LiveCall, onScreen: string | null, hideAmounts: boolean): void {
-  call.onScreen = onScreen;
-  call.hideAmounts = hideAmounts;
+/**
+ * The page moved: the agent on screen and Hide amounts follow it, and so do the network and account (only to an
+ * account this browser proved when the call started; anything else reads as a visitor's).
+ */
+export function setPage(
+  call: LiveCall,
+  page: { onScreen: string | null; hideAmounts: boolean; net: Network; account: string | null },
+): void {
+  call.onScreen = page.onScreen;
+  call.hideAmounts = page.hideAmounts;
+  const proven = call.who.owners.find((o) => o.net === page.net && o.accountId === page.account) ?? null;
+  const sameReader = call.who.reader?.net === page.net && call.who.reader?.accountId === page.account;
+  call.who = {
+    ...call.who,
+    net: page.net,
+    account: proven,
+    reader: proven ?? (sameReader ? call.who.reader : null),
+  };
 }
 
 /** A card's outcome from the page (Confirm ran, or it was dismissed): kept, and said once when the call is live. */

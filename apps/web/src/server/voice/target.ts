@@ -11,7 +11,7 @@ export async function talkableAgents(who: VoiceWho): Promise<AgentRow[]> {
     .select()
     .from(schema.agents)
     .where(and(eq(schema.agents.net, who.net), isNull(schema.agents.deletedAt)));
-  return rows.filter((r) => r.isHouse || (who.account !== null && r.ownerAccount === who.account.accountId));
+  return rows.filter((r) => r.isHouse || (who.reader !== null && r.ownerAccount === who.reader.accountId));
 }
 
 export type Target = { agent: AgentRow } | { ask: string } | { none: true };

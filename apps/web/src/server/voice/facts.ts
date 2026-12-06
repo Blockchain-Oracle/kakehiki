@@ -68,9 +68,9 @@ function ago(ms: number, nowMs: number): string {
 
 /** The account's EVM alias and long-zero address, lowercase: an account can sign as either. */
 function addressesOf(who: VoiceWho): string[] {
-  if (!who.account) return [];
-  const out = [entityIdToEvmAddress(who.account.accountId as EntityId).toLowerCase()];
-  if (who.account.evmAddress) out.push(who.account.evmAddress.toLowerCase());
+  if (!who.reader) return [];
+  const out = [entityIdToEvmAddress(who.reader.accountId as EntityId).toLowerCase()];
+  if (who.reader.evmAddress) out.push(who.reader.evmAddress.toLowerCase());
   return [...new Set(out)];
 }
 
@@ -100,10 +100,10 @@ export async function answerFact(
       });
     }
     case "balance": {
-      if (!who.account) return refusal("no-account", net);
+      if (!who.reader) return refusal("no-account", net);
       if (opts.hideAmounts) return answer(`${HIDDEN_SAY}.`, { fact: "balance", hidden: true });
       const [b, hbar] = await Promise.all([
-        walletBalances(net, who.account.accountId as EntityId),
+        walletBalances(net, who.reader.accountId as EntityId),
         priceNow(net, "HBAR"),
       ]);
       if (!b) return refusal("account-not-created", net);
@@ -116,7 +116,7 @@ export async function answerFact(
       );
     }
     case "positions": {
-      if (!who.account) return refusal("no-account", net);
+      if (!who.reader) return refusal("no-account", net);
       const version = currentDeployment(net)?.version;
       if (!version)
         return answer(`Rounds aren't open${NET_WORD[net]} yet.`, { fact: "positions", none: true });
@@ -149,9 +149,8 @@ export async function answerFact(
       });
     }
     case "guardian": {
-      if (!who.account) return refusal("no-account", net);
-      const owner = (who.account.evmAddress ??
-        entityIdToEvmAddress(who.account.accountId as EntityId)) as Hex;
+      if (!who.reader) return refusal("no-account", net);
+      const owner = (who.reader.evmAddress ?? entityIdToEvmAddress(who.reader.accountId as EntityId)) as Hex;
       const view = await readBorrow(net, owner, nowMs);
       if (!view.position || (view.position.debtUsd <= 0 && view.position.collateralHbar <= 0))
         return refusal("guardian-no-position", net);
@@ -180,7 +179,7 @@ export async function answerFact(
       const target = chooseTarget(fact.agent, opts.onScreen, agents);
       if ("ask" in target) return answer(target.ask, { fact: fact.kind, asked: true });
       if ("none" in target)
-        return who.account
+        return who.reader
           ? answer("You have no agents yet. Make one from Agents.", { fact: fact.kind, none: true })
           : refusal("no-account", net);
       const row = target.agent;

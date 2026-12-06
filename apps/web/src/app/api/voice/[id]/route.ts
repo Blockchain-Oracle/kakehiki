@@ -5,7 +5,16 @@ import { calls, cardOutcome, endCall, interrupt, nudge, setPage, tokenOk } from 
 const noStore = { "Cache-Control": "no-store" };
 
 const bodySchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("page"), onScreen: z.string().uuid().nullable(), hideAmounts: z.boolean() }),
+  z.object({
+    action: z.literal("page"),
+    onScreen: z.string().uuid().nullable(),
+    hideAmounts: z.boolean(),
+    net: z.enum(["testnet", "mainnet"]),
+    account: z
+      .string()
+      .regex(/^0\.0\.\d+$/)
+      .nullable(),
+  }),
   z.object({ action: z.literal("nudge") }),
   z.object({ action: z.literal("end"), reason: z.enum(["hangup", "error", "network"]).default("hangup") }),
   z.object({ action: z.literal("alert") }),
@@ -37,7 +46,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/voice/[id]"
   const body = parsed.data;
   switch (body.action) {
     case "page":
-      setPage(call, body.onScreen, body.hideAmounts);
+      setPage(call, body);
       break;
     case "nudge":
       nudge(call);
