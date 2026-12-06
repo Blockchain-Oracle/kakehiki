@@ -2,12 +2,14 @@
 
 import { NETWORK_NAMES, type Network } from "@kakehiki/core";
 import { ArrowRight, Bot, ChevronRight, PlayCircle } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { useClock } from "@/clock/use-clock";
-import { DEMO, DEMO_FILM } from "@/copy/demo";
+import { DEMO } from "@/copy/demo";
 import { CONNECT } from "@/copy/web";
+import { clock, embedUrl, FILM, watchUrl } from "@/demo/film";
 import { Button, ButtonLink } from "@/kit/button";
 import { cn } from "@/kit/cn";
 import { HashscanLink } from "@/kit/hashscan-link";
@@ -22,75 +24,151 @@ import { chooseTestAccount } from "@/wallet/connect";
 import { useTestOffer } from "@/wallet/test-offer";
 
 /**
- * /demo: what to try first, then every feature as a section with its newest real transactions on Hedera, each
- * row one thing (a decision, a job, a round, a call) carrying every transaction it made. Agents' decisions and
- * their jobs lead, as the product's one line does. Reference: a catalog page of stacked sections, each a heading,
- * one line and a full-width table (DESIGN.md, Demo).
+ * /demo: the narrated demo first, then trying it yourself, then every feature as a section with its newest real
+ * transactions on Hedera, each row one thing (a decision, a job, a round, a call) carrying every transaction it made.
+ * Agents' decisions and their jobs lead, as the product's one line does. Reference: a catalog page of stacked
+ * sections, each a heading, one line and a full-width table (DESIGN.md, Demo).
  */
-export function DemoPage({ net, demo, nowMs }: { net: Network; demo: Demo | null; nowMs: number }) {
+export function DemoPage({
+  net,
+  demo,
+  nowMs,
+  film,
+}: {
+  net: Network;
+  demo: Demo | null;
+  nowMs: number;
+  /** The film's YouTube id when it can play in an embed; null shows the cover in its place. */
+  film: string | null;
+}) {
   return (
-    <div className="flex flex-col gap-10">
-      <header className="flex flex-col gap-4">
+    <div className="flex flex-col gap-12">
+      <header className="flex flex-col gap-3">
         <span className="text-button-3 text-accent1-ink">{DEMO.eyebrow}</span>
-        <h1 className="max-w-[760px] text-heading-2 text-neutral1">{DEMO.title}</h1>
-        <p className="max-w-[720px] text-body-1 text-neutral2">{DEMO.lead}</p>
+        <h1 className="max-w-[860px] text-heading-1 text-neutral1">{DEMO.headline}</h1>
+        <p className="max-w-[760px] text-body-1 text-neutral2">{DEMO.lead}</p>
+      </header>
+
+      <Film id={film} />
+
+      <section aria-labelledby="try-title" className="flex flex-col gap-4">
+        <h2 id="try-title" className="text-heading-2 text-neutral1">
+          {DEMO.tryTitle}
+        </h2>
         <TryIt />
         <TryFirst newestDecision={demo?.newestDecision ?? null} />
         <span className="inline-flex items-center gap-2 text-body-3 text-neutral2">
           <span aria-hidden className="size-2 rounded-full bg-success" />
           {DEMO.network(NETWORK_NAMES[net])}
         </span>
-      </header>
+      </section>
 
-      {DEMO_FILM ? (
-        <section aria-label={DEMO.film.title} className="flex flex-col gap-3">
-          <div className="aspect-video overflow-hidden rounded-20 border border-surface3 bg-surface2">
-            <iframe
-              src={DEMO_FILM.url}
-              title={DEMO.film.title}
-              className="size-full"
-              allow="fullscreen; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
-          <a
-            href={DEMO_FILM.transcript}
-            className="inline-flex items-center gap-1.5 text-button-3 text-accent1-ink"
-          >
-            <PlayCircle aria-hidden className="size-4" />
-            {DEMO.film.transcript}
-          </a>
-        </section>
-      ) : null}
-
-      {demo === null ? (
-        <NotDeployed net={net} />
-      ) : (
-        <>
-          {/* One scrolling row on a phone, so the first section is on the first screen; wrapped from md up. */}
-          <nav
-            aria-label={DEMO.jump}
-            className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_85%,transparent)] sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden"
-          >
+      <section aria-labelledby="catalog-title" className="flex flex-col gap-8">
+        <div className="flex flex-col gap-2">
+          <h2 id="catalog-title" className="max-w-[760px] text-heading-2 text-neutral1">
+            {DEMO.title}
+          </h2>
+          <p className="max-w-[720px] text-body-1 text-neutral2">{DEMO.catalogLead}</p>
+        </div>
+        {demo === null ? (
+          <NotDeployed net={net} />
+        ) : (
+          <>
+            {/* One scrolling row on a phone, so the first section is on the first screen; wrapped from md up. */}
+            <nav
+              aria-label={DEMO.jump}
+              className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_85%,transparent)] sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden"
+            >
+              {demo.sections.map((s) => (
+                <a
+                  key={s.id}
+                  href={`#${s.id}`}
+                  className="shrink-0 whitespace-nowrap rounded-full border border-surface3 px-3 py-1.5 text-button-4 text-neutral1 hover:bg-surface2"
+                >
+                  {DEMO.sections[s.id].title}
+                  {s.total ? (
+                    <span className="text-neutral2 tabular-nums"> · {s.total.toLocaleString("en-US")}</span>
+                  ) : null}
+                </a>
+              ))}
+            </nav>
             {demo.sections.map((s) => (
-              <a
-                key={s.id}
-                href={`#${s.id}`}
-                className="shrink-0 whitespace-nowrap rounded-full border border-surface3 px-3 py-1.5 text-button-4 text-neutral1 hover:bg-surface2"
-              >
-                {DEMO.sections[s.id].title}
-                {s.total ? (
-                  <span className="text-neutral2 tabular-nums"> · {s.total.toLocaleString("en-US")}</span>
-                ) : null}
-              </a>
+              <Section key={s.id} section={s} nowMs={nowMs} />
             ))}
-          </nav>
-          {demo.sections.map((s) => (
-            <Section key={s.id} section={s} nowMs={nowMs} />
-          ))}
-        </>
-      )}
+          </>
+        )}
+      </section>
     </div>
+  );
+}
+
+/**
+ * The narrated demo, through YouTube's no-cookie player; a chapter restarts it there. Until a video anyone can embed
+ * is set, the cover sits in the player's place with a line saying the film plays here.
+ */
+function Film({ id }: { id: string | null }) {
+  const [start, setStart] = useState<number | null>(null);
+  if (!id) {
+    return (
+      <section id="watch" aria-label={DEMO.film.title} className="scroll-mt-24">
+        <div className="relative aspect-video overflow-hidden rounded-20 border border-surface3 bg-surface2">
+          <Image
+            src="/demo/poster.png"
+            alt=""
+            fill
+            priority
+            sizes="(min-width: 1200px) 1152px, 100vw"
+            className="object-cover"
+          />
+          <span className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded-full bg-neutral1 px-4 py-2 text-body-3 text-surface1">
+            <PlayCircle aria-hidden className="size-4" />
+            {DEMO.film.waiting}
+          </span>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section id="watch" aria-label={DEMO.film.title} className="flex scroll-mt-24 flex-col gap-3">
+      <div className="aspect-video overflow-hidden rounded-20 border border-surface3 bg-black">
+        <iframe
+          key={start ?? "top"}
+          src={embedUrl(id, start)}
+          title={DEMO.film.title}
+          className="size-full"
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {FILM.length ? (
+          <span className="text-body-3 text-neutral2">{DEMO.film.length(FILM.length)}</span>
+        ) : null}
+        <a
+          href={watchUrl(id)}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 text-button-3 text-accent1-ink"
+        >
+          <PlayCircle aria-hidden className="size-4" />
+          {DEMO.film.watch}
+        </a>
+      </div>
+      {FILM.chapters.length ? (
+        <nav aria-label={DEMO.film.chapters} className="flex flex-wrap gap-2">
+          {FILM.chapters.map((c) => (
+            <button
+              key={c.at}
+              type="button"
+              onClick={() => setStart(c.at)}
+              className="rounded-full border border-surface3 px-3 py-1.5 text-button-4 text-neutral1 hover:bg-surface2"
+            >
+              <span className="text-neutral2 tabular-nums">{clock(c.at)}</span> {c.title}
+            </button>
+          ))}
+        </nav>
+      ) : null}
+    </section>
   );
 }
 
@@ -198,9 +276,9 @@ function Section({ section, nowMs }: { section: DemoSection; nowMs: number }) {
       className="flex scroll-mt-24 flex-col gap-3"
     >
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-        <h2 id={`${section.id}-title`} className="text-heading-3 text-neutral1">
+        <h3 id={`${section.id}-title`} className="text-heading-3 text-neutral1">
           {copy.title}
-        </h2>
+        </h3>
         {(section.total !== null && section.total > 0) || older ? (
           <span className="text-body-3 text-neutral2 tabular-nums">
             {[section.total ? DEMO.total(section.total) : null, older ? DEMO.older : null]
@@ -364,8 +442,9 @@ export function DemoSkeleton() {
         <span className="h-5 w-16 animate-pulse rounded-8 bg-skeleton" />
         <span className="h-10 w-full max-w-[600px] animate-pulse rounded-12 bg-skeleton" />
         <span className="h-6 w-full max-w-[620px] animate-pulse rounded-12 bg-skeleton" />
-        <span className="h-11 w-44 animate-pulse rounded-full bg-skeleton" />
       </div>
+      <span className="aspect-video w-full animate-pulse rounded-20 bg-skeleton" />
+      <span className="h-11 w-44 animate-pulse rounded-full bg-skeleton" />
       {[0, 1, 2].map((i) => (
         <div key={i} className="flex flex-col gap-3">
           <span className="h-7 w-64 animate-pulse rounded-12 bg-skeleton" />
