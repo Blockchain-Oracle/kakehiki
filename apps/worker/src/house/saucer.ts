@@ -137,6 +137,15 @@ export async function dryRunUsdcForHbar(
   usdcIn: bigint,
   minTinybarsOut: bigint,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { usdc, router } = contracts(network);
+  const allowance = await publicClient(network).readContract({
+    ...usdc,
+    functionName: "allowance",
+    args: [from, router.address],
+  });
+  // Without the router's allowance the simulation fails on the transfer, not on the pool: let the swap approve
+  // first (once, as a standing allowance); its own minimum still refuses a pool that can't pay.
+  if (allowance < usdcIn) return { ok: true };
   const call = usdcForHbarCall(network, from, usdcIn, minTinybarsOut);
   try {
     await publicClient(network).estimateContractGas({ ...call, account: from });
