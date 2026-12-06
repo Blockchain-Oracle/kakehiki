@@ -1,5 +1,6 @@
 "use client";
 
+import { NEWS_SOURCES } from "@kakehiki/core";
 import { Check as CheckIcon, ChevronLeft, ChevronRight, ExternalLink, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
@@ -219,7 +220,7 @@ function SawCard({ agent, saw }: { agent: AgentView; saw: Saw }) {
                 <ExternalLink aria-hidden className="ml-1 inline size-3" />
               </a>
               <span className="text-body-4 text-neutral3">
-                {h.source} · {clock.ago(h.publishedMs)}
+                {sourceName(h.source)} · {clock.ago(h.publishedMs)}
                 {used.has(h.id) ? <span className="text-accent1-ink"> · it relied on this</span> : null}
               </span>
             </li>
@@ -309,6 +310,18 @@ function ChecksCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
       ) : null}
     </Card>
   );
+}
+
+/** A headline's source in words: a built-in source by its name, an owner's feed by its host. */
+function sourceName(source: string): string {
+  if (source.startsWith("feed:")) {
+    try {
+      return new URL(source.slice(5)).host;
+    } catch {
+      return source.slice(5);
+    }
+  }
+  return NEWS_SOURCES.find((s) => s.id === source)?.name ?? source;
 }
 
 function DidCard({ agent, d }: { agent: AgentView; d: DecisionDetail }) {

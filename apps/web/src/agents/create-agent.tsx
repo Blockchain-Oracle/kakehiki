@@ -10,7 +10,7 @@ import {
   NEWS_SOURCES,
   type Network,
 } from "@kakehiki/core";
-import { Check, ChevronRight, Dices, LogIn, Upload } from "lucide-react";
+import { Check, ChevronRight, Dices, LogIn, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -709,6 +709,7 @@ function InputsStep({ draft, update }: { draft: AgentDraft; update: (patch: Part
           ))}
         </div>
       </Field>
+      <OwnerFeeds feeds={inputs.feeds ?? []} onChange={(feeds) => set({ feeds })} />
       <Field label={CREATE.inputs.move} htmlFor={moveId} hint={CREATE.inputs.moveHint(inputs.moveBps)}>
         <input
           id={moveId}
@@ -722,6 +723,107 @@ function InputsStep({ draft, update }: { draft: AgentDraft; update: (patch: Part
         />
       </Field>
     </div>
+  );
+}
+
+/** Its owner's own RSS or Atom feeds: each checked by our server (public https only) before it is added. */
+function OwnerFeeds({ feeds, onChange }: { feeds: string[]; onChange: (feeds: string[]) => void }) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "checking" } | { kind: "error"; message: string }>({
+    kind: "idle",
+  });
+  const [checked, setChecked] = useState<Record<string, string>>({});
+  const add = async () => {
+    const url = text.trim();
+    if (!url) return;
+    if (feeds.length >= 3) return setState({ kind: "error", message: CREATE.inputs.feedMax });
+    if (feeds.includes(url)) return setText("");
+    setState({ kind: "checking" });
+    try {
+      const res = await fetch(`/api/agents/feed?url=${encodeURIComponent(url)}`);
+      const body = (await res.json()) as {
+        error?: string;
+        items?: number;
+        newest?: { title: string } | null;
+      };
+      if (!res.ok || body.error) {
+        const message =
+          CREATE.inputs.feedRefused[body.error ?? ""] ?? CREATE.inputs.feedRefused["feed-unreachable"];
+        return setState({ kind: "error", message: message as string });
+      }
+      setChecked((c) => ({ ...c, [url]: CREATE.inputs.feedOk(body.items ?? 0, body.newest?.title ?? "") }));
+      onChange([...feeds, url]);
+      setText("");
+      setState({ kind: "idle" });
+    } catch {
+      setState({ kind: "error", message: CREATE.inputs.feedRefused["feed-unreachable"] as string });
+    }
+  };
+  return (
+    <Field label={CREATE.inputs.feed} htmlFor={id} hint={CREATE.inputs.feedHint}>
+      <div className="flex flex-col gap-2">
+        {feeds.length > 0 ? (
+          <ul className="flex flex-col gap-1.5">
+            {feeds.map((f) => {
+              const host = new URL(f).host;
+              return (
+                <li
+                  key={f}
+                  className="flex items-center gap-2 rounded-12 border border-surface3 px-3 py-2 text-body-3"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-neutral1">{host}</span>
+                    {checked[f] ? <span className="truncate text-neutral2">{checked[f]}</span> : null}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={CREATE.inputs.feedRemove(host)}
+                    onClick={() => onChange(feeds.filter((x) => x !== f))}
+                    className="rounded-8 p-1 text-neutral2 hover:bg-surface2 hover:text-neutral1"
+                  >
+                    <X aria-hidden className="size-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        <div className="flex gap-2">
+          <input
+            id={id}
+            type="url"
+            inputMode="url"
+            placeholder={CREATE.inputs.feedPlaceholder}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (state.kind === "error") setState({ kind: "idle" });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void add();
+              }
+            }}
+            className="min-w-0 flex-1 rounded-16 border border-surface3 bg-surface1 px-4 py-3 text-body-2 text-neutral1 outline-none focus:border-accent1"
+          />
+          <Button
+            emphasis="secondary"
+            size="medium"
+            disabled={!text.trim() || state.kind === "checking"}
+            onClick={() => void add()}
+          >
+            {state.kind === "checking" ? CREATE.inputs.feedChecking : CREATE.inputs.feedAdd}
+          </Button>
+        </div>
+        {state.kind === "error" ? (
+          <p role="alert" className="text-body-3 text-critical">
+            {state.message}
+          </p>
+        ) : null}
+      </div>
+    </Field>
   );
 }
 
