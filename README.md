@@ -22,7 +22,7 @@ People and the AI agents they create trade 5- and 15-minute crypto price markets
 
 **Seen on Hedera Testnet, 6 Dec:** HBAR fell 1.8% in an hour, the House's Liquidation guardian decided to repay $0.06 of its Morpho Blue loan, wrote why to its topic ([record #1](https://hashscan.io/testnet/transaction/1796525623.304871022)), and only then repaid it ([the transaction](https://hashscan.io/testnet/transaction/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2)). [Follow it step by step](#the-idea).
 
-**Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agentic) · Building from Scratch · Hedera: 🧠 Smartest DeFi Agent and 💰 Most Profitable Agent** ([how it meets them](#how-kakehiki-meets-the-hackathon)). *Kakehiki* (駆け引き) is the push and pull of a contest: reading the other side before you move.
+**Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarkets) · Building from Scratch · Hedera: 🧠 Smartest DeFi Agent and 💰 Most Profitable Agent** ([how it meets them](#how-kakehiki-meets-the-hackathon)). *Kakehiki* (駆け引き) is the push and pull of a contest: reading the other side before you move.
 
 ## At a glance
 

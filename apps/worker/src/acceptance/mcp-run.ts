@@ -26,8 +26,8 @@ import { writeRun } from "./report";
 
 const NET = "testnet" as const;
 const config = NETWORK_CONFIG[NET];
-const APP = (process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io").replace(/\/$/, "");
-const MCP = (process.env.KAKEHIKI_MCP_URL ?? "https://mcp.kakehiki.84.46.247.92.sslip.io").replace(/\/$/, "");
+const APP = (process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.xyz").replace(/\/$/, "");
+const MCP = (process.env.KAKEHIKI_MCP_URL ?? "https://mcp.kakehiki.xyz").replace(/\/$/, "");
 const ASSET = (process.env.MCP_RUN_ASSET ?? "BTC") as "BTC" | "ETH" | "HBAR";
 const SIDE = (process.env.MCP_RUN_SIDE ?? "up") as "up" | "down";
 const USD = Number(process.env.MCP_RUN_USD ?? "0.5");

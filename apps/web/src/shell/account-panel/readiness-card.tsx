@@ -4,7 +4,8 @@ import { TEST_FAUCETS } from "@kakehiki/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { ACCOUNT, FLOW, READINESS, SPENDING } from "@/copy/web";
+import { useClock } from "@/clock/use-clock";
+import { ACCOUNT, FLOW, READINESS, SPENDING, TOP_UP } from "@/copy/web";
 import { FlowStatus } from "@/flow/flow-status";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { Button } from "@/kit/button";
@@ -174,6 +175,7 @@ function Fix({
   const session = useWalletConnectSession();
   const online = useOnline();
   const queryClient = useQueryClient();
+  const clock = useClock();
   const [topping, setTopping] = useState(false);
   const test = account.source === "test";
   const signer = { account, network, native: signsNative(account, session.hederaAccounts) };
@@ -191,17 +193,21 @@ function Fix({
     );
 
   // Test funds come from Kakehiki's funder, not this account: the funder sends them and Activity shows its transfer.
+  // Any Testnet account gets them, a wallet someone brought as well as our test account (capped per address and day).
   const topUp = async (accountId: string) => {
     setTopping(true);
     try {
       const answer = await getTestFunds(accountId as `${number}.${number}.${number}`);
       const txId = answer.topUp?.txId ?? null;
-      if (txId) {
-        notify({
-          title: ACCOUNT.getTestFunds,
-          external: { label: FLOW.onHashScan, url: hashscanTx(network, txId) },
-        });
-      }
+      notify({
+        title: txId ? ACCOUNT.getTestFunds : READINESS.failed(ACCOUNT.getTestFunds),
+        body: txId
+          ? undefined
+          : answer.nextAt
+            ? TOP_UP.nextAt(clock.clock(Date.parse(answer.nextAt)))
+            : TOP_UP.notYet,
+        external: txId ? { label: FLOW.onHashScan, url: hashscanTx(network, txId) } : undefined,
+      });
     } catch (error) {
       notify({
         title: READINESS.failed(ACCOUNT.getTestFunds),
@@ -242,7 +248,7 @@ function Fix({
     );
   }
   if (step.id === "fees") {
-    if (test && account.accountId) {
+    if (network === "testnet" && account.accountId) {
       const id = account.accountId;
       return (
         <Button {...small} onClick={() => void topUp(id)}>

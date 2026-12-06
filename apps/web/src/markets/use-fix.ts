@@ -25,8 +25,8 @@ const CHAIN_ID = { testnet: 296, mainnet: 295 } as const;
 
 /**
  * Runs a condition's fix from the ticket, the same fixes the account panel offers: connect, switch the app's or the
- * wallet's network, reconnect HashPack, activate the account, get test funds (the test account from Kakehiki's funder,
- * a wallet from the faucets), allow USDC first where USDC can't arrive yet, or set the amount the limit allows. A
+ * wallet's network, reconnect HashPack, activate the account, get test funds (from Kakehiki's funder, for our test
+ * account and any wallet that has a Testnet account; the faucets only for an address with no account yet), allow USDC first where USDC can't arrive yet, or set the amount the limit allows. A
  * page link inside this series switches the ticket's lane instead of reloading.
  */
 export function useFix(input: {
@@ -118,7 +118,7 @@ export function useFix(input: {
         allow(READINESS.done.active);
         return;
       case "get-hbar":
-        if (test && account?.accountId) void topUp(account.accountId);
+        if (net === "testnet" && account?.accountId) void topUp(account.accountId);
         else if (net === "testnet") openFaucet(TEST_FAUCETS.hbar);
         else {
           openPanel();
@@ -128,6 +128,7 @@ export function useFix(input: {
       case "add-usdc":
         if (test && account?.accountId) void topUp(account.accountId);
         else if (snapshot && !canReceive(snapshot, "USDC")) allow(READINESS.done.usdc);
+        else if (net === "testnet" && account?.accountId) void topUp(account.accountId);
         else if (net === "testnet") openFaucet(TEST_FAUCETS.usdc);
         else {
           openPanel();
