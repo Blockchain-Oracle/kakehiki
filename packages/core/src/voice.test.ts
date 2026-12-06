@@ -55,10 +55,19 @@ describe("intents", () => {
       type: "write",
       write: { kind: "autonomy", agent: "Kumo", autonomy: "auto" },
     });
-    assert.deepEqual(read("Approve the treasury proposal"), { type: "write", write: { kind: "treasury-sign" } });
-    assert.deepEqual(read("Approve Kumo's call"), { type: "write", write: { kind: "approve-ask", agent: "Kumo" } });
+    assert.deepEqual(read("Approve the treasury proposal"), {
+      type: "write",
+      write: { kind: "treasury-sign" },
+    });
+    assert.deepEqual(read("Approve Kumo's call"), {
+      type: "write",
+      write: { kind: "approve-ask", agent: "Kumo" },
+    });
     assert.deepEqual(read("Decline it"), { type: "act", act: { kind: "decline-ask", agent: null } });
-    assert.deepEqual(read("Top up my loan with ten HBAR"), { type: "write", write: { kind: "top-up", hbar: 10 } });
+    assert.deepEqual(read("Top up my loan with ten HBAR"), {
+      type: "write",
+      write: { kind: "top-up", hbar: 10 },
+    });
   });
 
   it("runs what moves no money", () => {
@@ -75,30 +84,57 @@ describe("intents", () => {
     assert.deepEqual(read("Is HBAR going up?"), { type: "fact", fact: { kind: "price", asset: "HBAR" } });
     assert.deepEqual(read("How's my guardian?"), { type: "fact", fact: { kind: "guardian" } });
     assert.deepEqual(read("What's my balance"), { type: "fact", fact: { kind: "balance" } });
-    assert.deepEqual(read("How's Kumo doing?"), { type: "fact", fact: { kind: "agent-status", agent: "Kumo" } });
-    assert.deepEqual(read("What did Sora do last?"), { type: "fact", fact: { kind: "agent-last", agent: "Sora" } });
+    assert.deepEqual(read("How's Kumo doing?"), {
+      type: "fact",
+      fact: { kind: "agent-status", agent: "Kumo" },
+    });
+    assert.deepEqual(read("What did Sora do last?"), {
+      type: "fact",
+      fact: { kind: "agent-last", agent: "Sora" },
+    });
   });
 
   it("sends judgment to the agent's brain", () => {
     assert.deepEqual(read("Why did Kumo skip today?"), { type: "ask", agent: "Kumo" });
     assert.deepEqual(read("Should I be worried?"), { type: "ask", agent: null });
   });
+
+  it("never acts on a don't or a how-to", () => {
+    assert.deepEqual(read("Do not pause Kumo"), { type: "ask", agent: "Kumo" });
+    assert.deepEqual(read("How do I pause Kumo?"), { type: "ask", agent: "Kumo" });
+    assert.deepEqual(read("Don't repay anything"), { type: "ask", agent: null });
+    assert.deepEqual(read("What happens if I switch to mainnet?"), { type: "ask", agent: null });
+    assert.deepEqual(read("Resume Kumo"), { type: "write", write: { kind: "resume", agent: "Kumo" } });
+  });
 });
 
 describe("readback guard", () => {
-  it("catches a spoken price that differs from the fact", () => {
-    assert.deepEqual(readbackMismatch("Bitcoin is at $96,100 right now", [97234.56]), {
-      said: 96100,
-      fact: 97234.56,
-    });
-    assert.deepEqual(readbackMismatch("Health is 1.5, debt 44 cents", [1.6, 0.44]), { said: 1.5, fact: 1.6 });
+  it("catches a spoken figure that differs from the fact", () => {
+    assert.deepEqual(
+      readbackMismatch("Bitcoin is at $96,100 right now", "BTC is $97,234.56 on the Supra oracle."),
+      {
+        said: 96100,
+        fact: 97234.56,
+      },
+    );
+    assert.deepEqual(
+      readbackMismatch("Health is 1.5 and you owe 44 cents", "Your loan's health is 1.60: you owe $0.44"),
+      { said: 1.5, fact: 1.6 },
+    );
+    // A different order of magnitude in the same unit is still a slip.
+    assert.deepEqual(readbackMismatch("you owe $31", "you owe $3.00"), { said: 31, fact: 3 });
   });
 
-  it("lets rounding and unrelated numbers through", () => {
-    assert.equal(readbackMismatch("about 97,200 dollars", [97234.56]), null);
-    assert.equal(readbackMismatch("ninety-seven thousand two hundred", [97234.56]), null);
-    assert.equal(readbackMismatch("in the 5 minute round it's $97,235", [97234.56]), null);
-    assert.equal(readbackMismatch("health 1.60, you owe $0.44", [1.6, 0.44]), null);
-    assert.deepEqual(numbersIn("97 thousand"), [97000]);
+  it("lets rounding, counts and other figures through", () => {
+    const btc = "BTC is $97,234.56 on the Supra oracle.";
+    assert.equal(readbackMismatch("about 97,200 dollars", btc), null);
+    assert.equal(readbackMismatch("ninety-seven thousand two hundred", btc), null);
+    assert.equal(readbackMismatch("in the 5 minute round it's $97,235", btc), null);
+    assert.equal(
+      readbackMismatch("health 1.60, you owe $0.44", "Your loan's health is 1.60: you owe $0.44"),
+      null,
+    );
+    assert.equal(readbackMismatch("it ends in 5 minutes", "1 open call: BTC up for $3.00"), null);
+    assert.deepEqual(numbersIn("97 thousand dollars"), [{ value: 97000, unit: "usd" }]);
   });
 });

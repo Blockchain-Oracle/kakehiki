@@ -1,5 +1,5 @@
-import type { Asset } from "./assets";
 import type { Autonomy } from "./agents";
+import type { Asset } from "./assets";
 import type { Cadence } from "./market";
 
 /*
@@ -35,7 +35,13 @@ export type VoiceFact =
 
 /** Writes: each becomes a card with Confirm and Change; nothing runs from speech. */
 export type VoiceWrite =
-  | { kind: "call"; asset: Asset | null; side: "up" | "down" | null; usd: number | null; cadence: Cadence | null }
+  | {
+      kind: "call";
+      asset: Asset | null;
+      side: "up" | "down" | null;
+      usd: number | null;
+      cadence: Cadence | null;
+    }
   | { kind: "repay"; usd: number | null; all: boolean }
   | { kind: "top-up"; hbar: number | null }
   | { kind: "budget"; agent: string | null; usd: number | null }
@@ -44,12 +50,13 @@ export type VoiceWrite =
   | { kind: "mainnet" }
   | { kind: "treasury-sign" }
   /** An "Ask me first" agent's waiting ask: approving sends it with the agent's own key. */
-  | { kind: "approve-ask"; agent: string | null };
+  | { kind: "approve-ask"; agent: string | null }
+  /** Resuming restarts an agent that may trade on its own, so it's confirmed on screen too. */
+  | { kind: "resume"; agent: string | null };
 
 /** Actions that move no money: run at once, said back. */
 export type VoiceAct =
   | { kind: "pause"; agent: string | null }
-  | { kind: "resume"; agent: string | null }
   | { kind: "check"; agent: string | null }
   | { kind: "testnet" }
   | { kind: "teach"; agent: string | null; text: string }
@@ -111,20 +118,23 @@ export function digitsFor(text: string): string {
     `\\b(?:(${word}) hundred(?: and)?(?: (${tens})(?:[- ](${word}))?| (${word}))?|(${tens})(?:[- ](${word}))?|(${word}))\\b(?= ?(\\w+)?)`,
     "g",
   );
-  s = s.replace(pattern, (match, h, ht, hu, hx, t, tu, u, next: string | undefined, offset: number, whole: string) => {
-    if (h !== undefined) {
-      const hundreds = UNITS[h] ?? 0;
-      return String(hundreds * 100 + (TENS[ht] ?? 0) + (UNITS[hu] ?? 0) + (UNITS[hx] ?? 0));
-    }
-    if (t !== undefined) return String((TENS[t] ?? 0) + (UNITS[tu] ?? 0));
-    if (u === "a" || u === "an") {
-      // "a dollar", "an hbar", "a hundred" (handled above): otherwise the article stays an article.
-      const after = whole.slice(offset + match.length).trimStart();
-      return /^(dollar|buck|hbar|usd)/.test(after) ? "1" : match;
-    }
-    void next;
-    return String(UNITS[u] ?? match);
-  });
+  s = s.replace(
+    pattern,
+    (match, h, ht, hu, hx, t, tu, u, next: string | undefined, offset: number, whole: string) => {
+      if (h !== undefined) {
+        const hundreds = UNITS[h] ?? 0;
+        return String(hundreds * 100 + (TENS[ht] ?? 0) + (UNITS[hu] ?? 0) + (UNITS[hx] ?? 0));
+      }
+      if (t !== undefined) return String((TENS[t] ?? 0) + (UNITS[tu] ?? 0));
+      if (u === "a" || u === "an") {
+        // "a dollar", "an hbar", "a hundred" (handled above): otherwise the article stays an article.
+        const after = whole.slice(offset + match.length).trimStart();
+        return /^(dollar|buck|hbar|usd)/.test(after) ? "1" : match;
+      }
+      void next;
+      return String(UNITS[u] ?? match);
+    },
+  );
   s = s.replace(/\b(\d+) cents?\b/g, (_m, c: string) => `${Number(c) / 100} dollars`);
   return s.trim();
 }
@@ -175,22 +185,42 @@ const has = (s: string, re: RegExp) => re.test(s);
  * matters: writes and actions are checked before facts, so "repay three dollars" is never answered as a balance.
  */
 export function parseUtterance(said: string, names: readonly string[]): VoiceIntent {
-  const s = ` ${said.toLowerCase().replace(/[’']/g, "'").replace(/[?!.,]/g, " ")} `.replace(/\s+/g, " ");
+  const s = ` ${said
+    .toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/[?!.,]/g, " ")} `.replace(/\s+/g, " ");
   const agent = agentIn(said, names);
 
-  // Network: switching to Testnet moves no money; switching to Mainnet is a card.
-  if (has(s, /\b(switch|go|change|move)\b.*\bmain ?net\b/)) return { type: "write", write: { kind: "mainnet" } };
-  if (has(s, /\b(switch|go|change|move|back)\b.*\btest ?net\b/)) return { type: "act", act: { kind: "testnet" } };
-
-  // Teaching memory: "remember that …", "teach Kumo that …".
+  // Teaching memory (before the "don't" check: what is taught often says "never"): "remember that …", "teach Kumo that …".
   const teach = said.match(/\b(?:remember|note|teach \w+|tell \w+ to remember)(?: that)?[,:]?\s+(.{3,})$/i);
   if (teach?.[1] && has(s, /\b(remember|teach|note that)\b/))
     return { type: "act", act: { kind: "teach", agent, text: teach[1].trim() } };
 
+  // A question about doing something, or a "don't", is never the thing itself: "how do I pause Kumo?", "do not
+  // repay", "what happens if I switch to mainnet?" go to the brain as questions.
+  if (
+    has(s, /\b(don't|do not|dont|never|stop me|no need to)\b/) ||
+    has(
+      s,
+      /\b(how (do|can|would|should) i|how to|can i|could i|should i|what happens if|what if|is it safe to|why would)\b/,
+    )
+  )
+    return { type: "ask", agent };
+
+  // Network: switching to Testnet moves no money; switching to Mainnet is a card.
+  if (has(s, /\b(switch|go|change|move)\b.*\bmain ?net\b/))
+    return { type: "write", write: { kind: "mainnet" } };
+  if (has(s, /\b(switch|go|change|move|back)\b.*\btest ?net\b/))
+    return { type: "act", act: { kind: "testnet" } };
+
   if (has(s, /\b(repay|pay back|pay off|pay down)\b/))
     return {
       type: "write",
-      write: { kind: "repay", usd: dollarsIn(said), all: has(s, /\b(all|everything|in full|whole|entire)\b/) },
+      write: {
+        kind: "repay",
+        usd: dollarsIn(said),
+        all: has(s, /\b(all|everything|in full|whole|entire)\b/),
+      },
     };
   if (has(s, /\b(top up|top-up|topup|add collateral|add (\w+ )?hbar|put (in )?more hbar|more collateral)\b/))
     return { type: "write", write: { kind: "top-up", hbar: hbarIn(said) } };
@@ -198,11 +228,20 @@ export function parseUtterance(said: string, names: readonly string[]): VoiceInt
     return { type: "write", write: { kind: "budget", agent, usd: dollarsIn(said) } };
   if (has(s, /\b(delete|remove|get rid of)\b/) && (agent || has(s, /\bagent\b/)))
     return { type: "write", write: { kind: "delete", agent } };
-  if (has(s, /\b(sign|approve)\b.*\b(proposal|treasury|schedule)\b|\b(proposal|treasury)\b.*\b(sign|approve)\b/))
+  if (
+    has(s, /\b(sign|approve)\b.*\b(proposal|treasury|schedule)\b|\b(proposal|treasury)\b.*\b(sign|approve)\b/)
+  )
     return { type: "write", write: { kind: "treasury-sign" } };
-  if (has(s, /\b(approve|accept|go ahead|send it|yes do it)\b/)) return { type: "write", write: { kind: "approve-ask", agent } };
-  if (has(s, /\b(decline|reject|don't do it|do not do it)\b/)) return { type: "act", act: { kind: "decline-ask", agent } };
-  if (has(s, /\bautonomy\b|\b(act on its own|on its own|ask me first|just watch|watch only|let \w+ (trade|act))\b/)) {
+  if (has(s, /\b(approve|accept|go ahead|send it|yes do it)\b/))
+    return { type: "write", write: { kind: "approve-ask", agent } };
+  if (has(s, /\b(decline|reject|don't do it|do not do it)\b/))
+    return { type: "act", act: { kind: "decline-ask", agent } };
+  if (
+    has(
+      s,
+      /\bautonomy\b|\b(act on its own|on its own|ask me first|just watch|watch only|let \w+ (trade|act))\b/,
+    )
+  ) {
     const autonomy: Autonomy | null = has(s, /\b(on its own|auto|automatic|let \w+ (trade|act))\b/)
       ? "auto"
       : has(s, /\b(ask( me)?( first)?)\b/)
@@ -224,12 +263,21 @@ export function parseUtterance(said: string, names: readonly string[]): VoiceInt
     (dollarsIn(said) !== null || side !== null) &&
     !has(s, /\bwhy\b/)
   ) {
-    const cadence: Cadence | null = has(s, /\b(15|fifteen)[ -]?min/) ? "15m" : has(s, /\b(5|five)[ -]?min/) ? "5m" : null;
-    return { type: "write", write: { kind: "call", asset: assetIn(said), side, usd: dollarsIn(said), cadence } };
+    const cadence: Cadence | null = has(s, /\b(15|fifteen)[ -]?min/)
+      ? "15m"
+      : has(s, /\b(5|five)[ -]?min/)
+        ? "5m"
+        : null;
+    return {
+      type: "write",
+      write: { kind: "call", asset: assetIn(said), side, usd: dollarsIn(said), cadence },
+    };
   }
 
-  if (has(s, /\b(pause|stop|halt|hold off)\b/) && !has(s, /\bwhy\b/)) return { type: "act", act: { kind: "pause", agent } };
-  if (has(s, /\b(resume|unpause|start again|turn \w+ back on|restart)\b/)) return { type: "act", act: { kind: "resume", agent } };
+  if (has(s, /\b(pause|stop|halt|hold off)\b/) && !has(s, /\bwhy\b/))
+    return { type: "act", act: { kind: "pause", agent } };
+  if (has(s, /\b(resume|unpause|start again|turn \w+ back on|restart)\b/))
+    return { type: "write", write: { kind: "resume", agent } };
   if (has(s, /\b(run a check|check now|run now|check the treasury now|look now)\b/))
     return { type: "act", act: { kind: "check", agent } };
 
@@ -241,7 +289,11 @@ export function parseUtterance(said: string, names: readonly string[]): VoiceInt
   if (has(s, /\b(my (calls|positions|bets|open calls|rounds)|what am i in|what did i call|am i winning)\b/))
     return { type: "fact", fact: { kind: "positions" } };
   const asset = assetIn(said);
-  if (asset && has(s, /\b(price|doing|at|trading|worth|cost|how much|where|what's|whats|what is|moving|up|down)\b/) && !agent)
+  if (
+    asset &&
+    has(s, /\b(price|doing|at|trading|worth|cost|how much|where|what's|whats|what is|moving|up|down)\b/) &&
+    !agent
+  )
     return { type: "fact", fact: { kind: "price", asset } };
   if (has(s, /\bwhy\b|\bexplain\b|\breason\b|\bthink\b|\bshould\b/)) return { type: "ask", agent };
   if (has(s, /\b(last|latest|recent)\b.*\b(decision|move|trade|call|action)\b|\bwhat did \w+ (do|decide)\b/))
@@ -251,44 +303,69 @@ export function parseUtterance(said: string, names: readonly string[]): VoiceInt
   return { type: "ask", agent };
 }
 
-/** Numbers in spoken text ("$97,234.56", "97 thousand", "ninety-seven"), as values. */
-export function numbersIn(text: string): number[] {
+export type NumberUnit = "usd" | "hbar" | "pct" | "count" | "plain";
+
+/**
+ * Numbers in spoken text with what they measure: "$97,234.56" and "3 dollars" are dollars, "12 HBAR" HBAR, "3.2%" a
+ * percent, "5 minutes" or "12 decisions" a count (never a readback), anything else plain ("health 1.60").
+ */
+export function numbersIn(text: string): { value: number; unit: NumberUnit }[] {
   const s = digitsFor(text).replace(/(\d),(?=\d{3}\b)/g, "$1");
-  const out: number[] = [];
-  for (const m of s.matchAll(/(\d+(?:\.\d+)?)(\s?(?:k\b|thousand|million))?/g)) {
-    let n = Number(m[1]);
-    const unit = m[2]?.trim();
-    if (unit === "k" || unit === "thousand") n *= 1_000;
-    else if (unit === "million") n *= 1_000_000;
-    if (Number.isFinite(n)) out.push(n);
+  const out: { value: number; unit: NumberUnit }[] = [];
+  const re =
+    /(\$\s?)?(\d+(?:\.\d+)?)(\s?(?:k\b|thousand|million))?(\s?(?:dollars?|bucks?|usd|usdc|cents?|hbars?|h-bars?|%|percent|points?|seconds?|minutes?|hours?|days?|weeks?|decisions?|calls?|rounds?|times|of\b|to\b|out of))?/g;
+  for (const m of s.matchAll(re)) {
+    let value = Number(m[2]);
+    const scale = m[3]?.trim();
+    if (scale === "k" || scale === "thousand") value *= 1_000;
+    else if (scale === "million") value *= 1_000_000;
+    const word = m[4]?.trim() ?? "";
+    let unit: NumberUnit = "plain";
+    if (m[1] || /^(dollars?|bucks?|usd|usdc)$/.test(word)) unit = "usd";
+    else if (/^cents?$/.test(word)) {
+      unit = "usd";
+      value /= 100;
+    } else if (/^h-?bars?$/.test(word)) unit = "hbar";
+    else if (word === "%" || /^(percent|points?)$/.test(word)) unit = "pct";
+    else if (word) unit = "count";
+    if (Number.isFinite(value)) out.push({ value, unit });
   }
   return out;
 }
 
 /**
- * The readback guard: a number the voice said that looks like one of the facts sent (within half to twice it) but is
- * off by more than rounding (1%, or a cent under a dollar). Returns the first such slip and the fact it should have
- * been, or null when everything said matches. Numbers far from any fact ("in 5 minutes") are not readbacks.
+ * The readback guard: compares the numbers the voice said with the numbers in the facts we sent, unit by unit. A
+ * dollar, HBAR or percent figure with no fact of its kind within rounding (1%, or a cent under a dollar) is a slip;
+ * a plain figure is compared only with plain facts, or with dollar facts of its size when it's 100 or more (a price
+ * said without "dollars"); counts ("5 minutes") are never compared. Returns the first slip and the fact it should
+ * have been, or null.
  */
-export function readbackMismatch(spoken: string, facts: readonly number[]): { said: number; fact: number } | null {
-  const real = facts.filter((f) => Number.isFinite(f) && f !== 0);
-  if (real.length === 0) return null;
+export function readbackMismatch(spoken: string, factText: string): { said: number; fact: number } | null {
+  const facts = numbersIn(factText).filter((f) => f.value !== 0 && f.unit !== "count");
+  if (facts.length === 0) return null;
+  const close = (a: number, b: number) =>
+    Math.abs(a - b) <= Math.max(Math.abs(b) * 0.01, Math.abs(b) < 1 ? 0.01 : 0.005);
+  const nearest = (value: number, pool: { value: number }[]) =>
+    pool.reduce<number | null>(
+      (best, f) => (best === null || Math.abs(f.value - value) < Math.abs(best - value) ? f.value : best),
+      null,
+    );
   for (const said of numbersIn(spoken)) {
-    if (said === 0) continue;
-    let nearest: number | null = null;
-    let best = Number.POSITIVE_INFINITY;
-    for (const f of real) {
-      const ratio = Math.abs(said / f);
-      if (ratio < 0.5 || ratio > 2) continue;
-      const off = Math.abs(said - Math.abs(f));
-      if (off < best) {
-        best = off;
-        nearest = f;
-      }
-    }
-    if (nearest === null) continue;
-    const allowed = Math.max(Math.abs(nearest) * 0.01, Math.abs(nearest) < 1 ? 0.01 : 0.005);
-    if (best > allowed) return { said, fact: nearest };
+    if (said.value === 0 || said.unit === "count") continue;
+    let pool: { value: number }[];
+    if (said.unit === "plain") {
+      pool = facts.filter(
+        (f) =>
+          f.unit === "plain" ||
+          (f.unit === "usd" && said.value >= 100 && said.value / f.value >= 0.5 && said.value / f.value <= 2),
+      );
+      // A plain number far from every plain fact is something else ("round 3"); only a near miss is a slip.
+      pool = pool.filter((f) => said.value / f.value >= 0.5 && said.value / f.value <= 2);
+    } else pool = facts.filter((f) => f.unit === said.unit);
+    if (pool.length === 0) continue;
+    if (pool.some((f) => close(said.value, f.value))) continue;
+    const fact = nearest(said.value, pool);
+    if (fact !== null) return { said: said.value, fact };
   }
   return null;
 }

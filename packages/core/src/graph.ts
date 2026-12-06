@@ -351,7 +351,7 @@ export const CONDITIONS = {
     fixCopy: "Type",
   },
   "voice-daily": {
-    copy: "Voice: {minutes} minutes a day on a test account · back at 00:00 UTC",
+    copy: "Voice: today's {minutes} minutes are used · back at 00:00 UTC",
     fix: "connect",
     fixCopy: "Connect wallet for more",
   }, // $0.05/min (R05 §1.1)
