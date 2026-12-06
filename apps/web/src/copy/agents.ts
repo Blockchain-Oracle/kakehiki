@@ -183,6 +183,13 @@ export const CREATE = {
     enforcedBy: "Enforced by",
     houseCap: (cap: string) => `The House takes at most ${cap} on one call today`,
     overHouse: (cap: string) => `More than the House takes on one call (${cap}) · it would be refused`,
+    off: "Off",
+    on: "On",
+    askAbove: "Ask me first above",
+    askAboveHint: "On its own, a call above this still waits for your yes",
+    stopAfter: "Stop after losses in a row",
+    stopAfterHint: "It stops until you resume it; resuming starts the count again",
+    losses: (n: number) => `${n} lost call${n === 1 ? "" : "s"}`,
   },
   budget: {
     total: "Budget",
@@ -446,6 +453,13 @@ export const HOME = {
     rounds: "Rounds",
     expiry: "Ends",
     never: "Never",
+    askAbove: "Ask me first above",
+    stopAfter: "Stop after losses in a row",
+    off: "Off",
+    own: "Its own limits",
+    ownHint: "Kept by its gate before every call; change them any time, no signature",
+    save: "Save",
+    saved: "Saved",
     newLimit: "Spending limit (USDC)",
     limitShared:
       "Shared by every agent you own and your own calls. The House draws on it only when a call is made.",
@@ -500,6 +514,21 @@ export const HOME = {
 } as const;
 
 export const DECISION = {
+  /** Why the gate turned a call into a hold, an ask or a block, in words (never the condition's code). */
+  condition: {
+    "round-closed": "Too close to the round's close for a call to land",
+    "agent-called-round": "It already called this round",
+    "agent-limit-day": "Today's limit is used",
+    "agent-limit-trade": "Over its per-call limit",
+    "agent-budget-used": "Its budget (your spending limit or USDC) is used",
+    "house-hold": "The House isn't taking new risk",
+    "agent-no-hbar": "Not enough HBAR for fees",
+    "agent-watch-only": "It only watches",
+    "agent-ask-above": "Above your ask-me-first line, so it asked",
+    "agent-loss-streak": "Stopped after its losses in a row",
+    "agent-brain-budget": "Today's thinking budget is used",
+  } as Record<string, string>,
+  conditionOther: "Held by its gate",
   crumb: (name: string) => name,
   title: (n: number) => `Decision ${n}`,
   saw: "What it saw",

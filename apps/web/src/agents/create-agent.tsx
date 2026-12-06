@@ -777,6 +777,86 @@ function useHouseCap(net: Network): number | null {
   return limitsOf(status)?.perTrade ?? null;
 }
 
+/** The two limits its gate keeps (flows/agents.md step 4): ask first above a stake, stop after losses in a row. */
+export function AgentSideLimits({
+  value,
+  onChange,
+}: {
+  value: { askAboveUsd?: number | null; stopAfterLosses?: number | null };
+  onChange: (patch: { askAboveUsd?: number | null; stopAfterLosses?: number | null }) => void;
+}) {
+  const ids = { ask: useId(), stop: useId() };
+  const ask = value.askAboveUsd ?? null;
+  const stop = value.stopAfterLosses ?? null;
+  return (
+    <div className="grid gap-5 sm:grid-cols-2">
+      <Field
+        label={CREATE.limits.askAbove}
+        htmlFor={ids.ask}
+        hint={
+          <span className="flex flex-col gap-1">
+            <span>{CREATE.limits.askAboveHint}</span>
+            <Enforcer who={["gate"]} />
+          </span>
+        }
+      >
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Toggle on={ask === null} onChange={() => onChange({ askAboveUsd: null })}>
+              {CREATE.limits.off}
+            </Toggle>
+            <Toggle on={ask !== null} onChange={() => onChange({ askAboveUsd: ask ?? 0.5 })}>
+              {CREATE.limits.on}
+            </Toggle>
+          </div>
+          {ask !== null ? (
+            <MoneyInput id={ids.ask} value={ask} max={100} onChange={(v) => onChange({ askAboveUsd: v })} />
+          ) : null}
+        </div>
+      </Field>
+      <Field
+        label={CREATE.limits.stopAfter}
+        htmlFor={ids.stop}
+        hint={
+          <span className="flex flex-col gap-1">
+            <span>{CREATE.limits.stopAfterHint}</span>
+            <Enforcer who={["gate"]} />
+          </span>
+        }
+      >
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Toggle on={stop === null} onChange={() => onChange({ stopAfterLosses: null })}>
+              {CREATE.limits.off}
+            </Toggle>
+            <Toggle on={stop !== null} onChange={() => onChange({ stopAfterLosses: stop ?? 3 })}>
+              {CREATE.limits.on}
+            </Toggle>
+          </div>
+          {stop !== null ? (
+            <div className="flex items-center gap-3">
+              <input
+                id={ids.stop}
+                type="number"
+                min={1}
+                max={50}
+                inputMode="numeric"
+                className="w-24 rounded-16 border border-surface3 bg-surface1 px-4 py-3 text-body-1 text-neutral1 tabular-nums outline-none focus:border-accent1"
+                value={stop}
+                onChange={(e) => {
+                  const n = Math.round(Number(e.target.value));
+                  if (Number.isFinite(n) && n >= 1) onChange({ stopAfterLosses: Math.min(n, 50) });
+                }}
+              />
+              <span className="text-body-3 text-neutral2">{CREATE.limits.losses(stop)}</span>
+            </div>
+          ) : null}
+        </div>
+      </Field>
+    </div>
+  );
+}
+
 function LimitsStep({
   net,
   draft,
@@ -837,6 +917,7 @@ function LimitsStep({
           />
         </Field>
       </div>
+      <AgentSideLimits value={limits} onChange={set} />
       <Field label={CREATE.limits.assets} hint={<Enforcer who={["contract", "gate"]} />}>
         <p className="text-body-2 text-neutral1">
           {draft.inputs.assets.join(", ")} ·{" "}

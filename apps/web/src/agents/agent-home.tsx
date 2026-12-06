@@ -7,7 +7,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useClock } from "@/clock/use-clock";
-import { AGENTS, AUTONOMY_COPY, DECISION, ENFORCER, HOME, KIND, STATE_COPY } from "@/copy/agents";
+import { AGENTS, AUTONOMY_COPY, CREATE, DECISION, ENFORCER, HOME, KIND, STATE_COPY } from "@/copy/agents";
 import { FlowStatus } from "@/flow/flow-status";
 import { useMoneyAction } from "@/flow/use-money-action";
 import { formatUsd } from "@/format";
@@ -42,6 +42,7 @@ import {
   useMemory,
   useMemoryEdit,
 } from "./api";
+import { AgentSideLimits } from "./create-agent";
 import { prepareRevokePolicy, prepareSetPolicy } from "./policy";
 import { PUBLISH_STEPS_COUNT, PublishProgress } from "./publish-progress";
 
@@ -1037,6 +1038,16 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
           : new Date((b?.expiresDay ?? limits?.expiresDay ?? 0) * 86_400_000).toISOString().slice(0, 10),
       who: ["contract"],
     },
+    {
+      label: HOME.rules.askAbove,
+      value: limits?.askAboveUsd ? formatUsd(limits.askAboveUsd) : HOME.rules.off,
+      who: ["gate"],
+    },
+    {
+      label: HOME.rules.stopAfter,
+      value: limits?.stopAfterLosses ? CREATE.limits.losses(limits.stopAfterLosses) : HOME.rules.off,
+      who: ["gate"],
+    },
     { label: AUTONOMY_COPY[agent.autonomy].label, value: AUTONOMY_COPY[agent.autonomy].line, who: ["gate"] },
   ];
   return (
@@ -1120,6 +1131,7 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
           <p className="text-body-3 text-neutral2">{HOME.rules.notLive}</p>
         )}
       </section>
+      {isOwner && agent.state !== "deleted" ? <OwnLimits agent={agent} /> : null}
       {modal && b ? (
         <BudgetModal
           agent={agent}
@@ -1129,6 +1141,42 @@ function Rules({ agent, isOwner }: { agent: AgentView; isOwner: boolean }) {
         />
       ) : null}
     </div>
+  );
+}
+
+/** The limits its gate keeps: no signature, saved for its next decision. */
+function OwnLimits({ agent }: { agent: AgentView }) {
+  const control = useAgentControl(agent.id, agent.net);
+  const initial = {
+    askAboveUsd: agent.limits?.askAboveUsd ?? null,
+    stopAfterLosses: agent.limits?.stopAfterLosses ?? null,
+  };
+  const [value, setValue] = useState(initial);
+  const changed =
+    value.askAboveUsd !== initial.askAboveUsd || value.stopAfterLosses !== initial.stopAfterLosses;
+  return (
+    <section className="flex flex-col gap-4 rounded-20 border border-surface3 p-5 lg:col-span-2">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-subheading-1">{HOME.rules.own}</h2>
+        <p className="text-body-3 text-neutral2">{HOME.rules.ownHint}</p>
+      </div>
+      <AgentSideLimits value={value} onChange={(patch) => setValue((v) => ({ ...v, ...patch }))} />
+      <div>
+        <Button
+          emphasis="secondary"
+          size="small"
+          disabled={!changed || control.isPending}
+          onClick={() =>
+            control.mutate(
+              { action: "agent-limits", ...value },
+              { onError: toastRefusal, onSuccess: () => notify({ title: HOME.rules.saved }) },
+            )
+          }
+        >
+          {HOME.rules.save}
+        </Button>
+      </div>
+    </section>
   );
 }
 
