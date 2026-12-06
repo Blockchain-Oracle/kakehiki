@@ -5,7 +5,12 @@ import {
   evmAddressToEntityId,
   NETWORK_CONFIG,
   type Network,
+  ownersSigned,
   type ProposalMove,
+  type ProposalSignature,
+  type ProposalState,
+  proposalStateOf,
+  type TreasuryOwner,
 } from "@kakehiki/core";
 import { decodeFunctionData, type Hex, isAddressEqual } from "viem";
 import { z } from "zod";
@@ -187,6 +192,66 @@ export async function scheduledResult(
   );
   const tx = found?.transactions.find((t) => t.scheduled !== false) ?? found?.transactions[0];
   return tx ? { result: tx.result, consensusTs: tx.consensus_timestamp } : null;
+}
+
+/** What changed on a waiting proposal since it was last read: its state, its owners' signatures, how it ran. */
+export interface ProposalChange {
+  state: ProposalState;
+  signers: ProposalSignature[];
+  executedAt: Date | null;
+  executedTs: string | null;
+  result: string | null;
+}
+
+/**
+ * A waiting proposal read back from the mirror: its schedule's state and signatures, and once executed, the inner
+ * transaction's result. Null when nothing changed, or when it ran but its inner record isn't mirrored yet (it waits
+ * for that rather than guess the result). Shared by the pages and the worker, so both settle a proposal the same way.
+ */
+export async function proposalChange(
+  network: Network,
+  row: {
+    scheduleId: string;
+    createTx: string;
+    state: ProposalState;
+    signers: readonly ProposalSignature[];
+    executedTs: string | null;
+  },
+  owners: readonly TreasuryOwner[],
+  nowS = Date.now() / 1000,
+): Promise<ProposalChange | null> {
+  if (row.state !== "waiting") return null;
+  const view = await readSchedule(network, row.scheduleId).catch(() => null);
+  if (!view) return null;
+  const ran =
+    view.executedAtS !== null ? await scheduledResult(network, row.createTx).catch(() => null) : null;
+  if (view.executedAtS !== null && !ran) return null;
+  const state = proposalStateOf(
+    {
+      executedAtS: view.executedAtS,
+      deleted: view.deleted,
+      expiresAtS: view.expiresAtS,
+      innerResult: ran?.result ?? null,
+    },
+    nowS,
+  );
+  const signers: ProposalSignature[] = ownersSigned(owners, view.signers, view.evmSigners).map((s) => ({
+    accountId: s.owner.accountId as EntityId,
+    atS: s.atS,
+    via: s.via,
+  }));
+  const changed =
+    state !== row.state ||
+    JSON.stringify(signers) !== JSON.stringify(row.signers) ||
+    (ran !== null && !row.executedTs);
+  if (!changed) return null;
+  return {
+    state,
+    signers,
+    executedAt: view.executedAtS !== null ? new Date(view.executedAtS * 1000) : null,
+    executedTs: ran?.consensusTs ?? null,
+    result: ran?.result ?? null,
+  };
 }
 
 const createTxSchema = z.object({

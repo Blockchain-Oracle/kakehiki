@@ -7,7 +7,6 @@ import {
   type ProposalMove,
   type ProposalSignature,
   type ProposalState,
-  proposalStateOf,
   type TreasuryCreate,
   type TreasuryOwner,
 } from "@kakehiki/core";
@@ -20,8 +19,8 @@ import {
   jobPrices,
   jobsOf,
   mirrorGet,
+  proposalChange,
   readSchedule,
-  scheduledResult,
   treasuryKey,
 } from "@kakehiki/hedera";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -190,47 +189,16 @@ export async function refreshProposal(
   row: ProposalRow,
   owners: readonly TreasuryOwner[],
 ): Promise<ProposalRow> {
-  if (row.state !== "waiting") return row;
-  const view = await readSchedule(row.net, row.scheduleId).catch(() => null);
-  if (!view) return row;
-  const ran =
-    view.executedAtS !== null ? await scheduledResult(row.net, row.createTx).catch(() => null) : null;
-  // Executed on the schedule but the inner record not mirrored yet: wait for it rather than guess its result.
-  if (view.executedAtS !== null && !ran) return row;
-  const state = proposalStateOf(
-    {
-      executedAtS: view.executedAtS,
-      deleted: view.deleted,
-      expiresAtS: view.expiresAtS,
-      innerResult: ran?.result ?? null,
-    },
-    Date.now() / 1000,
-  );
-  const signers: ProposalSignature[] = ownersSigned(owners, view.signers, view.evmSigners).map((s) => ({
-    accountId: s.owner.accountId,
-    atS: s.atS,
-    via: s.via,
-  }));
-  const changed =
-    state !== row.state ||
-    JSON.stringify(signers) !== JSON.stringify(row.signers) ||
-    (ran && !row.executedTs);
-  if (!changed) return row;
-  const patch = {
-    state,
-    signers,
-    executedAt: view.executedAtS !== null ? new Date(view.executedAtS * 1000) : null,
-    executedTs: ran?.consensusTs ?? null,
-    result: ran?.result ?? null,
-    updatedAt: new Date(),
-  };
+  const change = await proposalChange(row.net, row, owners);
+  if (!change) return row;
+  const patch = { ...change, updatedAt: new Date() };
   const [updated] = await db()
     .update(schema.treasuryProposals)
     .set(patch)
     .where(eq(schema.treasuryProposals.id, row.id))
     .returning();
   // An owner change that ran: the treasury's seats follow its new key, as the mirror will show it.
-  if (state === "executed" && row.move.kind === "owners" && row.move.accounts) {
+  if (change.state === "executed" && row.move.kind === "owners" && row.move.accounts) {
     await db()
       .update(schema.treasuries)
       .set({ owners: row.move.accounts, threshold: row.move.threshold, updatedAt: new Date() })
@@ -324,6 +292,8 @@ export interface TreasuryCard {
   /** Waiting proposals this account hasn't signed: what "Needs you" counts. */
   needsYou: number;
   agentId: string | null;
+  /** Its Treasury agent's name, and whether it still proposes (not stopped or deleted). */
+  agent: { name: string; live: boolean } | null;
 }
 
 /** The treasuries `account` holds a seat in, with balances and how many proposals wait (and wait on them). */
@@ -340,9 +310,10 @@ export async function listTreasuries(net: Network, account: EntityId): Promise<T
     .orderBy(desc(schema.treasuries.createdAt));
   return Promise.all(
     rows.map(async (row) => {
-      const [balances, proposals] = await Promise.all([
+      const [balances, proposals, agent] = await Promise.all([
         balancesOf(net, row.accountId as EntityId),
         proposalsOf(row, 20),
+        row.agentId ? agentRow(row.agentId).catch(() => null) : Promise.resolve(null),
       ]);
       const waiting = proposals.filter((p) => p.state === "waiting");
       return {
@@ -354,6 +325,7 @@ export async function listTreasuries(net: Network, account: EntityId): Promise<T
         waiting: waiting.length,
         needsYou: waiting.filter((p) => !p.signers.some((s) => s.accountId === account)).length,
         agentId: row.agentId,
+        agent: agent ? { name: agent.name, live: !agent.deletedAt && agent.state !== "stopped" } : null,
       };
     }),
   );
