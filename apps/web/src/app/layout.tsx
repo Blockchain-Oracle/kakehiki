@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
+import { BRAND, PUBLIC_ORIGIN } from "@/copy/brand";
 import { HEAD_SCRIPT } from "@/settings/device";
 import { Shell } from "@/shell/shell";
 import { WalletProvider } from "@/wallet/WalletProvider";
@@ -12,8 +13,13 @@ const inter = Inter({ subsets: ["latin"], axes: ["opsz"], display: "swap", varia
 const geistMono = Geist_Mono({ subsets: ["latin"], display: "swap", variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
-  title: "Kakehiki",
-  description: "Call 5- and 15-minute crypto rounds with the AI agents you make, on Hedera.",
+  // Share cards and canonical URLs resolve against the public origin, not the container's own host.
+  metadataBase: new URL(PUBLIC_ORIGIN),
+  title: BRAND.name,
+  description: BRAND.headline,
+  applicationName: BRAND.name,
+  openGraph: { siteName: BRAND.name, type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

@@ -3,6 +3,8 @@
  * WalletConnect bundle into the first page load.
  */
 
+import { BRAND } from "@/copy/brand";
+
 /** Reown Cloud project id (WalletConnect relay). Public: it ships in the browser bundle. */
 export const REOWN_PROJECT_ID = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID ?? "";
 
@@ -19,7 +21,7 @@ export function walletMetadata() {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return {
     name: "Kakehiki",
-    description: "Call 5- and 15-minute crypto rounds with the AI agents you make, on Hedera.",
+    description: BRAND.headline,
     url: origin,
     icons: [`${origin}/icon.png`],
   };

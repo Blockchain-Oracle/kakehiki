@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
+import { BRAND } from "@/copy/brand";
 
 /** The installable app (S03: asks are time-critical, so an owner can keep Kakehiki on their home screen with push). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Kakehiki",
     short_name: "Kakehiki",
-    description: "Call 5- and 15-minute crypto rounds with the AI agents you make, on Hedera.",
+    description: BRAND.headline,
     start_url: "/",
     scope: "/",
     display: "standalone",
