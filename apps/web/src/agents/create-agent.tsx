@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AGENTS, AUTONOMY_COPY, CREATE, ENFORCER, KIND, PERSONA_COPY } from "@/copy/agents";
+import { DCA_COPY, fmt, ORDERS_COPY } from "@/copy/jobs";
 import { formatUsd } from "@/format";
 import { Button } from "@/kit/button";
 import { cn } from "@/kit/cn";
@@ -39,7 +40,18 @@ import {
   useAgent,
   useTestRead,
 } from "./api";
+import {
+  DcaBudgetStep,
+  DcaInputsStep,
+  DcaLimitsStep,
+  type JobTestRead,
+  JobTestResult,
+  OrdersBudgetStep,
+  OrdersInputsStep,
+  OrdersLimitsStep,
+} from "./create-jobs";
 import { cutPicture, faceUrl, STEPS, type Step, stepProblem, useDraft } from "./draft";
+import { Enforcer, Field, INPUT, MoneyInput, Toggle } from "./form";
 import { utcDay } from "./policy";
 import { PublishProgress } from "./publish-progress";
 
@@ -241,8 +253,15 @@ function summaryOf(step: Step, d: AgentDraft): string {
     case "identity":
       return [d.name, PERSONA_COPY[d.persona].label].filter(Boolean).join(" · ");
     case "inputs":
+      if (d.kind === "smart_dca" && d.dca)
+        return `${formatUsd(d.dca.baseUsd)} · ${DCA_COPY.inputs.periods[d.dca.period]} · ${d.inputs.sources.length} sources`;
+      if (d.kind === "order_manager" && d.orders)
+        return `${d.orders.sides.map((x) => ORDERS_COPY.inputs.side[x]).join(", ")} · ${d.inputs.sources.length} sources`;
       return `${d.inputs.assets.join(", ")} · ${d.inputs.cadences.join(", ")} · ${d.inputs.sources.length} sources`;
     case "limits":
+      if (d.kind === "smart_dca" && d.dca)
+        return `${fmt.mul(d.dca.minMul)}–${fmt.mul(d.dca.maxMul)} · skips under ${formatUsd(d.dca.floorUsd)}`;
+      if (d.kind === "order_manager" && d.orders) return `${formatUsd(d.orders.sizeUsd)} an order`;
       return `${formatUsd(d.limits.perTradeUsd)} a call · ${formatUsd(d.limits.perDayUsd)} a day`;
     case "budget":
       return formatUsd(d.limits.budgetUsd);
@@ -357,21 +376,39 @@ function StepBody({
     case "inputs":
       return (
         <>
-          <InputsStep draft={draft} update={update} />
+          {draft.kind === "smart_dca" ? (
+            <DcaInputsStep draft={draft} update={update} />
+          ) : draft.kind === "order_manager" ? (
+            <OrdersInputsStep net={net} draft={draft} update={update} />
+          ) : (
+            <InputsStep draft={draft} update={update} />
+          )}
           {nav()}
         </>
       );
     case "limits":
       return (
         <>
-          <LimitsStep net={net} draft={draft} update={update} />
+          {draft.kind === "smart_dca" ? (
+            <DcaLimitsStep draft={draft} update={update} />
+          ) : draft.kind === "order_manager" ? (
+            <OrdersLimitsStep draft={draft} update={update} />
+          ) : (
+            <LimitsStep net={net} draft={draft} update={update} />
+          )}
           {nav()}
         </>
       );
     case "budget":
       return (
         <>
-          <BudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
+          {draft.kind === "smart_dca" ? (
+            <DcaBudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
+          ) : draft.kind === "order_manager" ? (
+            <OrdersBudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
+          ) : (
+            <BudgetStep net={net} draft={draft} update={update} ownerId={ownerId} />
+          )}
           {nav()}
         </>
       );
@@ -431,31 +468,6 @@ function KindStep({ draft, update }: { draft: AgentDraft; update: (patch: Partia
     </fieldset>
   );
 }
-
-function Field({
-  label,
-  hint,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  hint?: ReactNode;
-  htmlFor?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={htmlFor} className="text-body-2 text-neutral1">
-        {label}
-      </label>
-      {children}
-      {hint ? <div className="text-body-4 text-neutral2">{hint}</div> : null}
-    </div>
-  );
-}
-
-const INPUT =
-  "w-full rounded-16 border border-surface3 bg-surface1 px-4 py-3 text-body-1 text-neutral1 outline-none placeholder:text-neutral3 focus:border-accent1";
 
 function IdentityStep({
   net,
@@ -633,33 +645,6 @@ function IdentityStep({
   );
 }
 
-function Toggle({
-  on,
-  onChange,
-  children,
-}: {
-  on: boolean;
-  onChange: (on: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={() => onChange(!on)}
-      className={cn(
-        "inline-flex items-center gap-2 rounded-full border px-3 py-2 text-button-3 transition-colors",
-        on
-          ? "border-accent1 bg-accent2 text-accent1-ink"
-          : "border-surface3 text-neutral2 hover:text-neutral1",
-      )}
-    >
-      {children}
-      {on ? <Check aria-hidden className="size-4" /> : null}
-    </button>
-  );
-}
-
 const toggled = <T,>(list: readonly T[], item: T, on: boolean): T[] =>
   on ? [...new Set([...list, item])] : list.filter((x) => x !== item);
 
@@ -824,51 +809,6 @@ function OwnerFeeds({ feeds, onChange }: { feeds: string[]; onChange: (feeds: st
         ) : null}
       </div>
     </Field>
-  );
-}
-
-function MoneyInput({
-  id,
-  value,
-  onChange,
-  max,
-}: {
-  id: string;
-  value: number;
-  onChange: (value: number) => void;
-  max: number;
-}) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText((t) => (Number(t) === value ? t : String(value))), [value]);
-  return (
-    <div className="flex items-center rounded-16 border border-surface3 bg-surface1 px-4 focus-within:border-accent1">
-      <span className="text-body-1 text-neutral2">$</span>
-      <input
-        id={id}
-        inputMode="decimal"
-        className="w-full bg-transparent px-1 py-3 text-body-1 text-neutral1 tabular-nums outline-none"
-        value={text}
-        onChange={(e) => {
-          const next = e.target.value.replace(/[^0-9.]/g, "");
-          setText(next);
-          const n = Number(next);
-          if (Number.isFinite(n) && n > 0) onChange(Math.min(n, max));
-        }}
-      />
-    </div>
-  );
-}
-
-function Enforcer({ who }: { who: (keyof typeof ENFORCER)[] }) {
-  return (
-    <span className="flex flex-wrap items-center gap-1">
-      {CREATE.limits.enforcedBy}
-      {who.map((w) => (
-        <span key={w} className="rounded-8 bg-surface2 px-1.5 py-0.5 text-button-4 text-neutral1">
-          {ENFORCER[w]}
-        </span>
-      ))}
-    </span>
   );
 }
 
@@ -1181,7 +1121,11 @@ function TestStep({ net, draft, ownerId }: { net: Network; draft: AgentDraft; ow
         </p>
       ) : null}
       {state === "done" && read.data?.result ? (
-        <TestResult result={read.data.result} costUsd={read.data.costUsd} />
+        "job" in read.data.result ? (
+          <JobTestResult result={read.data.result as unknown as JobTestRead} costUsd={read.data.costUsd} />
+        ) : (
+          <TestResult result={read.data.result} costUsd={read.data.costUsd} />
+        )
       ) : null}
     </div>
   );
@@ -1376,7 +1320,10 @@ function PublishStep({
             if (!next) router.push(`/agents/${agentId}`);
           }}
           onLive={() => {
-            notify({ title: CREATE.publish.live(draft.name.trim()), body: CREATE.publish.liveBody });
+            notify({
+              title: CREATE.publish.live(draft.name.trim()),
+              body: CREATE.publish.liveBodies[draft.kind] ?? CREATE.publish.liveBody,
+            });
             router.push(`/agents/${agentId}`);
           }}
         />
@@ -1404,7 +1351,7 @@ function PublishModal({
       open={open}
       onOpenChange={onOpenChange}
       title={CREATE.publish.reviewTitle(name)}
-      description={CREATE.publish.reviewBody}
+      description={CREATE.publish.reviewBodies[agent.data?.agent.kind ?? ""] ?? CREATE.publish.reviewBody}
     >
       {agent.data ? (
         <PublishProgress agent={agent.data.agent as AgentView} onLive={onLive} />

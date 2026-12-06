@@ -268,10 +268,21 @@ export const CREATE = {
     reviewTitle: (name: string) => `Publish ${name}`,
     reviewBody:
       "Kakehiki makes its account and writes its identity to Hedera; then you sign its budget and limits.",
+    reviewBodies: {
+      smart_dca:
+        "Kakehiki makes its account and writes its identity to Hedera; then you sign its USDC limit and open its plan on DcaScheduler.",
+      order_manager:
+        "Kakehiki makes its account and writes its identity to Hedera; then you sign its USDC limit and its grant on the order vault.",
+    } as Record<string, string>,
     confirm: "Publish",
     failed: "Couldn't publish",
     live: (name: string) => `${name} is live`,
     liveBody: "It checks the news and prices every minute.",
+    liveBodies: {
+      news_trader: "It checks the news and prices every minute.",
+      smart_dca: "Its plan is on Hedera: it buys once a period, and a Hedera schedule buys if it misses one.",
+      order_manager: "Its grant is on the order vault: it places its first orders on its next wake.",
+    } as Record<string, string>,
   },
   errors: {
     "agent-name-taken": "That name is taken on this network",

@@ -11,6 +11,8 @@ import {
   NEWS_SOURCES,
   NEWS_TRADER,
   type Network,
+  ORDER_MANAGER,
+  SMART_DCA,
 } from "@kakehiki/core";
 import { faceSeed } from "@kakehiki/core/faces";
 import { useCallback, useEffect, useState } from "react";
@@ -44,11 +46,61 @@ export function freshDraft(): AgentDraft {
       sources: NEWS_SOURCES.map((s) => s.id),
       moveBps: NEWS_TRADER.defaultMoveBps,
     },
+    dca: freshDca(),
+    orders: freshOrders(),
     autonomy: "ask",
     limits: { perTradeUsd: 1, perDayUsd: 5, budgetUsd: 10, expiresDay: 0 },
     copiedFrom: null,
   };
 }
+
+/** A Smart DCA plan's starting values: $0.50 a day at 09:00 UTC, 0.5×–2× of it, skipping under $0.25. */
+export function freshDca(): NonNullable<AgentDraft["dca"]> {
+  return {
+    baseUsd: SMART_DCA.defaultBaseUsd,
+    minMul: SMART_DCA.defaultMinMul,
+    maxMul: SMART_DCA.defaultMaxMul,
+    period: "daily",
+    atUtcHour: 9,
+    floorUsd: SMART_DCA.defaultFloorUsd,
+  };
+}
+
+/** The Order manager's starting values: a $1 buy 3% under HBAR's price, moved after a 2% drift, on the order vault. */
+export function freshOrders(): NonNullable<AgentDraft["orders"]> {
+  return {
+    sides: ["buy"],
+    sizeUsd: ORDER_MANAGER.defaultSizeUsd,
+    buyBelowBps: ORDER_MANAGER.defaultBuyBelowBps,
+    sellAboveBps: ORDER_MANAGER.defaultSellAboveBps,
+    moveAfterBps: ORDER_MANAGER.defaultMoveAfterBps,
+    hbarForSells: 0,
+    venue: "order_vault",
+  };
+}
+
+/**
+ * The limits a Smart DCA or Order manager agent's record carries, from its plan or orders: the largest single buy or
+ * order, the most in a day, and its budget. The contracts hold it to these (bounds, grant), not AgentPolicy.
+ */
+export function jobLimits(d: AgentDraft): AgentDraft["limits"] {
+  if (d.kind === "smart_dca" && d.dca) {
+    const perBuy = d.dca.baseUsd * d.dca.maxMul;
+    const perDay = d.dca.period === "hourly" ? perBuy * 24 : perBuy;
+    return { ...d.limits, perTradeUsd: round2(perBuy), perDayUsd: round2(Math.max(perDay, perBuy)) };
+  }
+  if (d.kind === "order_manager" && d.orders) {
+    const perOrder = d.orders.sizeUsd;
+    return {
+      ...d.limits,
+      perTradeUsd: round2(perOrder),
+      perDayUsd: round2(perOrder * ORDER_MANAGER.maxOpen * 4),
+    };
+  }
+  return d.limits;
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
 
 const keyOf = (net: Network) => `kk-agent-draft:${net}`;
 
@@ -58,7 +110,16 @@ function load(net: Network): DraftState | null {
     if (!raw) return null;
     const saved = JSON.parse(raw) as DraftState;
     // A draft saved by an older stepper is merged onto a fresh one, so a new field never breaks it.
-    return { ...saved, draft: { ...freshDraft(), ...saved.draft } };
+    const fresh = freshDraft();
+    return {
+      ...saved,
+      draft: {
+        ...fresh,
+        ...saved.draft,
+        dca: saved.draft.dca ?? fresh.dca,
+        orders: saved.draft.orders ?? fresh.orders,
+      },
+    };
   } catch {
     return null;
   }
@@ -107,19 +168,38 @@ export function useDraft(net: Network, copy: { draft: Partial<AgentDraft>; name:
 export function stepProblem(step: Step, draft: AgentDraft): string | null {
   const parsed = agentDraftSchema.safeParse(draft);
   if (parsed.success) return null;
+  // A plan's or orders' field belongs to the step that shows it.
   const fields: Record<Step, string[]> = {
     kind: ["kind"],
     identity: ["name", "bio", "picture", "persona", "instructions"],
-    inputs: ["inputs"],
-    limits: ["limits"],
-    budget: ["limits"],
+    inputs: [
+      "inputs",
+      "dca",
+      "dca.baseUsd",
+      "dca.period",
+      "dca.atUtcHour",
+      "orders",
+      "orders.sides",
+      "orders.buyBelowBps",
+      "orders.sellAboveBps",
+      "orders.moveAfterBps",
+      "orders.venue",
+    ],
+    limits: ["limits", "dca.minMul", "dca.maxMul", "dca.floorUsd", "orders.sizeUsd"],
+    budget: ["limits", "orders.hbarForSells"],
     test: [],
     publish: ["autonomy"],
   };
-  const issue = parsed.error.issues.find((i) => fields[step].includes(String(i.path[0])));
+  const keyOf = (path: PropertyKey[]) =>
+    path.length > 1 && (path[0] === "dca" || path[0] === "orders")
+      ? `${String(path[0])}.${String(path[1])}`
+      : String(path[0]);
+  const issue = parsed.error.issues.find((i) => fields[step].includes(keyOf(i.path)));
   if (!issue) return null;
   if (issue.path[0] === "name")
     return `Names are ${AGENT_RULES.nameMin}–${AGENT_RULES.nameMax} letters or digits`;
+  if (issue.message === "orderbook-testnet")
+    return "SaucerSwap has no order book on testnet: use the order vault";
   return issue.message;
 }
 
