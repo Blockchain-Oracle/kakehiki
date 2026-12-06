@@ -56,13 +56,14 @@ const HEADERS = {
   "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type",
+  "Access-Control-Expose-Headers": "Retry-After",
 };
 
 export const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
 export const MCP_URL = process.env.KAKEHIKI_MCP_URL ?? "https://mcp.kakehiki.84.46.247.92.sslip.io/mcp";
 
-export function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: HEADERS });
+export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return Response.json(body, { status, headers: { ...HEADERS, ...headers } });
 }
 
 export function preflight(): Response {
@@ -78,7 +79,13 @@ const PERMISSION = new Set(["api-key-needed", "api-key-other-network"]);
 /** A refusal in the graph's words: the status says whether it is the state of things, a permission or a limit. */
 export function refuse(c: Condition, extra: Record<string, unknown> = {}): Response {
   const status = LIMITS.has(c.id) ? 429 : PERMISSION.has(c.id) ? 403 : 409;
-  return json({ ok: false, condition: c.id, copy: c.copy, fix: c.fix, fixCopy: c.fixCopy, ...extra }, status);
+  // A limit's wait is also the standard header, for clients that back off on it.
+  const wait = typeof extra.retryAfter === "number" ? { "Retry-After": String(extra.retryAfter) } : undefined;
+  return json(
+    { ok: false, condition: c.id, copy: c.copy, fix: c.fix, fixCopy: c.fixCopy, ...extra },
+    status,
+    wait,
+  );
 }
 
 export function badRequest(issues: unknown): Response {
