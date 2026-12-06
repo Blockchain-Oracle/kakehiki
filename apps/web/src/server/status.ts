@@ -127,59 +127,63 @@ export async function readStatus(net: Network, nowMs = Date.now()): Promise<Stat
     database ? part(name, () => read(database)) : Promise.resolve(FAILED);
 
   const started = Date.now();
-  const [prices, market, funder, overdue, settled, archive, agents, push, mcp] = await Promise.all([
-    query("prices", (d) => latestPrices(d, net)),
-    query("market", (d) => readMarketStatus(d, net)),
-    query("funder", (d) => readFunderStatus(d, net)),
-    query("overdue", (d) =>
-      version
-        ? d
-            .select({
-              n: sql<number>`count(*)::int`,
-              oldest: sql<number | null>`min(${schema.rounds.endMs})`,
-            })
-            .from(schema.rounds)
-            .where(
-              and(
-                eq(schema.rounds.net, net),
-                eq(schema.rounds.version, version),
-                eq(schema.rounds.status, "open"),
-                lt(schema.rounds.endMs, nowMs - RHYTHM.settlementGrace),
-              ),
-            )
-        : Promise.resolve([{ n: 0, oldest: null }]),
-    ),
-    query("settled", (d) =>
-      version
-        ? d
-            .select({ last: sql<number | null>`max(${schema.rounds.finishedAtMs})` })
-            .from(schema.rounds)
-            .where(and(eq(schema.rounds.net, net), eq(schema.rounds.version, version)))
-        : Promise.resolve([{ last: null }]),
-    ),
-    query("archive", (d) =>
-      d
-        .select({ last: sql<number | null>`max(${schema.boundaryProofs.boundaryMs})` })
-        .from(schema.boundaryProofs)
-        .where(eq(schema.boundaryProofs.net, net)),
-    ),
-    query("agents", (d) =>
-      d
-        .select({
-          live: sql<number>`count(*) filter (where ${schema.agents.state} = 'active')::int`,
-          last: sql<number | null>`max((${schema.agents.settings}->>'lastCheckMs')::bigint)`,
-        })
-        .from(schema.agents)
-        .where(and(eq(schema.agents.net, net), isNull(schema.agents.deletedAt))),
-    ),
-    query("push", (d) =>
-      d
-        .select({ last: sql<Date | null>`max(${schema.pushSent.sentAt})` })
-        .from(schema.pushSent)
-        .where(eq(schema.pushSent.net, net)),
-    ),
-    mcpHealth(),
-  ]);
+  const other: Network = net === "testnet" ? "mainnet" : "testnet";
+  const [prices, otherPrices, market, funder, overdue, settled, archive, agents, push, mcp] =
+    await Promise.all([
+      query("prices", (d) => latestPrices(d, net)),
+      // The worker reads prices on both networks: the Prices row says how fresh the other one is too.
+      query("other prices", (d) => latestPrices(d, other)),
+      query("market", (d) => readMarketStatus(d, net)),
+      query("funder", (d) => readFunderStatus(d, net)),
+      query("overdue", (d) =>
+        version
+          ? d
+              .select({
+                n: sql<number>`count(*)::int`,
+                oldest: sql<number | null>`min(${schema.rounds.endMs})`,
+              })
+              .from(schema.rounds)
+              .where(
+                and(
+                  eq(schema.rounds.net, net),
+                  eq(schema.rounds.version, version),
+                  eq(schema.rounds.status, "open"),
+                  lt(schema.rounds.endMs, nowMs - RHYTHM.settlementGrace),
+                ),
+              )
+          : Promise.resolve([{ n: 0, oldest: null }]),
+      ),
+      query("settled", (d) =>
+        version
+          ? d
+              .select({ last: sql<number | null>`max(${schema.rounds.finishedAtMs})` })
+              .from(schema.rounds)
+              .where(and(eq(schema.rounds.net, net), eq(schema.rounds.version, version)))
+          : Promise.resolve([{ last: null }]),
+      ),
+      query("archive", (d) =>
+        d
+          .select({ last: sql<number | null>`max(${schema.boundaryProofs.boundaryMs})` })
+          .from(schema.boundaryProofs)
+          .where(eq(schema.boundaryProofs.net, net)),
+      ),
+      query("agents", (d) =>
+        d
+          .select({
+            live: sql<number>`count(*) filter (where ${schema.agents.state} = 'active')::int`,
+            last: sql<number | null>`max((${schema.agents.settings}->>'lastCheckMs')::bigint)`,
+          })
+          .from(schema.agents)
+          .where(and(eq(schema.agents.net, net), isNull(schema.agents.deletedAt))),
+      ),
+      query("push", (d) =>
+        d
+          .select({ last: sql<Date | null>`max(${schema.pushSent.sentAt})` })
+          .from(schema.pushSent)
+          .where(eq(schema.pushSent.net, net)),
+      ),
+      mcpHealth(),
+    ]);
   const readMs = Date.now() - started;
   const unknown = (id: ServiceId): ServiceStatus => ({ id, state: "unknown", lastMs: null, facts: {} });
   const services: ServiceStatus[] = [];
@@ -192,7 +196,11 @@ export async function readStatus(net: Network, nowMs = Date.now()): Promise<Stat
       id: "prices",
       state: stalest === null ? (live ? "down" : "off") : byAge(nowMs - stalest, RHYTHM.prices),
       lastMs: stalest,
-      facts: { assets: prices.length },
+      facts: {
+        assets: prices.length,
+        otherNet: other,
+        otherMs: ok(otherPrices) && otherPrices.length > 0 ? Math.min(...otherPrices.map((p) => p.ms)) : null,
+      },
     });
   }
 

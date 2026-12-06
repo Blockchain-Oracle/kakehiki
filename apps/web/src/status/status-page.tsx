@@ -1,6 +1,6 @@
 "use client";
 
-import { NETWORK_NAMES } from "@kakehiki/core";
+import { NETWORK_NAMES, type Network } from "@kakehiki/core";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useClock } from "@/clock/use-clock";
@@ -22,6 +22,7 @@ const LEGEND: readonly ServiceState[] = ["ok", "slow", "down", "off", "unknown"]
 
 function ago(ms: number, nowMs: number): string {
   const s = Math.max(0, Math.round((nowMs - ms) / 1000));
+  if (s < 1) return STATUS.ago.now;
   if (s < 60) return STATUS.ago.s(s);
   if (s < 3600) return STATUS.ago.m(Math.floor(s / 60));
   if (s < 86_400) return STATUS.ago.h(Math.floor(s / 3600));
@@ -37,6 +38,8 @@ function factLine(s: ServiceStatus, nowMs: number): string {
   if (words.last && s.lastMs) parts.push(words.last(ago(s.lastMs, nowMs)));
   else if (words.never && s.state !== "off") parts.push(words.never);
   const f = s.facts;
+  if (typeof f.otherNet === "string" && typeof f.otherMs === "number")
+    parts.push(STATUS.facts.otherNet(NETWORK_NAMES[f.otherNet as Network], ago(f.otherMs, nowMs)));
   if (typeof f.overdue === "number" && s.state !== "off") parts.push(STATUS.facts.overdue(f.overdue));
   if (typeof f.live === "number" && f.live > 0) parts.push(STATUS.facts.live(f.live));
   if (typeof f.grantsLeft === "number") parts.push(STATUS.facts.grantsLeft(Math.max(0, f.grantsLeft)));

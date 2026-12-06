@@ -32,6 +32,7 @@ export const STATUS = {
   } satisfies Record<ServiceState, string>,
   unread: "Its record couldn't be read just now",
   ago: {
+    now: "just now",
     s: (n: number) => `${n} s ago`,
     m: (n: number) => `${n} min ago`,
     h: (n: number) => `${n} h ago`,
@@ -110,6 +111,7 @@ export const STATUS = {
   >,
   facts: {
     assets: (n: number) => `${n} assets`,
+    otherNet: (network: string, ago: string) => `${network} ${ago}`,
     overdue: (n: number) =>
       n === 0 ? "No round waiting" : n === 1 ? "1 round waiting to settle" : `${n} rounds waiting to settle`,
     live: (n: number) => (n === 1 ? "1 live agent" : `${n} live agents`),
