@@ -1,6 +1,6 @@
 "use client";
 
-import { condition, type Network, VOICE } from "@kakehiki/core";
+import { condition, hoursToNextUtcDay, type Network, VOICE } from "@kakehiki/core";
 import { ArrowUp, Check, ChevronRight, Mic, MicOff, PhoneOff, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -258,7 +258,11 @@ function StateLine({
       break;
     case "limit":
       text =
-        v.error ?? condition("voice-daily", net, { minutes: String(Math.round((v.limitS ?? 0) / 60)) }).copy;
+        v.error ??
+        condition("voice-daily", net, {
+          minutes: String(Math.round((v.limitS ?? 0) / 60)),
+          hours: hoursToNextUtcDay(Date.now()),
+        }).copy;
       tone = "text-warning-ink";
       break;
     case "mic-blocked":

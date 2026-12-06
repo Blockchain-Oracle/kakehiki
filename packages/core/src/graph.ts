@@ -256,7 +256,7 @@ export const CONDITIONS = {
     fixCopy: "Change",
   },
   "agent-brain-budget": {
-    copy: "{agent} has used today's thinking budget · back at 00:00 UTC",
+    copy: "{agent} has used today's thinking budget · back in {hours} h",
     fix: null,
     fixCopy: null,
   }, // model cost cap (decision in plan)
@@ -367,9 +367,9 @@ export const CONDITIONS = {
     fixCopy: "Type",
   },
   "voice-daily": {
-    copy: "Voice: today's {minutes} minutes are used · back at 00:00 UTC",
+    copy: "Today's {minutes} voice minutes are used · back in {hours} h",
     fix: "connect",
-    fixCopy: "Connect wallet for more",
+    fixCopy: "Connect a wallet",
   }, // $0.05/min (R05 §1.1)
   "voice-down": {
     copy: "Voice isn't answering right now · type instead",

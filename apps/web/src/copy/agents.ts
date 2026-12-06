@@ -2,7 +2,13 @@
  * Every word on the agent screens (flows/agents.md, surfaces/web.md §Agents, §Agent home, §Decision page, §Create
  * agent). Plain, in the owner's terms: what it does, who enforces each limit, what was sent.
  */
-import { AGENT_FLOAT, type AgentKind, type Autonomy, GUARDIAN_FLOAT } from "@kakehiki/core";
+import {
+  AGENT_FLOAT,
+  type AgentKind,
+  type Autonomy,
+  GUARDIAN_FLOAT,
+  hoursToNextUtcDay,
+} from "@kakehiki/core";
 
 export const KIND: Record<AgentKind | "house", { name: string; line: string }> = {
   news_trader: { name: "News trader", line: "Reads headlines and live prices, calls rounds" },
@@ -366,7 +372,10 @@ export const CREATE = {
     "agent-name-taken": "That name is taken on this network",
     "agent-max-count": "Up to 5 agents per account on a network · delete one to add another",
     "sign-in-needed": "Sign in again to continue",
-    "agent-brain-budget": "Today's test reads are used up · back at 00:00 UTC",
+    // Read when shown, so the hours count from now.
+    get "agent-brain-budget"() {
+      return `Today's test reads are used up · back in ${hoursToNextUtcDay(Date.now())} h`;
+    },
     "agent-auto-needs-decisions": "On its own needs 5 decisions on record first",
     "kind-not-built": "That kind arrives with its stage",
     "no-deployment": "Kakehiki isn't live on this network yet",
@@ -613,7 +622,9 @@ export const HOME = {
     } as Record<string, string[]>,
     refused: {
       "rate-limited": "Too many questions · try again in a minute",
-      "agent-brain-budget": "It has used today's thinking budget · back at 00:00 UTC",
+      get "agent-brain-budget"() {
+        return `It has used today's thinking budget · back in ${hoursToNextUtcDay(Date.now())} h`;
+      },
       "agent-ask-owner-only": "Only its owner can ask it",
       unavailable: "It couldn't answer just now · try again",
     } as Record<string, string>,

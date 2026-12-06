@@ -1,6 +1,13 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ChatTurn } from "@kakehiki/agents/talk";
-import { condition, type Network, readbackMismatch, VOICE, type VoiceName } from "@kakehiki/core";
+import {
+  condition,
+  hoursToNextUtcDay,
+  type Network,
+  readbackMismatch,
+  VOICE,
+  type VoiceName,
+} from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
 import { eq, sql } from "drizzle-orm";
 import OpenAI from "openai";
@@ -491,7 +498,10 @@ export function dailyLimit(
   who: VoiceWho,
   limitS: number,
 ): { copy: string; fix: string | null; fixCopy: string | null } {
-  const c = condition("voice-daily", who.net, { minutes: String(Math.round(limitS / 60)) });
+  const c = condition("voice-daily", who.net, {
+    minutes: String(Math.round(limitS / 60)),
+    hours: hoursToNextUtcDay(Date.now()),
+  });
   const more = who.who !== "wallet";
   return { copy: c.copy, fix: more ? "connect" : null, fixCopy: more ? c.fixCopy : null };
 }

@@ -244,6 +244,9 @@ export const LEDGER_POST_EVERY_MS = 5 * 60_000;
 
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const dayStartMs = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
+/** Whole hours, at least 1, until the next UTC day starts: when a daily limit comes back. */
+export const hoursToNextUtcDay = (ms: number) =>
+  Math.max(1, Math.ceil((dayStartMs(utcDay(ms)) + DAY_MS - ms) / HOUR_MS));
 /** The hour an exchange rate is read for. */
 export const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
 
