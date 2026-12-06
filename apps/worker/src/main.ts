@@ -46,6 +46,7 @@ import { MarketStatus } from "./market/status";
 import { startPriceFeed } from "./prices/feed";
 import { ProofStore } from "./prices/proof-store";
 import { proofToRows } from "./prices/rows";
+import { TreasuryWatch } from "./treasury/watch";
 
 const KEEPER_EVERY_MS = 1_000;
 const HOUSE_EVERY_MS = HOUSE_RULES.everyS * 1000;
@@ -61,6 +62,8 @@ const PROVISION_EVERY_MS = 3_000;
 /** Each agent pays its finished days of thinking to the House (R55); looked at every ten minutes. */
 const THINKING_EVERY_MS = 600_000;
 const POLICY_EVERY_MS = 10_000;
+/** Owners' cancel asks are carried out, and waiting treasury proposals read back, this often. */
+const TREASURY_EVERY_MS = 10_000;
 const APP_URL = process.env.KAKEHIKI_APP_URL ?? "https://kakehiki.84.46.247.92.sslip.io";
 /** Each finished day of the House's books is posted to its topic on the first pass after it settles. */
 const TINYBARS_PER_HBAR = 100_000_000;
@@ -152,6 +155,10 @@ for (const network of NETWORKS) {
       testReads: testReads.lastError,
     });
     console.log(`[worker:${network}] agents from ${agentsRole.accountId}`);
+    // Treasuries: the app's cancel key deletes what a signed-in owner asked it to; waiting proposals settle.
+    const treasuryWatch = new TreasuryWatch(db, network, agentsRole);
+    stops.push(every(TREASURY_EVERY_MS, () => treasuryWatch.tick()));
+    health.sections[`treasury:${network}`] = () => ({ lastError: treasuryWatch.lastError });
   } else {
     console.warn(
       `[worker:${network}] KAKEHIKI_AGENTS_${network.toUpperCase()}_* or the master key not set: no agents`,
