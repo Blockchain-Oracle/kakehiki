@@ -204,7 +204,7 @@ export function WindowChart({
         const gx = xOf(p.ghost.startMs);
         ctx.fillStyle = withAlpha(palette.wash, 0.6);
         ctx.fillRect(gx, pad.top - 4, xOf(p.ghost.endMs) - gx, plotH + 8);
-        ctx.fillStyle = palette.ink3;
+        ctx.fillStyle = palette.ink2;
         ctx.font = `11px ${palette.mono}`;
         ctx.textBaseline = "top";
         ctx.textAlign = "left";
@@ -221,7 +221,7 @@ export function WindowChart({
           ctx.lineTo(x, pad.top + plotH + 4);
           ctx.stroke();
         }
-        ctx.fillStyle = palette.ink3;
+        ctx.fillStyle = palette.ink2;
         ctx.font = `11px ${palette.mono}`;
         ctx.textBaseline = "top";
         ctx.textAlign = "center";
