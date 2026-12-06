@@ -2,7 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useClock } from "@/clock/use-clock";
 import { ACTIVITY, PORTFOLIO } from "@/copy/web";
 import { ActivityItem, ActivitySkeleton } from "@/flow/activity-row";
@@ -25,6 +25,7 @@ import {
   useHbarUsd,
 } from "@/wallet/active-account";
 import { VALUE_RANGES, type ValuePoint, type ValueRange, valueChange } from "@/wallet/value";
+import { OverviewAgents } from "./agents-tab";
 import { ConnectBanner } from "./connect-banner";
 import { useValueHistory, withNow } from "./use-value-history";
 import { ValueChange } from "./value-change";
@@ -34,8 +35,8 @@ const RECENT = 5;
 
 /**
  * Portfolio's Overview: who, the total value with how it moved, its chart over 1D · 1W · All, what needs the person
- * (Collect all, stakes to get back), the tokens held with their value, and the latest activity with the way to the
- * rest. Agents join it with S03.
+ * (Collect all, stakes to get back), the tokens held with their value, your agents (result and budget left today), and
+ * the latest activity with the way to the rest. `?collect=all` (a winnings push) brings Collect all into view.
  */
 export function PortfolioOverview() {
   const hydrated = useHydrated();
@@ -50,7 +51,28 @@ export function PortfolioOverview() {
   return <Overview account={active} />;
 }
 
+/**
+ * `?collect=all` (a winnings push, "While you were away"): once the Needs you strip has drawn, scroll it into view and
+ * put the keyboard on its first action, so collecting is one tap.
+ */
+function useCollectFocus() {
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("collect") !== "all") return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      const button = document.querySelector<HTMLButtonElement>("#needs-you button");
+      if (button || tries > 40) window.clearInterval(timer);
+      if (!button) return;
+      document.getElementById("needs-you")?.scrollIntoView({ block: "center", behavior: "smooth" });
+      button.focus({ preventScroll: true });
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
+}
+
 function Overview({ account }: { account: ActiveAccount }) {
+  useCollectFocus();
   const clock = useClock();
   const money = useMoney();
   const { network } = useDeviceSettings();
@@ -139,7 +161,9 @@ function Overview({ account }: { account: ActiveAccount }) {
           onHover={setHovered}
         />
 
-        <AccountNeedsYou net={network} account={account} className="mt-6" />
+        <div id="needs-you" className="scroll-mt-24">
+          <AccountNeedsYou net={network} account={account} className="mt-6" />
+        </div>
 
         <h2 className="pt-8 pb-2 text-subheading-1 text-neutral1">{PORTFOLIO.tokens}</h2>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-6 text-body-3 text-neutral2">
@@ -174,7 +198,10 @@ function Overview({ account }: { account: ActiveAccount }) {
         </div>
       </section>
 
-      <RecentActivity accountId={accountId} resolving={!accountId && data === undefined} />
+      <div>
+        <OverviewAgents net={network} account={account} />
+        <RecentActivity accountId={accountId} resolving={!accountId && data === undefined} />
+      </div>
     </div>
   );
 }

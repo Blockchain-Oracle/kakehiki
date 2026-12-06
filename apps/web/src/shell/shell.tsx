@@ -7,6 +7,8 @@ import { CommandPalette } from "./command-palette";
 import { Nav } from "./nav";
 import { NetworkSwitchProvider } from "./network-switch";
 import { NetworkLinkNotice, OfflineNotice, ServiceNotices } from "./page-notices";
+import { PanelLink } from "./panel-link";
+import { Presence } from "./presence";
 import { SettingsSync } from "./settings-sync";
 import { ShellStateProvider } from "./shell-state";
 import { Toaster } from "./toaster";
@@ -30,9 +32,11 @@ export function Shell({ children }: { children: ReactNode }) {
           {/* Reads the URL's query, so it waits for the request (Cache Components). */}
           <Suspense fallback={null}>
             <NetworkLinkNotice />
+            <PanelLink />
           </Suspense>
           <OfflineNotice />
           <ServiceNotices />
+          <Presence />
           <div id="content" tabIndex={-1} className="outline-none">
             {children}
           </div>
