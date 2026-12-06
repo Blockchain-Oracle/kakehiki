@@ -2,6 +2,7 @@ export * from "./abis";
 export * from "./accounts";
 export * from "./agents";
 export * from "./assets";
+export * from "./borrow";
 export * from "./deployments";
 export * from "./flow";
 export * from "./graph";

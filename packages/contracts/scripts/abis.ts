@@ -15,6 +15,8 @@ const CONTRACTS = [
   "AgentPolicy",
   "DcaScheduler",
   "OrderVault",
+  "MorphoGuardian",
+  "Morpho",
 ] as const;
 const OUT = fileURLToPath(new URL("../out", import.meta.url));
 const TARGET = fileURLToPath(new URL("../../core/src/abis.ts", import.meta.url));

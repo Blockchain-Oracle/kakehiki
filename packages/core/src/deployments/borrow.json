@@ -1,0 +1,24 @@
+{
+  "testnet": {
+    "Morpho": {
+      "address": "0x1F8c41dBFE47D729521045058F983F85Eb17A547",
+      "id": "0.0.11734381"
+    },
+    "irm": "0xc7F068D3b1c2D9c07059F4d9830732cD0cD154bD",
+    "oracle": {
+      "address": "0xe02E2D9b10A6ABAF66cD2cA0AE507a053794e81d",
+      "id": "0.0.11734383"
+    },
+    "marketId": "0x31e1cd759c1c1c115b7681c0cb97d562ac95f007ee037be04e9a064dc6f8f0a4",
+    "lltv": "770000000000000000",
+    "marketBlock": 43934184,
+    "guardian": {
+      "address": "0x51276d20ec01bfd6c05be73e11e86fee5645983f",
+      "id": "0.0.11755049",
+      "tx": "0x26c18bae1d91e5f8fbe306cb1eb0730ea23ad3f2daef52cf4719053a19e48770",
+      "commit": "c3c48e8",
+      "deployedAt": "2026-12-06T02:00:37.267Z"
+    }
+  },
+  "mainnet": null
+}
