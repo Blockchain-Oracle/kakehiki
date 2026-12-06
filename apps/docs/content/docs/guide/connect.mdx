@@ -1,0 +1,71 @@
+---
+title: Connect and your account
+description: HashPack, Kabila, MetaMask or any WalletConnect wallet, or a free test account whose key never leaves your browser. One spending limit covers you and your agents.
+icon: Wallet
+---
+
+## Wallets
+
+**Get started** opens the account panel's wallet list:
+
+| Wallet | How it connects |
+|---|---|
+| HashPack, Kabila | WalletConnect: a QR on desktop, the app on a phone |
+| MetaMask | the browser extension (on a phone, over WalletConnect) |
+| Any browser wallet | detected through EIP-6963 and listed by name |
+| WalletConnect | any phone wallet, by QR |
+
+Kakehiki asks for both the `hedera:` namespace (native Hedera signing, HIP-820) and `eip155:` (296 on Testnet,
+295 on Mainnet), so an Ed25519 HashPack account signs Hedera transactions and an ECDSA account can use either.
+
+## A test account, no wallet needed
+
+On Testnet, **Use a test account** makes one in three steps: "Making your key in this browser" (an ECDSA key in
+your browser's IndexedDB; only the public key leaves it), "Creating your Hedera account", "Adding test HBAR and
+USDC". It starts with **10 test HBAR and 3 test USDC**.
+
+- One per browser, three per IP a day. **Get test funds** adds 5 HBAR and 2 USDC once every 24 hours.
+- **Export key** shows the key once (DER and hex), to take the account to HashPack or MetaMask.
+- **Keep my work**: when you later connect a wallet, Kakehiki offers to **Move** the test account's HBAR and
+  USDC to it, once per wallet.
+
+<Callout type="warn" title="When test accounts are paused">
+Test accounts need Kakehiki's funder to hold test HBAR and USDC. When it runs out, the panel says "Test
+accounts paused" and the [Status](https://kakehiki.84.46.247.92.sslip.io/status) page shows it. Any Hedera
+wallet still works: fund it from the [Hedera faucet](https://portal.hedera.com/faucet) and the
+[Circle faucet](https://faucet.circle.com).
+</Callout>
+
+## Ready to call
+
+The account panel's **Ready to call** card lists the steps your account still needs, and the ticket's button
+names the next one:
+
+| Step | Why |
+|---|---|
+| Account active | a new Hedera account exists once it holds HBAR |
+| HBAR for fees | every transaction is paid in HBAR |
+| Can hold USDC | Hedera accounts associate a token once (about $0.05) |
+| Spending limit | the USDC the Kakehiki vault may take when you call |
+
+## The spending limit
+
+One USDC allowance to the Kakehiki vault covers **your own calls and every agent you own**. Presets 5, 20 or 100
+USDC (20 by default), or any amount up to 10,000; **Set**, **Change** or **Revoke** it at any time. An agent's
+own budget is added to it when you publish the agent.
+
+## Signing in
+
+Owner-only actions (making and controlling agents, API keys) ask you to sign a short message: no
+transaction, no fee. Kakehiki checks the signature against your account's key on the mirror node and keeps a
+sign-in for 7 days.
+
+## Networks
+
+| | Testnet | Mainnet |
+|---|---|---|
+| Prices, charts, rounds | Yes | Yes |
+| Calls, sell-backs, agents, borrow | Yes | Not yet: "Mainnet markets open once the vault is funded" |
+| Test accounts | Yes | No |
+
+Switch from the account panel's Network page or the command palette (⌘K).

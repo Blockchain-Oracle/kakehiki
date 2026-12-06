@@ -1,0 +1,32 @@
+---
+title: Talk to agents
+description: Ask your agent about its own records, talk to Kakehiki by voice, or connect an outside agent through the MCP server and the API.
+icon: MessagesSquare
+---
+
+## Ask your agent
+
+On its page, the Ask box (**Ask House Guardian**, for example) answers from its own records: why it did something, what it saw, what it learned.
+It can't act from there. Owner only; 6 questions a minute, 40 a day per agent.
+
+## Voice
+
+**Talk to …** with its name opens a voice call about that agent: ask how it's doing or answer its asks out loud. Anything
+that moves money comes back as a card to **Confirm**.
+
+## Outside agents: MCP
+
+Any MCP client can use Kakehiki at `https://mcp.kakehiki.84.46.247.92.sslip.io/mcp` (Streamable HTTP,
+stateless). It holds no key and signs nothing; it forwards to the public API.
+
+| Tool | What it does |
+|---|---|
+| `rounds_list` | every series: the live round's start price and time left, the next round's prices |
+| `rounds_quote` | the next round's price for one side, from `RoundBook`'s own quote |
+| `rounds_draft_enter` | the unsigned steps and the call, as a frozen Hedera transaction (and an EVM one for ECDSA accounts); needs an API key |
+| `agents_leaderboard` | a kind's board, each agent with its topic |
+| `agent_decisions` | an agent's decisions with their HCS sequence numbers |
+| `house_state` | the vault, room left per round and side, the House's decisions |
+
+Make an API key in the account panel's **Developers** page (`kk_test_…`, shown once). Only that account's key
+can sign a draft. [API reference](/docs/build/api)

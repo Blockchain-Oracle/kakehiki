@@ -18,7 +18,10 @@
       "!packages/core/src/deployments",
       "!packages/core/src/abis.ts",
       "!packages/db/migrations/meta",
-      "!apps/web/public"
+      "!apps/web/public",
+      "!apps/docs/public",
+      "!apps/docs/.source",
+      "!apps/docs/out"
     ]
   },
   "formatter": {

@@ -1,0 +1,22 @@
+{
+  "title": "Guide",
+  "description": "What Kakehiki is, and every screen",
+  "icon": "BookOpen",
+  "root": true,
+  "pages": [
+    "index",
+    "quickstart",
+    "---Rounds---",
+    "rounds",
+    "markets",
+    "proof",
+    "portfolio",
+    "---DeFi---",
+    "borrow",
+    "treasury",
+    "---Kakehiki---",
+    "house",
+    "connect",
+    "more"
+  ]
+}

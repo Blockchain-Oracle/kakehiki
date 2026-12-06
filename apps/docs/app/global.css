@@ -1,0 +1,161 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+/* Kakehiki's look, the same tokens as the app (apps/web/src/app/globals.css): one ink at a few alphas
+   for text and lines, white or #131313 frames, one pink accent, Up green and Down red, Inter at two
+   weights with large light headings, and Geist Mono for ids and hashes. */
+
+@source "../components/**/*.tsx";
+@source "../lib/**/*.tsx";
+@source "../content/**/*.mdx";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --surface1: #ffffff;
+  --surface2: #f9f9f9;
+  --surface2-hovered: #f2f2f2;
+  --surface3: rgb(19 19 19 / 0.08);
+  --surface3-solid: #f2f2f2;
+  --neutral1: #131313;
+  --neutral2: rgb(19 19 19 / 0.63);
+  --neutral3: rgb(19 19 19 / 0.35);
+  --accent1: #ff37c7;
+  --accent1-hovered: #e500a5;
+  --accent1-ink: #cc0096;
+  --accent2: rgb(255 55 199 / 0.08);
+  --accent2-solid: #fff3fc;
+  --success: #0c8911;
+  --success-secondary: rgb(15 194 68 / 0.06);
+  --critical: #e10f0f;
+  --critical-secondary: rgb(255 0 0 / 0.05);
+  --warning-ink: #8a6400;
+  --warning-secondary: rgb(255 191 23 / 0.1);
+}
+
+.dark {
+  --surface1: #131313;
+  --surface2: #1f1f1f;
+  --surface2-hovered: #242424;
+  --surface3: rgb(255 255 255 / 0.12);
+  --surface3-solid: #393939;
+  --neutral1: #ffffff;
+  --neutral2: rgb(255 255 255 / 0.65);
+  --neutral3: rgb(255 255 255 / 0.38);
+  --accent1-ink: #ff37c7;
+  --accent2-solid: #261621;
+  --success: #21c95e;
+  --success-secondary: rgb(33 201 94 / 0.12);
+  --critical: #ff593c;
+  --critical-secondary: rgb(255 89 60 / 0.12);
+  --warning-ink: #ffbf17;
+  --warning-secondary: rgb(255 191 23 / 0.08);
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), -apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-surface1: var(--surface1);
+  --color-surface2: var(--surface2);
+  --color-surface2-hovered: var(--surface2-hovered);
+  --color-surface3: var(--surface3);
+  --color-surface3-solid: var(--surface3-solid);
+  --color-neutral1: var(--neutral1);
+  --color-neutral2: var(--neutral2);
+  --color-neutral3: var(--neutral3);
+  --color-accent1: var(--accent1);
+  --color-accent1-hovered: var(--accent1-hovered);
+  --color-accent1-ink: var(--accent1-ink);
+  --color-accent2: var(--accent2);
+  --color-accent2-solid: var(--accent2-solid);
+  --color-up: var(--success);
+  --color-up-secondary: var(--success-secondary);
+  --color-down: var(--critical);
+  --color-down-secondary: var(--critical-secondary);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-secondary: var(--warning-secondary);
+
+  --font-weight-book: 485;
+  --font-weight-medium: 535;
+  --radius-12: 12px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-24: 24px;
+}
+
+/* Fumadocs' palette on the app's tokens (which switch with the .dark class). Links, the active tab and
+   the focus ring take the pink that reads as text; the frame stays ink on white or white on #131313. */
+:root,
+.dark {
+  --color-fd-background: var(--surface1);
+  --color-fd-foreground: var(--neutral1);
+  --color-fd-muted: var(--surface2);
+  --color-fd-muted-foreground: var(--neutral2);
+  --color-fd-popover: var(--surface1);
+  --color-fd-popover-foreground: var(--neutral1);
+  --color-fd-card: var(--surface2);
+  --color-fd-card-foreground: var(--neutral1);
+  --color-fd-border: var(--surface3);
+  --color-fd-primary: var(--accent1-ink);
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: var(--surface2);
+  --color-fd-secondary-foreground: var(--neutral1);
+  --color-fd-accent: var(--accent2);
+  --color-fd-accent-foreground: var(--neutral1);
+  --color-fd-ring: var(--accent1);
+  --fd-layout-width: 1440px;
+}
+
+body {
+  background: var(--color-fd-background);
+  font-weight: 485;
+  -webkit-font-smoothing: antialiased;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Headings are large and light, never bold (the app's rule). */
+#nd-page h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  font-weight: 485;
+  letter-spacing: -0.015em;
+}
+#nd-page h1 {
+  font-size: clamp(2rem, 3.6vw, 2.5rem);
+  line-height: 1.1;
+}
+.prose strong,
+.prose th {
+  font-weight: 535;
+}
+.prose code {
+  font-family: var(--font-mono);
+}
+.prose a {
+  text-decoration-color: color-mix(in oklab, var(--accent1-ink) 40%, transparent);
+}
+
+/* The logo cloud's endless row (components/logo-cloud.tsx). */
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* A decision's steps fade in as if they just happened (components/decision.tsx). */
+@keyframes step-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}

@@ -1,0 +1,60 @@
+---
+title: The House
+description: The House is the other side of every call. Its capital, limits, exposure, safety checks and every payout are on one page, with its own agent's decisions.
+icon: Building
+---
+
+<Shot name="house" path="/house" alt="The House: status, capital over time, its limits, exposure now, safety checks, the House agent and its contracts, with the Ledger, Settlements and Decisions tabs" />
+
+## Who the House is
+
+Every call has a counterparty: **the House**, a vault contract (`HouseVault`) that holds Circle USDC and
+quotes both sides of every round. The House is itself an agent. Once a minute it reads the oracle's own
+volatility and sets each asset's σ, widens its spread a step for every 5% of principal lost, steepens its skew
+when the crowd piles onto one side, keeps its own HBAR float for fees, and holds new risk when it must. Every one
+of those choices is a record on its Hedera topic (`0.0.11736078`) before it acts, inside bounds the contracts
+enforce.
+
+## What the page shows
+
+| Section | What it says |
+|---|---|
+| Status | Taking calls, Holding new risk, Paused, At its limit, or Not on Mainnet yet |
+| House capital | its value over 1D, 1W or All |
+| Limits | Per call, Per side each round, Open risk all rounds, Smallest call |
+| Exposure now | what it holds on each side of the open rounds |
+| Safety checks | the conditions that pause it (below) |
+| House agent | its latest decisions |
+| Contracts | Rounds and calls (`RoundBook`), Vault (`HouseVault`), Prices (`PriceGate`), Agent limits (`AgentPolicy`), Live pricing (`LivePricing`) |
+
+Below, three record tabs: **Ledger** (its books, day by day), **Settlements** (every round it paid out, with
+proofs) and **Decisions**.
+
+## Its limits
+
+The vault caps its own risk as a share of its capital:
+
+<Stats
+  items={[
+    { value: "2%", label: "per call" },
+    { value: "4%", label: "per side, each round" },
+    { value: "10%", label: "open across all rounds" },
+  ]}
+/>
+
+It takes 10% of a round's realised surplus as its fee, capped at $0.20 a round.
+
+## Safety checks
+
+- The oracle's price is over 5 seconds old: it stops quoting.
+- The oracle is too far from Chainlink (5% for a fill, 15% for a round's price): the contract refuses it.
+- Capital down 20% in 24 hours, or under 70% of its principal: the vault's breakers stop new calls.
+- Its agent holds new risk itself sooner: a loss of 25% of principal, a 15% fall in 24 hours, or an HBAR float under
+  5 HBAR it can't refill.
+
+"Payouts, refunds and sell-backs never stop", whatever the checks say.
+
+## It pays you itself
+
+In the minute after a round settles, the House sends each winner's payout without being asked: "Paying …
+to your wallet". If it doesn't, your call shows **Collect**, and you can always take it yourself.

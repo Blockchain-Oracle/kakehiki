@@ -1,0 +1,25 @@
+---
+title: Integrations
+description: Every outside service Kakehiki uses, what for, and where it's live.
+icon: Plug
+---
+
+<Brands />
+
+| Service | What for | Live on Testnet |
+|---|---|---|
+| Hedera (consensus, contracts, schedules, tokens, mirror node) | everything on chain; Verify reads the mirror node from your browser | Yes |
+| Supra oracle (pull, DORA) | signed BTC, ETH and HBAR prices every second; each round's opening and closing price | Yes |
+| Chainlink feeds on Hedera | the check on every round price and fill; HBAR/USD for the Morpho market | Yes |
+| Circle USDC | the money in every call, loan and budget (`0.0.429274`) | Yes |
+| SaucerSwap V2 | DCA buys, order fills, treasury swaps, the House's HBAR float; on Testnet, Kakehiki's own WHBAR/USDC pool | Yes |
+| Morpho Blue | the HBAR-backed USDC market and the guardian | Yes |
+| ERC-8004 Identity Registry | each agent's registration | Yes |
+| OpenAI | `gpt-6-luna` triage, `gpt-6.2-sol` decisions, voice | Yes |
+| HashPack, Kabila, MetaMask, WalletConnect | wallets | Yes |
+| Coinbase Exchange | chart candles wider than a minute, DCA's 7-day stats | Yes |
+| Six news feeds | CoinDesk, The Block, Cointelegraph, Decrypt, Bitcoin Magazine, The Defiant | Yes |
+| HashScan | a link on every transaction, topic, account and contract | Yes |
+
+Mainnet has the configuration (Circle USDC `0.0.456858`, Supra, SaucerSwap's own pools) but no Kakehiki
+contracts yet.

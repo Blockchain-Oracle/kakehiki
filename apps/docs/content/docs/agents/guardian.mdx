@@ -1,0 +1,22 @@
+---
+title: Liquidation guardian
+description: Watches your Morpho loan every 30 seconds and, under your trigger, repays from your USDC or adds collateral, within a per-action limit and a budget you sign.
+icon: LifeBuoy
+---
+
+<GuardianRepay />
+
+| | |
+|---|---|
+| Decides | when health is under your trigger: repay with your USDC, add your WHBAR, or both |
+| Defaults | trigger 1.25 (1.05–2), target 1.50 (at least 0.1 over the trigger), $2 an action, $10 budget |
+| Checks | every 30 seconds |
+| Reads | your Morpho position, the HBAR price (Chainlink), HBAR news |
+| Acts through | `MorphoGuardian.repayFor` or `topUpFor`, with its decision number on chain |
+| Asks | expire in 5 minutes, since a loan can't wait |
+
+Make one from the [Borrow](/docs/guide/borrow) page's **Protect it**. You sign its per-action limit and budget
+in `MorphoGuardian.guard`; **Revoke guard** ends it. Personas: **Early**, **Thrifty** or **Trend-aware**.
+
+**House Guardian** guards the House's own loan on Testnet: at health 1.55, under its 1.60 trigger, with HBAR
+down 1.80% in an hour, it repaid $0.06 and brought health to 1.75.

@@ -1,0 +1,55 @@
+---
+title: Markets and the ticket
+description: The home page shows every round at a glance; each series page has the chart, the ticket, your calls and every past round.
+icon: LayoutGrid
+---
+
+<Shot name="markets" path="/" alt="Markets: the busiest round as a big card, every series as a card under Round length, and Latest calls" />
+
+## Markets
+
+The home page. At the top, a **Needs you** strip when something waits on you (a win to collect, a voided
+stake to take back). Then the busiest series as a big card with its chart, every series as a card under
+**Round length** (All, 5 min, 15 min), and **Latest calls**: "Every call on the market, as it lands".
+
+Each card shows the **Price to beat**, the **Live price**, and Up and Down with what each **pays**.
+
+## A series page
+
+<Shot name="series-hbar-15m" path="/markets/hbar/15m" alt="The HBAR 15-minute series: the round summary, the chart, the ticket and the tabs Past rounds, Activity and About" />
+
+`/markets/btc/5m`, `/markets/eth/15m` and so on. It has:
+
+- the round summary: what the side behind needs ("Up needs +$7.04"), or "Level with the price to beat · Up wins a tie";
+- the chart, as a line or candles;
+- **Last round**, with its **Proof**;
+- **Your calls**;
+- the ticket on the right (on a phone, a bottom bar with **Call Up** and **Call Down** that opens it as a sheet);
+- the tabs **Past rounds**, **Activity** and **About**.
+
+## The ticket
+
+| Row | What it says |
+|---|---|
+| Round | **Live** or **Next** (with its start time) |
+| Side | Up or Down, each with its price and chance |
+| Amount | presets **+$0.25**, **+$1**, **+$5**, **Max** |
+| You pay · You get if Up · Max loss | in dollars, before you review |
+| Quiet line | "Price includes a 2.5¢ house spread · entries close …", "Up also wins on no change", "House can take … more" |
+
+The button names the one thing standing in the way: **Get started**, **Activate account**, **Not enough
+USDC**, **Entries closed**, and so on, until it says **Review**.
+
+## Review and the steps
+
+**Review** opens "You're calling": the network and account, the price (held 20 seconds), what it pays,
+what you get if you're right, the most you can lose, the network fee and the spending limit left. Pressing
+**Call Up** first dry-runs the call on the mirror node, so a limit says why before any wallet opens. Then
+the step list shows each signature: "Allow USDC" (once), "Approve spending up to …", "Confirm your call",
+and for a live call "The house fills it at the oracle's next price".
+
+## After the call
+
+**Your calls** (on the series page and in Portfolio) marks each call **Won**, **Lost**, **Refunded**,
+**Sold** or **Voided**, with **Sell back**, **Collect**, **Collect all**, **Get my stake back**, **Collect
+to another address**, **Proof** and **Share** (a 1,200 × 630 card to copy, download or post).

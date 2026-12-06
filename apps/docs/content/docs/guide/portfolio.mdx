@@ -1,0 +1,32 @@
+---
+title: Portfolio and Activity
+description: Everything your account holds and has done, with a HashScan link on every row.
+icon: ChartPie
+---
+
+## Portfolio
+
+`/portfolio` needs a connected account. Its tabs:
+
+| Tab | What it shows |
+|---|---|
+| Overview | total value with a chart (1D, 1W, All), tokens, your agents, recent activity |
+| Calls | every call, filtered by All, Open, Won, Lost, Sold, Refunded, with **Collect**, **Sell back**, **Proof** and **Share** |
+| Agents | your agents and how each is doing |
+| Borrow | your Morpho position |
+| Orders | your Order manager's orders on the order vault |
+| Activity | every action, below |
+
+## Activity
+
+`/portfolio/activity` lists every action your account and your agents took, newest first, each with its
+outcome and a HashScan link. Filter by **All, Sends, Spending limits, USDC, Moves, Calls, Sell-backs,
+Collects**, or **By agent**.
+
+Kakehiki writes each money action down before your wallet is asked, then records the wallet's answer, so an
+action left open (a closed tab, a lost connection) is checked against Hedera and finished in the list.
+
+## While you were away
+
+The first time you come back after 8 hours, a sheet sums up what happened: results, your agents' decisions,
+and **Collect all**.

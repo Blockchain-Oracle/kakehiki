@@ -1,0 +1,58 @@
+---
+title: Treasury
+description: A shared Hedera account several owners control. Every move is a Hedera scheduled transaction they sign, and a Treasury agent can propose them.
+icon: Vault
+---
+
+<Shot name="treasury-account" path="/treasury/0.0.11755854" alt="The Kakehiki ops treasury: its balances, Propose, its proposals, owners, history and the Treasury agent card" />
+
+## What a treasury is
+
+A Hedera account whose key is a **threshold key**: 2 to 5 owners, and a number of them must sign before
+anything moves. Every move is a **Hedera scheduled transaction**: one owner proposes it, the others sign it
+on Hedera, and the network runs it the moment enough signatures are in. Nothing waits on Kakehiki's servers.
+
+## Create one
+
+<Shot name="treasury-new" path="/treasury/new" alt="Create a treasury: name, owners, signatures needed, who can cancel, and review" />
+
+**Create a treasury** walks five steps:
+
+<Steps>
+<Step>**Name**, 3 to 32 characters.</Step>
+<Step>**Owners**, 2 to 5, by Hedera account ID. Each must be a single ECDSA or Ed25519 key (not a key list, not a hollow account).</Step>
+<Step>**Signatures needed**, chosen as "2 of 3" and so on.</Step>
+<Step>**Who can cancel a proposal**: the app, or an owner who uses Kabila or a test account (HashPack can't sign a cancel).</Step>
+<Step>**Review**: creating it costs about $0.05. Add its **first HBAR** right after.</Step>
+</Steps>
+
+## Propose a move
+
+**Propose** offers five kinds:
+
+| Kind | What runs on Hedera |
+|---|---|
+| Send HBAR | a transfer from the treasury |
+| Send USDC | a token transfer from the treasury |
+| HBAR → USDC | a swap on SaucerSwap at Chainlink's price less 1% |
+| USDC → HBAR | the same, the other way |
+| Owners | a new owner list or threshold |
+
+A proposal expires after **1 hour, 24 hours, 3 days or 7 days** (24 hours by default).
+
+## Sign it
+
+<Shot name="treasury-move" path="/treasury/0.0.11755854/0.0.11755856" alt="One proposal: the move, its reasons, who has signed, and Approve and Cancel" />
+
+Each proposal has its own page: the move, the reasons, "Signed by 1 of 2 · 2 needed", **Approve** and
+**Cancel**, and its HashScan links. MetaMask accounts can approve proposals, not create a treasury or
+propose.
+
+This one is real: the **Kakehiki ops** treasury `0.0.11755854` proposed sending 0.1 HBAR as schedule
+`0.0.11755856`, and it ran once enough owners signed.
+
+## The Treasury agent
+
+A [Treasury agent](/docs/agents/treasury-agent) watches a treasury every 5 minutes and **proposes**
+moves, by default to keep about 60% in USDC (± 10 points), at most $5 a proposal. It never signs for the
+owners: its autonomy is "Owners sign".

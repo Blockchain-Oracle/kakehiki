@@ -1,0 +1,50 @@
+---
+title: Borrow
+description: Borrow USDC against HBAR on Morpho Blue, see your health in plain bands, and let a Liquidation guardian watch it for you.
+icon: Landmark
+---
+
+<Shot name="borrow" path="/borrow" alt="Borrow USDC on HBAR: the market's liquidity, rate and loan-to-value, your position's health, and the Liquidation guardian card" />
+
+## The market
+
+**Borrow USDC on HBAR** is a Morpho Blue market: you post HBAR (as WHBAR) and borrow Circle USDC against it.
+On Testnet it's a market Kakehiki created, priced by **Chainlink's HBAR/USD feed** on Hedera.
+
+| Fact | Value |
+|---|---|
+| Borrow up to | **77%** of your collateral's value (the market's LLTV) |
+| Health after a borrow or withdraw | at least **1.10** |
+| HBAR kept back for fees | 3 HBAR |
+| HBAR price | Chainlink HBAR/USD |
+
+## Health, in bands
+
+| Band | Health |
+|---|---|
+| Calm | 1.50 and above |
+| Watch | under 1.50 |
+| At risk | under 1.20 |
+| Liquidatable | under 1.00 |
+
+## What you can do
+
+**Open position**, **Add collateral**, **Borrow more**, **Repay**, **Withdraw** and **Close position**.
+Each opens "What you sign": the exact steps your wallet will ask for (Allow USDC or WHBAR, Wrap, Let Morpho
+take…, Post, Borrow, Repay, Withdraw, Unwrap), so nothing surprises you halfway.
+
+The page also shows the market **On chain**, your **History**, and every **Position on this market**.
+`/borrow?owner=0x…` reads anyone's position, read-only.
+
+## Protect it
+
+The **Liquidation guardian** card's **Protect it** makes a [Liquidation guardian](/docs/agents/guardian)
+for this loan. It checks your health every 30 seconds and, when it drops under your trigger (1.25 by
+default), repays from your USDC or adds collateral to bring it back to your target (1.50), within a per-action
+limit and a budget you set. **Revoke guard** takes its permission away at any time.
+
+<GuardianRepay />
+
+<Callout title="Testnet only">
+Borrowing is live on Hedera Testnet. On Mainnet the page says "Borrowing isn't on this network yet".
+</Callout>
