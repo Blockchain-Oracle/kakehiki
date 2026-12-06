@@ -10,3 +10,6 @@ export function decisionTitle(d: Pick<DecisionView, "action" | "market" | "size"
     return `${d.action === "call_up" ? "Up" : "Down"} · ${d.market ?? ""}${d.size ? ` · $${d.size}` : ""}`;
   return HOME.actions[d.action] ?? d.action.replaceAll("_", " ");
 }
+
+/** A record's own lower-case label ("health vs your trigger") as the page writes labels: its first letter capital. */
+export const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);

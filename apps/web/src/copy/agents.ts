@@ -710,6 +710,10 @@ export const DECISION = {
   outcome: "Outcome",
   grade: "Next-day grade",
   gradePending: "Graded once its round resolves",
+  chance: (pct: string) => `${pct} chance`,
+  /** The price on its record: HBAR's, for a job that reads it; the order's or the call's own price otherwise. */
+  at: (action: string, px: string) =>
+    /^(guardian|dca|treasury)_/.test(action) ? `· HBAR at $${px}` : `at $${px}`,
   /** What a DeFi job read before it decided, as labelled figures (its inputs, never the raw JSON). */
   job: {
     plan: "Its plan",

@@ -14,7 +14,7 @@ import { RetryNote, RowsSkeleton } from "@/kit/states";
 import type { Check } from "@/markets/verify-round";
 import { hashscanTopic, hashscanTx } from "@/wallet/sign";
 import { type AgentView, type DecisionDetail, pictureUrl, useDecision } from "./api";
-import { decisionTitle, pct } from "./format";
+import { decisionTitle, pct, sentence } from "./format";
 import { verifyDecision } from "./verify-decision";
 
 type Saw = {
@@ -362,13 +362,22 @@ function SawCard({ saw }: { saw: Saw }) {
 
 function WeighedCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
   const rejected = saw.verdict?.rejected ?? [];
+  const chance = saw.verdict?.chance;
+  const sure = typeof chance === "number" && Number.isFinite(chance) ? chance : null;
+  // The headline already says its reason: here only what it adds (its chance, what it turned down).
+  const repeats = saw.verdict?.why === d.why;
+  // Its chance is already in the header beside the outcome.
+  if (saw.verdict && repeats && rejected.length === 0 && (sure === null || d.chance !== null)) return null;
   return (
     <Card title={DECISION.weighed}>
       {saw.verdict ? (
         <p className="text-body-2 text-neutral1">
-          {saw.verdict.why}
-          {Number.isFinite(saw.verdict.chance) ? (
-            <span className="text-neutral2"> · {pct(saw.verdict.chance ?? 0, 0)} chance</span>
+          {repeats ? null : saw.verdict.why}
+          {sure !== null ? (
+            <span className={repeats ? undefined : "text-neutral2"}>
+              {repeats ? "" : " · "}
+              {DECISION.chance(pct(sure, 0))}
+            </span>
           ) : null}
         </p>
       ) : (
@@ -416,7 +425,7 @@ function ChecksCard({ d, saw }: { d: DecisionDetail; saw: Saw }) {
                     <X strokeWidth={3} aria-label="failed" />
                   )}
                 </span>
-                <span className="text-body-2 text-neutral1">{c.name}</span>
+                <span className="text-body-2 text-neutral1">{sentence(c.name)}</span>
                 <span className="text-body-3">
                   <CheckFigures value={c.value} limit={c.limit} pass={c.pass} />
                 </span>
@@ -456,7 +465,7 @@ function DidCard({ agent, d }: { agent: AgentView; d: DecisionDetail }) {
     <Card title={DECISION.did}>
       <p className="text-body-2 text-neutral1">
         {d.outcome === "act" ? decisionTitle(d) : HOME.decisions[d.outcome]}
-        {d.px ? <span className="text-neutral2"> at {d.px}</span> : null}
+        {d.px ? <span className="text-neutral2"> {DECISION.at(d.action, d.px)}</span> : null}
       </p>
       {d.executionState ? (
         <p className="text-body-3 text-neutral2">{HOME.execution[d.executionState] ?? d.executionState}</p>
