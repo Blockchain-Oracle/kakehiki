@@ -57,7 +57,7 @@ The other side of every call is the House: a vault run by its own agent, with it
 |---|---|
 | GitHub repository | https://github.com/Blockchain-Oracle/kakehiki (make it public before submitting) |
 | Live demo | https://kakehiki.84.46.247.92.sslip.io/demo?judge=ethglobal-48fa35 |
-| Demo video | Abu's recording, 2–4 minutes, from `context/demo/2026-12-06-kakehiki-demo-script.md` |
+| Demo video | Abu's recording, 2–4 minutes, from `spec/demo/2026-12-06-kakehiki-demo-script.md` |
 
 ## Images
 

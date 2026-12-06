@@ -1,0 +1,25 @@
+1. **Public-repository eligibility remains unresolved — R06/R39/R53.** The submission checklist still says “Private until Abu’s yes” ([fields.md:91](.github/submission/fields.md:91)). R06 requires public access during building and evaluation, not merely publication at submission. Judges cannot audit a private repository.
+
+2. **Most Profitable Agent’s outside-revenue requirement is unmet — R52.** [README.md:350](README.md:350) explicitly states outside revenue is $0 and every paying counterparty is builder-funded. Separating those payments in the ledger does not supply qualifying revenue.
+
+3. **Required planning artifacts are absent — R09.** [fields.md:50](.github/submission/fields.md:50) claims every prompt and artifact is included. However, `git ls-files spec` excludes the existing S11 Codex review prompts/answers and demo script. The video field points into ignored `context/demo/` ([fields.md:60](.github/submission/fields.md:60)).
+
+4. **News traders cannot log proposed calls; normal DCA and Treasury decisions also overflow.** [gate.ts:61](packages/agents/src/news-trader/gate.ts:61) builds eleven verbose checks, all forwarded at [runner.ts:760](apps/worker/src/agents/runner.ts:760). [records.ts:95](packages/core/src/records.ts:95) trims only the rationale, then throws above 1,024 bytes. Read-only, in-memory reproductions produced **1,290 bytes for News even without feeds/model metadata**, 1,194 for DCA and 1,337 for Treasury. The exception prevents execution. This contradicts the five acting agent kinds claimed at [fields.md:77](.github/submission/fields.md:77).
+
+5. **House liquidations spend without any prior decision record.** [liquidator.ts:108](apps/worker/src/house/liquidator.ts:108) approves USDC and directly sends `liquidate`. Its constructor receives only a signer; [main.ts:196](apps/worker/src/main.ts:196) starts it independently of the House journal. A loan below health 1 triggers an autonomous spend with no HCS decision or execution record, contradicting [fields.md:42](.github/submission/fields.md:42).
+
+6. **House refill cannot repair missing router approval.** [agent.ts:472](apps/worker/src/house/agent.ts:472) estimates the complete swap first and returns when estimation fails. With insufficient allowance, it never reaches the approval repair inside [saucer.ts:124](apps/worker/src/house/saucer.ts:124). Refills remain blocked despite adequate balances and liquidity.
+
+7. **A judge’s funded wallet can falsely generate “outside revenue.”** [top-up/route.ts:39](apps/web/src/app/api/test-account/top-up/route.ts:39) supports funding wallets users bring. However, [house.ts:263](packages/db/src/queries/house.ts:263) identifies funded counterparties only from created test accounts; [house.ts:370](packages/db/src/queries/house.ts:370) omits external-wallet top-ups. Calls using those grants are misclassified, undermining the R51/R52 ledger evidence.
+
+8. **Treasury Verify fails after execution.** [treasury-job.ts:504](apps/worker/src/agents/treasury-job.ts:504) replaces the execution transaction identifier with a bare consensus timestamp. [verify-decision.ts:16](apps/web/src/agents/verify-decision.ts:16) treats that timestamp as a native transaction ID and requests an invalid mirror path.
+
+9. **Normal orders never arm their scheduled backstop.** [OrderVault.sol:292](packages/contracts/src/OrderVault.sol:292) adds orders without scheduling. Only `fundSweep` starts the schedule ([OrderVault.sol:210](packages/contracts/src/OrderVault.sol:210)); no application or deployment caller exists. Even manually armed sweeps repeatedly select the first eight orders ([OrderVault.sol:221](packages/contracts/src/OrderVault.sol:221)), starving later executable orders.
+
+10. **Expired-order refunds depend incorrectly on pool health.** [orders.ts:71](apps/worker/src/keeper/orders.ts:71) exits for excessive price divergence or missing liquidity before checking expiry at line 83. Expired orders retain funds until pool recovery or manual cancellation, although cancellation requires no swap.
+
+11. **An interrupted liquidity move can disable pool recovery.** [saucer.ts:378](apps/worker/src/house/saucer.ts:378) commits withdrawal before subsequent unwrap/approval/mint transactions. Failure afterwards leaves the old position empty. With no remaining liquidity, [agent.ts:120](apps/worker/src/house/agent.ts:120) exits future pool ticks before recovery, disabling fills, DCA swaps and refills until manual reseeding.
+
+12. **Voiding a round erases completed sell-back profit/loss.** [ledger.ts:60](packages/core/src/ledger.ts:60) classifies every position in a voided round as refunded before checking `sold`. A $1 position previously sold for $0.90 therefore reports zero House result instead of $0.10; sold positions receive no void refund.
+
+13. **Reference-product names remain in shipped source.** Non-credit comparisons to Uniswap remain at [web.ts:1039](apps/web/src/copy/web.ts:1039) and [review-call.tsx:164](apps/web/src/markets/review-call.tsx:164), contrary to the repository’s standing rule.

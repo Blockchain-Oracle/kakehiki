@@ -24,7 +24,9 @@ The builder agent was Claude Code; Codex (a second model) wrote the pre-mortems 
 | [`requirements.md`](requirements.md) | Every requirement from the rules, prizes and judges, with its pass check |
 | [`product-fidelity/`](product-fidelity) | The product map: journeys, flows, states, the availability graph ([`capability-graph.yaml`](product-fidelity/capability-graph.yaml)), the look |
 | [`acceptance/`](acceptance) | One acceptance list per stage, written before the stage; [`runs/`](acceptance/runs) holds the testnet runs with their transactions |
-| [`codex/`](codex) | Each stage's pre-mortem: the prompt and Codex's answer |
+| [`codex/`](codex) | Each stage's pre-mortem, then the review of the whole branch and of the README before submitting: the prompt and Codex's answer |
+| [`e2e/`](e2e) | The walk of the deployed product before submitting: every feature ticked or marked not used with why, the gaps, what the product depends on, the discoverability audit, and the page-walk script |
+| [`demo/`](demo) | The demo video's script |
 | [`reviews/`](reviews) | Screen reviews and the briefs behind them (the screenshots they cite stay out of the repo for size) |
 | [`asks.md`](asks.md) | Every request from Abu and where it landed; four rows about his own browser and sign-ins are removed from this copy |
 | [`judge-access.md`](judge-access.md), [`brand/lines.md`](brand/lines.md) | How judges get in without a wallet; the hero lines |
