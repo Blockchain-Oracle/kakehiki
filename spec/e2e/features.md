@@ -1,7 +1,7 @@
 # Every feature
 
 Built from: the routes in `apps/web/src/app` (28 walked by `scripts/walk_pages.py`), the API and MCP routes, PLAN §1 (F1–F34), `context/product-fidelity/`, the README and docs, and the live app on 6 Dec 2026.
-Last walk: 6 Dec 2026, 10:00–12:45 UTC · production `https://kakehiki.84.46.247.92.sslip.io` (Hedera Testnet) · web built from `stage/s03-agents` at `661e1ef`, then `ad0b764` · built-in browser pane signed out (desktop 1024 and 1440, phone 390 × 844 in the page walker, dark and light) · docs site 32 routes × 4 views.
+Last walk: 6 Dec 2026, finished 11:45 UTC · production `https://kakehiki.84.46.247.92.sslip.io` (Hedera Testnet) · web built from `stage/s03-agents` at `661e1ef`, then `ad0b764` · built-in browser pane signed out (desktop 1024 and 1440, phone 390 × 844 in the page walker, dark and light) · docs site 32 routes × 4 views.
 
 Signed-in journeys (calling a round, publishing an agent, borrowing, a treasury move) were **not used on this walk**: the test-account funder `0.0.11759287` holds 1 HBAR and no USDC, and the operator that pays a new agent's account holds 0.27 HBAR. Both wait on Abu's faucet click (see Depends on). They were walked on the S01–S06 acceptance runs (`context/acceptance/runs/`).
 
@@ -61,7 +61,7 @@ Page walk (`scripts/walk_pages.py`, 28 routes × desktop 1440 / phone 390 × dar
 
 ## Depends on
 
-| What | Used by | Where (code) | Now (6 Dec 12:40 UTC) | What a person sees when it fails | Watched? |
+| What | Used by | Where (code) | Now (6 Dec 11:40 UTC) | What a person sees when it fails | Watched? |
 |---|---|---|---|---|---|
 | Test-account funder `0.0.11759287` | F6, judge link `?judge=` | `apps/worker/src/funder/` | 1 HBAR, 0 USDC | "Test funds are out for now · we're refilling them"; Status: Test accounts Down | Status page |
 | Operator `0.0.6257546` | F11 publish (8 HBAR per agent, 2.5 per guardian) | `agents/provision.ts` | 0.27 HBAR | publishing waits ("our fee account is being refilled") | no |

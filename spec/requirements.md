@@ -218,7 +218,7 @@ Order of authority used in this folder: "the event's Info and prize pages on eth
 
 ## Audit: fix list (most severe first)
 
-Run 6 Dec 2026, 12:00–13:10 UTC, on production (web `ad0b764`, the walk in `e2e/README.md`) and the repo. Rules not re-fetched since the 4 Dec snapshot (ethglobal.com and Discord are read only in Abu's Chrome).
+Run 6 Dec 2026, finished 11:50 UTC, on production (web `ad0b764`, the walk in `e2e/README.md`) and the repo. Rules not re-fetched since the 4 Dec snapshot (ethglobal.com and Discord are read only in Abu's Chrome).
 
 | # | R | What a judge sees today | Fix |
 |---|---|---|---|
