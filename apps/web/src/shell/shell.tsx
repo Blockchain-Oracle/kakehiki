@@ -2,6 +2,7 @@ import { type ReactNode, Suspense } from "react";
 import { NAV } from "@/copy/web";
 import { TooltipProvider } from "@/kit/tooltip";
 import { CallResults } from "@/markets/call-results";
+import { VoiceRoot } from "@/voice/voice-root";
 import { CommandPalette } from "./command-palette";
 import { Nav } from "./nav";
 import { NetworkSwitchProvider } from "./network-switch";
@@ -36,6 +37,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {children}
           </div>
           <CommandPalette />
+          <VoiceRoot />
           <Toaster />
         </NetworkSwitchProvider>
       </ShellStateProvider>

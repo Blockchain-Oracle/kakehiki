@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { cn } from "@/kit/cn";
+import { VoiceOrbButton } from "@/voice/voice-root";
 import { AccountPanel } from "./account-panel/account-panel";
 import { Bell } from "./bell";
 import { NavTabs } from "./nav-tabs";
@@ -11,8 +12,8 @@ import { TestnetBadge } from "./testnet-badge";
 
 /**
  * The nav: 72 px and sticky, transparent at the top of the page and `surface1` with a 1 px edge once scrolled.
- * Logo menu and tabs on the left, search in the centre from 1280 px, then the testnet mark, the bell and the
- * wallet button. Under 640 px the tabs fold into the logo menu.
+ * Logo menu and tabs on the left, search in the centre from 1280 px, then the testnet mark, the voice orb, the
+ * bell and the wallet button. Under 640 px the tabs fold into the logo menu.
  */
 export function Nav() {
   const scrolled = useScrolled();
@@ -33,6 +34,7 @@ export function Nav() {
         <div className="flex min-w-0 items-center justify-end gap-0.5 md:gap-1">
           <SearchButton />
           <TestnetBadge />
+          <VoiceOrbButton />
           <Bell />
           <div className="min-w-0 pl-1 md:pl-2">
             <AccountPanel />

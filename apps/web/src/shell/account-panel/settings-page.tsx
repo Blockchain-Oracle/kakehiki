@@ -1,13 +1,15 @@
 "use client";
 
-import { NETWORK_NAMES } from "@kakehiki/core";
+import { NETWORK_NAMES, VOICE, type VoiceName } from "@kakehiki/core";
 import { ChevronRight, LogOut } from "lucide-react";
 import type { ReactNode } from "react";
+import { VOICE_COPY as V } from "@/copy/voice";
 import { SETTINGS, SPENDING } from "@/copy/web";
 import { Segmented } from "@/kit/segmented";
 import { Switch } from "@/kit/switch";
 import type { ThemeChoice } from "@/settings/device";
 import { deviceSettings, useDeviceSettings } from "@/settings/store";
+import { useVoiceSettings, voiceSettings } from "@/voice/store";
 import { useConnections } from "@/wallet/active-account";
 import { disconnectAccount } from "@/wallet/connect";
 import { useOwner } from "@/wallet/owner-session";
@@ -23,8 +25,8 @@ const THEMES: readonly { value: ThemeChoice; label: string }[] = [
 
 /**
  * This device's settings: theme, hidden amounts, sounds and the network; with an account connected, its spending limits
- * and Log out (the network setting stays). Notifications, Voice and Data join as their features land (push and voice
- * in S07–S08, data with S10).
+ * and Log out (the network setting stays). Voice: the voice it speaks with and whether the mic starts off. Data joins
+ * with S10.
  */
 export function SettingsPage() {
   const settings = useDeviceSettings();
@@ -58,6 +60,7 @@ export function SettingsPage() {
           />
         </Row>
       </Section>
+      <VoiceSection />
       <Section>
         <LinkRow
           label={SETTINGS.network}
@@ -153,5 +156,35 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
       </div>
       {children}
     </div>
+  );
+}
+
+/** Settings → Voice (S07 check 13): the voice it speaks with, and whether the mic starts off on each call. */
+function VoiceSection() {
+  const settings = useVoiceSettings();
+  return (
+    <Section title={V.settings.title}>
+      <Row label={V.settings.voice}>
+        <select
+          aria-label={V.settings.voice}
+          value={settings.voice}
+          onChange={(e) => voiceSettings.set({ voice: e.target.value as VoiceName })}
+          className="h-9 rounded-12 border border-surface3 bg-surface1 px-2 text-body-3 text-neutral1"
+        >
+          {VOICE.voices.map((name) => (
+            <option key={name} value={name}>
+              {V.settings.voices[name] ?? name}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row label={V.settings.startMuted} hint={V.settings.startMutedLine}>
+        <Switch
+          label={V.settings.startMuted}
+          checked={settings.startMuted}
+          onCheckedChange={(startMuted) => voiceSettings.set({ startMuted })}
+        />
+      </Row>
+    </Section>
   );
 }
