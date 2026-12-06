@@ -50,6 +50,10 @@ export interface AgentView {
   instructions: string;
   inputs: AgentDraft["inputs"] | null;
   limits: AgentDraft["limits"] | null;
+  /** A Smart DCA agent's plan as its owner set it (its state on Hedera comes with its budget). */
+  dca: AgentDraft["dca"] | null;
+  /** An Order manager's orders as its owner set them. */
+  orders: AgentDraft["orders"] | null;
   copiedFrom: string | null;
   createdAtMs: number;
   deletedAtMs: number | null;
@@ -89,6 +93,8 @@ export function toView(row: AgentRow): AgentView {
     instructions: String((s.inputs as { instructions?: string } | undefined)?.instructions ?? ""),
     inputs: (s.inputs as AgentDraft["inputs"] | undefined) ?? null,
     limits: (row.limits as AgentDraft["limits"] | undefined) ?? null,
+    dca: (s.dca as AgentDraft["dca"] | undefined) ?? null,
+    orders: (s.orders as AgentDraft["orders"] | undefined) ?? null,
     copiedFrom: row.copiedFrom,
     createdAtMs: row.createdAt.getTime(),
     deletedAtMs: row.deletedAt?.getTime() ?? null,

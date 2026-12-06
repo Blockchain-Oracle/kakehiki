@@ -76,8 +76,13 @@ export async function readSpendingLimit(network: Network, owner: EntityId): Prom
 }
 
 /** Sets the vault's spending limit to `units` (0 revokes). */
-export function setSpendingLimit({ account, network, native }: Signer, units: bigint): Promise<Prepared> {
-  const spender = vault(network);
+export function setSpendingLimit(
+  { account, network, native }: Signer,
+  units: bigint,
+  /** The contract the limit is for: the vault, or a Smart DCA or Order manager agent's own contract. */
+  to: { id: EntityId; address: `0x${string}` } | null = vault(network),
+): Promise<Prepared> {
+  const spender = to;
   if (!spender) throw new Error("Kakehiki isn't live on this network yet");
   const usdc = NETWORK_CONFIG[network].usdc;
   if (native) {

@@ -7,12 +7,23 @@ import {
   agentPolicyAbi,
   BUILT_KINDS,
   currentDeployment,
+  DCA_RULES,
   type EntityId,
+  JOBS,
   NETWORK_CONFIG,
   type Network,
 } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
-import { publicClient, tokenAllowance } from "@kakehiki/hedera";
+import {
+  type DcaPlanSnapshot,
+  findDcaPlan,
+  grantLive,
+  planSnapshot,
+  publicClient,
+  readDcaPlan,
+  readGrant,
+  tokenAllowance,
+} from "@kakehiki/hedera";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Hex } from "viem";
 import { z } from "zod";
@@ -92,6 +103,8 @@ export async function createAgent(input: unknown): Promise<{ id: string } | Refu
         bio: draft.bio,
         picture: draft.picture,
         inputs: { ...draft.inputs, persona: draft.persona, instructions: draft.instructions },
+        ...(draft.kind === "smart_dca" && draft.dca ? { dca: draft.dca } : {}),
+        ...(draft.kind === "order_manager" && draft.orders ? { orders: draft.orders } : {}),
       },
     })
     .returning({ id: schema.agents.id });
@@ -101,7 +114,11 @@ export async function createAgent(input: unknown): Promise<{ id: string } | Refu
 
 /** The draft fields an existing agent was made with: what Copy fills in (not memory, picture or name, A6). */
 export function draftOf(row: AgentRow): Partial<AgentDraft> {
-  const s = row.settings as { inputs?: Record<string, unknown> };
+  const s = row.settings as {
+    inputs?: Record<string, unknown>;
+    dca?: AgentDraft["dca"];
+    orders?: AgentDraft["orders"];
+  };
   const inputs = s.inputs ?? {};
   const limits = row.limits as Partial<AgentDraft["limits"]>;
   return {
@@ -114,6 +131,8 @@ export function draftOf(row: AgentRow): Partial<AgentDraft> {
       sources: inputs.sources as AgentDraft["inputs"]["sources"],
       moveBps: Number(inputs.moveBps ?? 30),
     },
+    ...(s.dca ? { dca: s.dca } : {}),
+    ...(s.orders ? { orders: s.orders } : {}),
     autonomy: row.autonomy === "auto" ? "ask" : (row.autonomy as Autonomy),
     limits: {
       perTradeUsd: Number(limits.perTradeUsd ?? 1),
@@ -257,12 +276,31 @@ export interface Budget {
   vault: { id: EntityId; address: Hex };
   policy: { id: EntityId; address: Hex };
   usdc: EntityId;
+  /** For Smart DCA and the Order manager: the contract their USDC limit is for, and what the owner set on it. */
+  job: JobBudget | null;
 }
+
+export type JobBudget =
+  | {
+      kind: "smart_dca";
+      spender: { id: EntityId; address: Hex };
+      /** The owner's plan for this agent, once opened. */
+      plan: DcaPlanSnapshot | null;
+      /** Tinybars one backstop run reserves (the deposit at open is this × the runs the owner pays ahead). */
+      reserveTinybars: number;
+    }
+  | {
+      kind: "order_manager";
+      spender: { id: EntityId; address: Hex };
+      grant: { perOrderUsd: number; untilS: number };
+      creditHbar: number;
+    };
 
 /** The agent's budget as the chain has it: the owner's allowance and the agent's `AgentPolicy` row. */
 export async function readBudget(row: AgentRow): Promise<Budget | null> {
   const deployment = currentDeployment(row.net);
   if (!deployment) return null;
+  if (row.kind === "smart_dca" || row.kind === "order_manager") return readJobBudget(row);
   const usdc = NETWORK_CONFIG[row.net].usdc;
   const vault = deployment.contracts.HouseVault;
   const policyContract = deployment.contracts.AgentPolicy;
@@ -296,10 +334,75 @@ export async function readBudget(row: AgentRow): Promise<Budget | null> {
     vault: { id: vault.id as EntityId, address: vault.address as Hex },
     policy: { id: policyContract.id as EntityId, address: policyContract.address as Hex },
     usdc,
+    job: null,
+  };
+}
+
+/**
+ * A Smart DCA or Order manager agent's budget: the owner's USDC limit for its own contract (DcaScheduler or the order
+ * vault, never the House vault), and the plan or grant the owner signed there; live when that lets it act.
+ */
+async function readJobBudget(row: AgentRow): Promise<Budget | null> {
+  const deployment = currentDeployment(row.net);
+  const jobs = JOBS[row.net];
+  if (!deployment || !jobs) return null;
+  const usdc = NETWORK_CONFIG[row.net].usdc;
+  const dca = row.kind === "smart_dca";
+  const spender = dca ? jobs.DcaScheduler : jobs.OrderVault;
+  const owner = row.ownerEvm as Hex | null;
+  const agent = row.evmAddress as Hex | null;
+  const limits = row.limits as Partial<AgentDraft["limits"]>;
+  const allowance = await tokenAllowance(row.net, row.ownerAccount as EntityId, spender.id, usdc).catch(
+    () => 0,
+  );
+  let job: JobBudget;
+  let live = false;
+  if (dca) {
+    const planId = owner && agent ? await findDcaPlan(row.net, agent, owner).catch(() => null) : null;
+    const plan = planId ? planSnapshot(row.net, planId, await readDcaPlan(row.net, planId)) : null;
+    live = plan?.active === true;
+    job = {
+      kind: "smart_dca",
+      spender: { id: spender.id, address: spender.address },
+      plan,
+      reserveTinybars: DCA_RULES.backstopGas * jobs.reserveGasPrice,
+    };
+  } else {
+    const grant = owner && agent ? await readGrant(row.net, owner, agent).catch(() => null) : null;
+    live = grant !== null && grantLive(grant);
+    job = {
+      kind: "order_manager",
+      spender: { id: spender.id, address: spender.address },
+      grant: { perOrderUsd: grant?.perOrderUsd ?? 0, untilS: grant?.untilS ?? 0 },
+      creditHbar: grant?.creditHbar ?? 0,
+    };
+  }
+  return {
+    allowanceUsd: allowance / USDC,
+    perTradeUsd: Number(limits.perTradeUsd ?? 0),
+    perDayUsd: Number(limits.perDayUsd ?? 0),
+    spentTodayUsd: 0,
+    assets: ["HBAR"] as Budget["assets"],
+    cadences: [],
+    expiresDay: Number(limits.expiresDay ?? 0),
+    live,
+    vault: {
+      id: deployment.contracts.HouseVault.id as EntityId,
+      address: deployment.contracts.HouseVault.address as Hex,
+    },
+    policy: {
+      id: deployment.contracts.AgentPolicy.id as EntityId,
+      address: deployment.contracts.AgentPolicy.address as Hex,
+    },
+    usdc,
+    job,
   };
 }
 
 async function policyLive(row: AgentRow): Promise<boolean> {
+  // A Smart DCA agent is live on its open plan, an Order manager on its grant; neither uses AgentPolicy.
+  if (row.kind === "smart_dca" || row.kind === "order_manager")
+    return (await readJobBudget(row).catch(() => null))?.live === true;
   const deployment = currentDeployment(row.net);
   if (!deployment || !row.ownerEvm || !row.evmAddress) return false;
   return publicClient(row.net)
