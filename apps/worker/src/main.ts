@@ -17,6 +17,7 @@ import { MarketView } from "./agents/market-view";
 import { NewsDesk } from "./agents/news-desk";
 import { PolicyWatch } from "./agents/policy-watch";
 import { Provisioner } from "./agents/provision";
+import { Pusher } from "./agents/push";
 import { AgentRunner } from "./agents/runner";
 import { TestReads } from "./agents/test-read";
 import { startIndexer } from "./chain/indexer";
@@ -109,7 +110,18 @@ for (const network of NETWORKS) {
     const houseAgents = new HouseAgents(db, network, market, agentsRole);
     stops.push(every(POLICY_EVERY_MS, () => houseAgents.tick()));
     const view = new MarketView(db, network, market);
-    const runner = new AgentRunner(db, network, market, view);
+    const pusher = new Pusher(db);
+    const runner = new AgentRunner(db, network, market, view, (ask) => {
+      void pusher
+        .send(ask.net, ask.owner, "asks", {
+          title: `${ask.name} wants to`,
+          body: ask.summary,
+          url: `/agents/${ask.agentId}`,
+          tag: `ask-${ask.askId}`,
+          ask: { agentId: ask.agentId, askId: ask.askId },
+        })
+        .catch((error: unknown) => console.error(`[push:${network}]`, error));
+    });
     stops.push(every(AGENTS_EVERY_MS, () => runner.tick()));
     const testReads = new TestReads(db, network, view);
     stops.push(every(TEST_READ_EVERY_MS, () => testReads.tick()));
@@ -119,6 +131,7 @@ for (const network of NETWORKS) {
       provisioner: provisioner.lastError,
       policy: watch.lastError,
       houseAgents: houseAgents.lastError,
+      push: pusher.lastError,
       testReads: testReads.lastError,
     });
     console.log(`[worker:${network}] agents from ${agentsRole.accountId}`);
