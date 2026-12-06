@@ -62,6 +62,8 @@ const json = (value: unknown) => JSON.stringify(value);
 export interface BoardAnswer {
   kind: AgentKind;
   window: BoardWindow;
+  /** A past season it was read for; null for the window as it is now. */
+  season?: number | null;
   rows: BoardRow[];
 }
 
@@ -161,8 +163,8 @@ export interface TestReadResult {
 }
 
 export const agentKeys = {
-  board: (net: Network, kind: AgentKind, window: BoardWindow) =>
-    ["agents", net, "board", kind, window] as const,
+  board: (net: Network, kind: AgentKind, window: BoardWindow, season: number | null = null) =>
+    ["agents", net, "board", kind, window, season] as const,
   mine: (net: Network) => ["agents", net, "mine"] as const,
   one: (id: string) => ["agent", id] as const,
   budget: (id: string) => ["agent", id, "budget"] as const,
@@ -171,10 +173,19 @@ export const agentKeys = {
   memory: (id: string) => ["agent", id, "memory"] as const,
 };
 
-export function useAgentBoard(net: Network, kind: AgentKind, window: BoardWindow, initial?: BoardAnswer) {
+export function useAgentBoard(
+  net: Network,
+  kind: AgentKind,
+  window: BoardWindow,
+  initial?: BoardAnswer,
+  season: number | null = null,
+) {
   return useQuery({
-    queryKey: agentKeys.board(net, kind, window),
-    queryFn: () => call<BoardAnswer>(`/api/agents?net=${net}&kind=${kind}&window=${window}`),
+    queryKey: agentKeys.board(net, kind, window, season),
+    queryFn: () =>
+      call<BoardAnswer>(
+        `/api/agents?net=${net}&kind=${kind}&window=${window}${season !== null ? `&season=${season}` : ""}`,
+      ),
     initialData: initial,
     refetchInterval: 30_000,
   });

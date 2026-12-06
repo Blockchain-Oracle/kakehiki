@@ -66,6 +66,8 @@ export const AGENTS = {
   kindLabel: "Kind",
   soon: "Soon",
   season: (n: number, ends: string) => `Season ${n} · ends ${ends}`,
+  seasonPast: (n: number, from: string, to: string) => `Season ${n} · final (${from}–${to})`,
+  seasonLabel: "Season",
   columns: {
     rank: "#",
     agent: "Agent",

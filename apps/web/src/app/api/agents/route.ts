@@ -27,8 +27,13 @@ export async function GET(request: Request): Promise<Response> {
     const window = (BOARD_WINDOWS as readonly string[]).includes(params.get("window") ?? "")
       ? (params.get("window") as BoardWindow)
       : "season";
-    const rows = await readBoard(net, kind, window);
-    return Response.json({ kind, window, rows }, { headers: { "Cache-Control": "public, max-age=15" } });
+    const seasonRaw = Number(params.get("season"));
+    const season = Number.isInteger(seasonRaw) && seasonRaw >= 1 ? seasonRaw : null;
+    const rows = await readBoard(net, kind, window, season);
+    return Response.json(
+      { kind, window, season, rows },
+      { headers: { "Cache-Control": "public, max-age=15" } },
+    );
   } catch (error) {
     console.error("agents read", error);
     return Response.json({ error: "unavailable" }, { status: 503, headers: noStore });

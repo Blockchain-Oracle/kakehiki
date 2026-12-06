@@ -1,6 +1,14 @@
 "use client";
 
-import { AGENT_KINDS, type AgentKind, BUILT_KINDS, type Network, SEASON, seasonOf } from "@kakehiki/core";
+import {
+  AGENT_KINDS,
+  type AgentKind,
+  BUILT_KINDS,
+  type Network,
+  SEASON,
+  seasonBounds,
+  seasonOf,
+} from "@kakehiki/core";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -48,6 +56,11 @@ export function AgentsPage({ initial }: { initial: (BoardAnswer & { net: Network
   const window = (WINDOWS as string[]).includes(params.get("window") ?? "")
     ? (params.get("window") as BoardWindow)
     : "season";
+  const seasonParam = Number(params.get("season"));
+  const pastSeason =
+    Number.isInteger(seasonParam) && seasonParam >= 1 && seasonParam < seasonOf(Date.now()).n
+      ? seasonParam
+      : null;
   const go = (next: Record<string, string | null>) => {
     const q = new URLSearchParams(params.toString());
     for (const [k, v] of Object.entries(next)) {
@@ -103,14 +116,20 @@ export function AgentsPage({ initial }: { initial: (BoardAnswer & { net: Network
           net={net}
           kind={kind}
           window={window}
+          season={window === "season" ? pastSeason : null}
           initial={
-            initial && initial.net === net && initial.kind === kind && initial.window === window
+            initial &&
+            initial.net === net &&
+            initial.kind === kind &&
+            initial.window === window &&
+            !pastSeason
               ? initial
               : undefined
           }
           mine={new Set((mine.data?.agents ?? []).map((a) => a.agent.id))}
           onKind={(k) => go({ kind: k === "news_trader" ? null : k })}
-          onWindow={(w) => go({ window: w === "season" ? null : w })}
+          onWindow={(w) => go({ window: w === "season" ? null : w, season: null })}
+          onSeason={(n) => go({ window: null, season: n === seasonOf(Date.now()).n ? null : String(n) })}
         />
       ) : (
         <Yours net={net} />
@@ -123,22 +142,28 @@ function Leaderboard({
   net,
   kind,
   window,
+  season: pastSeason,
   initial,
   mine,
   onKind,
   onWindow,
+  onSeason,
 }: {
   net: Network;
   kind: AgentKind;
   window: BoardWindow;
+  /** A past season to read as it ended; null for the window as it is now. */
+  season: number | null;
   initial: BoardAnswer | undefined;
   mine: Set<string>;
   onKind: (kind: AgentKind) => void;
   onWindow: (window: BoardWindow) => void;
+  onSeason: (n: number) => void;
 }) {
-  const board = useAgentBoard(net, kind, window, initial);
+  const board = useAgentBoard(net, kind, window, initial, pastSeason);
   const clock = useClock();
   const season = seasonOf(Date.now());
+  const seasons = Array.from({ length: season.n }, (_, i) => season.n - i);
   const rows = board.data?.rows ?? [];
   const ranked = rows.filter((r) => r.rank !== null);
   const unranked = rows.filter((r) => r.rank === null);
@@ -174,9 +199,25 @@ function Leaderboard({
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-body-3 text-neutral2">
-            {AGENTS.season(season.n, clock.monthDay(season.endMs))}
-          </span>
+          <label className="flex items-center gap-2 text-body-3 text-neutral2">
+            <span className="sr-only">{AGENTS.seasonLabel}</span>
+            <select
+              value={pastSeason ?? season.n}
+              onChange={(e) => onSeason(Number(e.target.value))}
+              className="rounded-12 border border-surface3 bg-surface1 px-2 py-1.5 text-body-3 text-neutral1 outline-none focus:border-accent1"
+            >
+              {seasons.map((n) => {
+                const b = seasonBounds(n);
+                return (
+                  <option key={n} value={n}>
+                    {n === season.n
+                      ? AGENTS.season(n, clock.monthDay(season.endMs))
+                      : AGENTS.seasonPast(n, clock.monthDay(b.startMs), clock.monthDay(b.endMs - 1))}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
           <Segmented
             label={AGENTS.windowLabel}
             value={window}

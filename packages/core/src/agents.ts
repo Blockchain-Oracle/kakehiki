@@ -133,6 +133,15 @@ export const SEASON = {
   minDecisionsToRank: 5,
 } as const;
 
+/** Season n's bounds: the first runs from the opening to the first Monday, then a week each (Monday 00:00 UTC). */
+export function seasonBounds(n: number): { n: number; startMs: number; endMs: number } {
+  const monday = Date.UTC(2026, 11, 7);
+  if (n <= 1) return { n: 1, startMs: SEASON.firstStartMs, endMs: monday };
+  const week = 7 * 86_400_000;
+  const startMs = monday + (n - 2) * week;
+  return { n, startMs, endMs: startMs + week };
+}
+
 export function seasonOf(ms: number): { n: number; startMs: number; endMs: number } {
   const monday = Date.UTC(2026, 11, 7);
   if (ms < monday) return { n: 1, startMs: SEASON.firstStartMs, endMs: monday };

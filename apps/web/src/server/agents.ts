@@ -6,6 +6,7 @@ import {
   type EntityId,
   type Network,
   SEASON,
+  seasonBounds,
   seasonOf,
 } from "@kakehiki/core";
 import { schema } from "@kakehiki/db";
@@ -103,6 +104,15 @@ export async function agentRow(id: string): Promise<AgentRow | null> {
   return row ?? null;
 }
 
+/** A board window's bounds; a past season (`season` below the current one) ends where it ended. */
+export function windowBounds(window: BoardWindow, season: number | null, nowMs = Date.now()) {
+  if (window === "season" && season !== null && season < seasonOf(nowMs).n) {
+    const b = seasonBounds(season);
+    return { fromMs: b.startMs, untilMs: b.endMs };
+  }
+  return { fromMs: windowStart(window, nowMs), untilMs: nowMs + 60_000 };
+}
+
 export function windowStart(window: BoardWindow, nowMs = Date.now()): number {
   if (window === "24h") return nowMs - 86_400_000;
   if (window === "7d") return nowMs - 7 * 86_400_000;
@@ -141,11 +151,13 @@ const USDC = 1e6;
 export async function statsFor(
   rows: readonly AgentRow[],
   window: BoardWindow,
+  season: number | null = null,
 ): Promise<Map<string, AgentStats>> {
   const out = new Map<string, AgentStats>();
   if (rows.length === 0) return out;
-  const nowMs = Date.now();
-  const fromMs = windowStart(window, nowMs);
+  const { fromMs, untilMs } = windowBounds(window, season);
+  // A past season is read as it stood at its end: its sparkline's days count back from there.
+  const nowMs = Math.min(Date.now(), untilMs);
   const ids = rows.map((r) => r.id);
   const evms = rows.map((r) => r.evmAddress?.toLowerCase()).filter((e): e is string => !!e);
   const database = db();
@@ -159,7 +171,13 @@ export async function statsFor(
         thinking: sql<string>`coalesce(sum(${schema.decisions.thinkingUsd}), 0)`,
       })
       .from(schema.decisions)
-      .where(and(inArray(schema.decisions.agentId, ids), gte(schema.decisions.createdAt, new Date(fromMs))))
+      .where(
+        and(
+          inArray(schema.decisions.agentId, ids),
+          gte(schema.decisions.createdAt, new Date(fromMs)),
+          lt(schema.decisions.createdAt, new Date(untilMs)),
+        ),
+      )
       .groupBy(schema.decisions.agentId, schema.decisions.outcome),
     evms.length
       ? database
@@ -173,7 +191,13 @@ export async function statsFor(
             atMs: schema.positions.enteredAtMs,
           })
           .from(schema.positions)
-          .where(and(inArray(schema.positions.agent, evms), gte(schema.positions.enteredAtMs, fromMs)))
+          .where(
+            and(
+              inArray(schema.positions.agent, evms),
+              gte(schema.positions.enteredAtMs, fromMs),
+              lt(schema.positions.enteredAtMs, untilMs),
+            ),
+          )
       : Promise.resolve([]),
     database
       .select({
@@ -187,6 +211,7 @@ export async function statsFor(
           inArray(schema.decisions.agentId, ids),
           eq(schema.decisions.outcome, "act"),
           gte(schema.decisions.createdAt, new Date(fromMs)),
+          lt(schema.decisions.createdAt, new Date(untilMs)),
         ),
       ),
   ]);
@@ -258,7 +283,12 @@ export interface BoardRow {
 }
 
 /** The board for a kind: ranked by return, then calibration, drawdown, win rate, decisions; ties share a rank. */
-export async function readBoard(net: Network, kind: AgentKind, window: BoardWindow): Promise<BoardRow[]> {
+export async function readBoard(
+  net: Network,
+  kind: AgentKind,
+  window: BoardWindow,
+  season: number | null = null,
+): Promise<BoardRow[]> {
   const rows = await db()
     .select()
     .from(schema.agents)
@@ -270,7 +300,7 @@ export async function readBoard(net: Network, kind: AgentKind, window: BoardWind
         isNull(schema.agents.deletedAt),
       ),
     );
-  const stats = await statsFor(rows, window);
+  const stats = await statsFor(rows, window, season);
   const list = rows.map((row) => ({ agent: toView(row), stats: stats.get(row.id) as AgentStats }));
   const key = (s: AgentStats) => [
     s.ranked ? 0 : 1,
