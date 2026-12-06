@@ -1,12 +1,14 @@
 import { JOBS, type Network, orderVaultAbi } from "@kakehiki/core";
 import {
+  jobPrices,
+  openOrderIds,
   PRIORITY,
+  readOrder,
   readWhbarUsdcPool,
   type Sender,
   tradeToPrice,
   usdPerHbarToSqrtPriceX96,
 } from "@kakehiki/hedera";
-import { contractPrices, openOrderIds, readOrder } from "../agents/jobs";
 
 /** A fill sized to stop this far short of the order's price, so the fee and rounding still leave it at its limit. */
 const FILL_SHARE = 90n;
@@ -62,7 +64,7 @@ export class OrderKeeper {
       this.open = ids.length;
       if (ids.length === 0) return;
       const [prices, pool] = await Promise.all([
-        contractPrices(this.network, jobs),
+        jobPrices(this.network, jobs),
         readWhbarUsdcPool(this.network),
       ]);
       // Past the vault's guard every fill reverts; the House pool keeper brings the pool back first.

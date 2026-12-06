@@ -1,5 +1,6 @@
 export * from "./chainlink";
 export * from "./evm";
+export * from "./jobs";
 export * from "./ledger";
 export * from "./mirror";
 export * from "./outcome";

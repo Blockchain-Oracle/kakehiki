@@ -24,12 +24,12 @@ import {
 import {
   AGENT_FLOAT,
   AGENT_RULES,
+  type AgentDraft,
   type Autonomy,
   canonicalJson,
   DCA_RULES,
   dcaSchedulerAbi,
   type EntityId,
-  JOBS,
   type JobsDeployment,
   NETWORK_CONFIG,
   type Network,
@@ -41,7 +41,23 @@ import {
   THINKING_CAP_USD,
 } from "@kakehiki/core";
 import { type Db, schema } from "@kakehiki/db";
-import { accountInfo, publicClient, tokenAllowance, tokenRelationship } from "@kakehiki/hedera";
+import {
+  accountInfo,
+  type ChainOrder,
+  findDcaPlan,
+  grantLive,
+  jobPrices,
+  jobsOf,
+  openOrderIds,
+  orderSnapshot,
+  planSnapshot,
+  publicClient,
+  readDcaPlan,
+  readGrant,
+  readOrder,
+  tokenAllowance,
+  tokenRelationship,
+} from "@kakehiki/hedera";
 import { and, desc, eq, gte } from "drizzle-orm";
 import {
   type Abi,
@@ -130,20 +146,6 @@ const ASK_MARGIN_S = 60;
 const usd2 = (x: number) => `$${x.toFixed(2)}`;
 const px5 = (x: number) => `$${x.toFixed(5)}`;
 
-export function jobsOf(network: Network): JobsDeployment | null {
-  return JOBS[network];
-}
-
-/** Both prices as the contracts read them: Chainlink's and the pool's, and the gap. */
-export async function contractPrices(network: Network, jobs: JobsDeployment) {
-  const [pool, oracle, gap] = await publicClient(network).readContract({
-    address: jobs.DcaScheduler.address,
-    abi: dcaSchedulerAbi,
-    functionName: "prices",
-  });
-  return { poolPrice: Number(pool) / E8, oraclePrice: Number(oracle) / E8, gapBps: Number(gap) };
-}
-
 /** Sends a contract call from the agent's own account; the contract's refusal, if any, lands on Hedera too. */
 async function sendAs(
   kit: JobKit,
@@ -228,7 +230,10 @@ async function sendAs(
   }
 }
 
-async function hbarHeadlines(db: Db, nowMs: number): Promise<JobFacts["headlines"]> {
+type JobHeadline = JobFacts["headlines"][number] & { link: string };
+
+/** Fresh HBAR headlines from the owner's chosen sources (all of ours when none are named). */
+async function hbarHeadlines(db: Db, nowMs: number, sources?: readonly string[]): Promise<JobHeadline[]> {
   const rows = await db
     .select()
     .from(schema.newsItems)
@@ -236,20 +241,29 @@ async function hbarHeadlines(db: Db, nowMs: number): Promise<JobFacts["headlines
     .orderBy(desc(schema.newsItems.publishedAt))
     .limit(200);
   return rows
-    .filter((n) => (n.assets as string[]).includes("HBAR"))
+    .filter(
+      (n) => (n.assets as string[]).includes("HBAR") && (!sources?.length || sources.includes(n.source)),
+    )
     .slice(0, 8)
-    .map((n) => ({ id: n.id, source: n.source, publishedMs: n.publishedAt.getTime(), title: n.title }));
+    .map((n) => ({
+      id: n.id,
+      source: n.source,
+      publishedMs: n.publishedAt.getTime(),
+      title: n.title,
+      link: n.link,
+    }));
 }
 
 async function facts(
   kit: JobKit,
   row: AgentRow,
-  prices: Awaited<ReturnType<typeof contractPrices>>,
+  prices: Awaited<ReturnType<typeof jobPrices>>,
   stats: HbarStats,
   nowMs: number,
 ): Promise<JobFacts> {
   const s = row.settings as JobSettings;
-  const [headlines, memory] = await Promise.all([hbarHeadlines(kit.db, nowMs), kit.memory(row.id)]);
+  const sources = (s.inputs as { sources?: string[] } | undefined)?.sources;
+  const [headlines, memory] = await Promise.all([hbarHeadlines(kit.db, nowMs, sources), kit.memory(row.id)]);
   return {
     name: row.name,
     persona: s.inputs?.persona ?? null,
@@ -279,75 +293,6 @@ async function overBudget(kit: JobKit, agentId: string): Promise<boolean> {
 
 // ── Smart DCA ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-type ChainPlan = {
-  owner: Hex;
-  base: bigint;
-  period: number;
-  active: boolean;
-  agent: Hex;
-  nextDue: bigint;
-  minMulBps: number;
-  maxMulBps: number;
-  nextSchedule: Hex;
-  budgetLeft: bigint;
-  buys: number;
-  spent: bigint;
-  backstopGas: bigint;
-  gasDeposit: bigint;
-};
-
-/** The newest plan on the scheduler with this agent and owner; plans are few, so it reads back from the last. */
-export async function findDcaPlan(network: Network, agent: Hex, owner: Hex): Promise<number | null> {
-  const jobs = jobsOf(network);
-  if (!jobs) return null;
-  const client = publicClient(network);
-  const count = Number(
-    await client.readContract({
-      address: jobs.DcaScheduler.address,
-      abi: dcaSchedulerAbi,
-      functionName: "planCount",
-    }),
-  );
-  for (let id = count; id >= 1 && id > count - 200; id--) {
-    const p = (await client.readContract({
-      address: jobs.DcaScheduler.address,
-      abi: dcaSchedulerAbi,
-      functionName: "plans",
-      args: [BigInt(id)],
-    })) as unknown as ChainPlan;
-    if (p.agent.toLowerCase() === agent.toLowerCase() && p.owner.toLowerCase() === owner.toLowerCase())
-      return id;
-  }
-  return null;
-}
-
-export async function readDcaPlan(network: Network, planId: number): Promise<ChainPlan> {
-  const jobs = jobsOf(network) as JobsDeployment;
-  return (await publicClient(network).readContract({
-    address: jobs.DcaScheduler.address,
-    abi: dcaSchedulerAbi,
-    functionName: "plans",
-    args: [BigInt(planId)],
-  })) as unknown as ChainPlan;
-}
-
-function planSnapshot(planId: number, p: ChainPlan) {
-  return {
-    planId,
-    active: p.active,
-    baseUsd: Number(p.base) / USDC,
-    minMul: p.minMulBps / 10_000,
-    maxMul: p.maxMulBps / 10_000,
-    periodS: Number(p.period),
-    nextDueS: Number(p.nextDue),
-    budgetLeftUsd: Number(p.budgetLeft) / USDC,
-    spentUsd: Number(p.spent) / USDC,
-    buys: Number(p.buys),
-    gasDepositHbar: Number(p.gasDeposit) / TINYBARS,
-    backstop: p.nextSchedule,
-  };
-}
-
 /** One wake of a Smart DCA agent: quiet until its buy is due, then one decision for the period, then the buy or skip. */
 export async function runDca(kit: JobKit, live: JobLive, ownerAsked: boolean): Promise<void> {
   const row = live.row;
@@ -358,7 +303,7 @@ export async function runDca(kit: JobKit, live: JobLive, ownerAsked: boolean): P
   const planId = s.dcaPlanId ?? (await findDcaPlan(kit.network, row.evmAddress as Hex, row.ownerEvm as Hex));
   if (!planId) return kit.patch(row.id, { lastCheckMs: nowMs });
   const plan = await readDcaPlan(kit.network, planId);
-  const snapshot = planSnapshot(planId, plan);
+  const snapshot = planSnapshot(kit.network, planId, plan);
   await kit.patch(row.id, { dcaPlanId: planId, dcaPlan: snapshot, lastCheckMs: nowMs });
 
   if (!plan.active) {
@@ -389,7 +334,7 @@ export async function runDca(kit: JobKit, live: JobLive, ownerAsked: boolean): P
   if (nowS > due + DCA_RULES.graceS - 30) return;
 
   const [prices, stats, float] = await Promise.all([
-    contractPrices(kit.network, jobs),
+    jobPrices(kit.network, jobs),
     hbarStats(SMART_DCA.averageDays, nowMs),
     floatOk(kit.network, row),
   ]);
@@ -575,59 +520,12 @@ export async function executeDca(
     fee: sent.fee,
     fill,
   });
-  await kit.patch(live.row.id, { dcaPlan: planSnapshot(a.planId, await readDcaPlan(kit.network, a.planId)) });
+  await kit.patch(live.row.id, {
+    dcaPlan: planSnapshot(kit.network, a.planId, await readDcaPlan(kit.network, a.planId)),
+  });
 }
 
 // ── Order manager ─────────────────────────────────────────────────────────────────────────────────────────────
-
-type ChainOrder = {
-  owner: Hex;
-  buyHbar: boolean;
-  status: number;
-  limitE8: bigint;
-  placedBy: Hex;
-  placedAt: bigint;
-  expiresAt: bigint;
-  amountIn: bigint;
-  filledIn: bigint;
-  gotOut: bigint;
-};
-
-export async function readOrder(network: Network, id: number): Promise<ChainOrder> {
-  const jobs = jobsOf(network) as JobsDeployment;
-  return (await publicClient(network).readContract({
-    address: jobs.OrderVault.address,
-    abi: orderVaultAbi,
-    functionName: "orders",
-    args: [BigInt(id)],
-  })) as unknown as ChainOrder;
-}
-
-export async function openOrderIds(network: Network): Promise<number[]> {
-  const jobs = jobsOf(network) as JobsDeployment;
-  const ids = await publicClient(network).readContract({
-    address: jobs.OrderVault.address,
-    abi: orderVaultAbi,
-    functionName: "openOrders",
-  });
-  return ids.map(Number);
-}
-
-export function orderView(id: number, o: ChainOrder) {
-  const side = o.buyHbar ? "buy" : "sell";
-  return {
-    id,
-    side,
-    limit: Number(o.limitE8) / E8,
-    amountIn: o.buyHbar ? Number(o.amountIn) / USDC : Number(o.amountIn) / TINYBARS,
-    filledIn: o.buyHbar ? Number(o.filledIn) / USDC : Number(o.filledIn) / TINYBARS,
-    gotOut: o.buyHbar ? Number(o.gotOut) / TINYBARS : Number(o.gotOut) / USDC,
-    status: (["none", "open", "filled", "cancelled"] as const)[o.status] ?? "none",
-    placedBy: o.placedBy,
-    placedAtMs: Number(o.placedAt) * 1000,
-    venue: "order_vault" as const,
-  };
-}
 
 /** One wake of an Order manager: place what's missing, move what drifted, cancel what's off; one record each. */
 export async function runOrders(kit: JobKit, live: JobLive, ownerAsked: boolean): Promise<void> {
@@ -636,39 +534,26 @@ export async function runOrders(kit: JobKit, live: JobLive, ownerAsked: boolean)
   const jobs = jobsOf(kit.network);
   const nowMs = Date.now();
   if (!jobs || !s.orders) return kit.patch(row.id, { lastCheckMs: nowMs });
-  const client = publicClient(kit.network);
   const owner = row.ownerEvm as Hex;
   const agent = row.evmAddress as Hex;
-  const [grant, credit] = await Promise.all([
-    client.readContract({
-      address: jobs.OrderVault.address,
-      abi: orderVaultAbi,
-      functionName: "grants",
-      args: [owner, agent],
-    }),
-    client.readContract({
-      address: jobs.OrderVault.address,
-      abi: orderVaultAbi,
-      functionName: "hbarCredit",
-      args: [owner],
-    }),
-  ]);
-  const perOrderUsd = Number(grant[0]) / USDC;
-  if (perOrderUsd === 0) return kit.patch(row.id, { lastCheckMs: nowMs, ordersOpen: [] });
+  const grant = await readGrant(kit.network, owner, agent);
+  const perOrderUsd = grant.perOrderUsd;
+  const credit = BigInt(Math.round(grant.creditHbar * TINYBARS));
+  if (!grantLive(grant)) return kit.patch(row.id, { lastCheckMs: nowMs, ordersOpen: [] });
 
   const ids = await openOrderIds(kit.network);
-  const mine: (ReturnType<typeof orderView> & { raw: ChainOrder })[] = [];
+  const mine: (ReturnType<typeof orderSnapshot> & { raw: ChainOrder })[] = [];
   for (const id of ids) {
     const o = await readOrder(kit.network, id);
     if (o.owner.toLowerCase() === owner.toLowerCase() && o.placedBy.toLowerCase() === agent.toLowerCase())
-      mine.push({ ...orderView(id, o), raw: o });
+      mine.push({ ...orderSnapshot(id, o), raw: o });
   }
   const setFrom = { ...(s.ordersSetFrom ?? {}) };
-  const prices = await contractPrices(kit.network, jobs);
+  const prices = await jobPrices(kit.network, jobs);
   await kit.patch(row.id, {
     lastCheckMs: nowMs,
     ordersOpen: mine.map(({ raw: _r, ...v }) => v),
-    ordersCredit: Number(credit) / TINYBARS,
+    ordersCredit: grant.creditHbar,
     ordersGrant: perOrderUsd,
     ordersGapBps: prices.gapBps,
   });
@@ -693,10 +578,7 @@ export async function runOrders(kit: JobKit, live: JobLive, ownerAsked: boolean)
   const f = stats ? await facts(kit, row, prices, stats, nowMs) : null;
   const usages: { purpose: string; usage: Usage }[] = [];
   let verdict: OrdersVerdict = { go: true, widenBps: 0, why: "", headlines: [] };
-  const maxWiden = Math.max(
-    0,
-    Math.min(ORDER_MANAGER.maxDistanceBps - Math.max(inputs.buyBelowBps, inputs.sellAboveBps), 300),
-  );
+  const maxWiden = widenRoom(inputs);
   if (f && !(await overBudget(kit, row.id))) {
     const made = await decideOrders(f, intents, maxWiden);
     usages.push({ purpose: "decide", usage: made.usage });
@@ -912,4 +794,81 @@ export async function executeOrder(
       .set({ positionId: `order:${newId}` })
       .where(and(eq(schema.decisions.id, decided.id)));
   }
+}
+
+/** How far the brain may widen the owner's distances: up to 3%, never past the widest distance allowed. */
+function widenRoom(inputs: OrderInputs): number {
+  return Math.max(
+    0,
+    Math.min(ORDER_MANAGER.maxDistanceBps - Math.max(inputs.buyBelowBps, inputs.sellAboveBps), 300),
+  );
+}
+
+/**
+ * The Create agent test read for Smart DCA and the Order manager: the rule and the model once on live prices, the
+ * 7-day candles and the owner's news sources, with the draft's own sizes and distances. Nothing is written or sent.
+ */
+export async function testJobRead(
+  db: Db,
+  network: Network,
+  draft: AgentDraft,
+): Promise<{ result: Record<string, unknown>; costUsd: number }> {
+  const jobs = jobsOf(network);
+  if (!jobs) throw new Error("The DCA and order contracts aren't on this network yet");
+  const nowMs = Date.now();
+  const [prices, stats, headlines] = await Promise.all([
+    jobPrices(network, jobs),
+    hbarStats(SMART_DCA.averageDays, nowMs),
+    hbarHeadlines(db, nowMs, draft.inputs.sources),
+  ]);
+  const facts: JobFacts = {
+    name: draft.name,
+    persona: draft.persona,
+    instructions: draft.instructions,
+    oraclePrice: prices.oraclePrice,
+    poolPrice: prices.poolPrice,
+    gapBps: prices.gapBps,
+    stats,
+    headlines,
+    knows: [],
+    learned: [],
+    saw: [],
+    nowMs,
+  };
+  const common = { atMs: nowMs, prices, stats, headlines, maxGapBps: jobs.maxGapBps };
+  if (draft.kind === "smart_dca" && draft.dca) {
+    const plan: DcaPlanView = {
+      baseUsd: draft.dca.baseUsd,
+      minMul: draft.dca.minMul,
+      maxMul: draft.dca.maxMul,
+      budgetLeftUsd: draft.limits.budgetUsd,
+      floorUsd: draft.dca.floorUsd,
+    };
+    const proposal = sizeBuy(plan, stats, prices.oraclePrice);
+    const made = await decideDca(facts, plan, proposal);
+    const mul = Math.min(plan.maxMul, Math.max(plan.minMul, made.verdict.multiple));
+    return {
+      costUsd: made.usage.costUsd,
+      result: {
+        ...common,
+        job: "smart_dca",
+        proposal,
+        verdict: made.verdict,
+        sized: { mul, usd: Math.min(plan.baseUsd * mul, plan.budgetLeftUsd) },
+        usage: made.usage,
+      },
+    };
+  }
+  if (draft.kind === "order_manager" && draft.orders) {
+    const inputs: OrderInputs = draft.orders;
+    let intents = planOrders(inputs, [], prices.oraclePrice, stats);
+    const made = await decideOrders(facts, intents, widenRoom(inputs));
+    if (made.verdict.widenBps > 0)
+      intents = planOrders(inputs, [], prices.oraclePrice, stats, made.verdict.widenBps);
+    return {
+      costUsd: made.usage.costUsd,
+      result: { ...common, job: "order_manager", intents, verdict: made.verdict, usage: made.usage },
+    };
+  }
+  throw new Error("This kind has no test read");
 }
