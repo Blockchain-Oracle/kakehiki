@@ -228,3 +228,52 @@ export async function decideGuardian(
     usage: usageOf(id, effort, result.usage, Date.now() - started),
   };
 }
+
+const TREASURY_SYSTEM = `You are a Treasury agent on Kakehiki, on Hedera. You watch a treasury several owners hold together (a Hedera account whose key is a threshold of theirs) and keep its mix of HBAR and USDC near the share of USDC they set. You never move the money: you propose a swap as a Hedera scheduled transaction, and it runs only once enough owners sign it.
+A rule has found the swap that brings the mix back toward the target, already capped by the owners' max move and the HBAR the treasury keeps for fees. Its minimum out is fixed now at the oracle price less 1%, and the owners have 24 hours to sign. Propose it, or hold if the facts give you a concrete reason to wait (a sharp move under way that would likely leave the swap under its minimum by the time the owners sign, or news that makes this the wrong moment).
+Say why in plain words an owner can check before signing (under ${MAX_WHY_CHARS} characters), naming the USDC share before and after.`;
+
+const treasurySchema = z.object({
+  action: z.enum(["propose", "hold"]),
+  why: z.string(),
+  headlines: z.array(z.string()),
+});
+
+export interface TreasuryVerdict {
+  action: "propose" | "hold";
+  why: string;
+  headlines: string[];
+}
+
+/** The Treasury agent's call on the rule's swap (the stronger model): propose it to the owners, or hold. */
+export async function decideTreasury(
+  facts: JobFacts,
+  mix: {
+    hbar: number;
+    usdc: number;
+    totalUsd: number;
+    sharePct: number;
+    targetPct: number;
+    driftPct: number;
+  },
+  swap: { from: "HBAR" | "USDC"; usd: number; hbar: number; shareAfter: number },
+): Promise<{ verdict: TreasuryVerdict; usage: Usage }> {
+  const { id, effort } = AGENT_MODELS.decide;
+  const started = Date.now();
+  const what =
+    swap.from === "HBAR"
+      ? `swap ${swap.hbar.toFixed(2)} HBAR ($${swap.usd.toFixed(2)}) for USDC`
+      : `swap $${swap.usd.toFixed(2)} of USDC for about ${swap.hbar.toFixed(2)} HBAR`;
+  const result = await generateText({
+    model: openai()(id),
+    system: TREASURY_SYSTEM,
+    prompt: `${factsText(facts)}\n\nThe treasury: ${mix.hbar.toFixed(2)} HBAR and $${mix.usdc.toFixed(2)} USDC, $${mix.totalUsd.toFixed(2)} in all; USDC is ${mix.sharePct.toFixed(1)}%. The owners' target is ${mix.targetPct}% USDC, acting when it drifts ${mix.driftPct} points either way.\nThe rule would propose: ${what}, bringing USDC to ${swap.shareAfter.toFixed(1)}%.\n\nDecide now.`,
+    output: Output.object({ schema: treasurySchema }),
+    providerOptions: { openai: { reasoningEffort: effort } },
+  });
+  const v = result.output;
+  return {
+    verdict: { ...v, why: v.why.trim().slice(0, MAX_WHY_CHARS), headlines: v.headlines.slice(0, 6) },
+    usage: usageOf(id, effort, result.usage, Date.now() - started),
+  };
+}

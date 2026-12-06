@@ -143,13 +143,16 @@ export const TREASURY_AGENT = {
   minDriftPct: 2,
   maxDriftPct: 50,
   defaultMaxMoveUsd: 5,
-  maxMoveUsd: 1_000,
+  /** A proposal moves at most this; the same ceiling as any agent's size per action. */
+  maxMoveUsd: 100,
   /** It looks at the treasury this often; prices of a treasury mix don't need a 60-second agent. */
   checkEveryS: 300,
   /** A move smaller than this isn't worth a 2.15-HBAR proposal. */
   minMoveUsd: 0.5,
   /** It keeps this much HBAR in the treasury for the fees of executing what owners sign. */
   keepHbar: 3,
+  /** After it holds on a drift (the model's call) or can't act, it writes that again only after this long. */
+  quietS: 3_600,
 } as const;
 
 /**

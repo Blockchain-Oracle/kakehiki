@@ -5,6 +5,7 @@ export * from "./jobs/dca";
 export * from "./jobs/guardian";
 export * from "./jobs/orders";
 export * from "./jobs/stats";
+export * from "./jobs/treasury";
 export * from "./news/rss";
 export * from "./news/safe-fetch";
 export * from "./news-trader/brain";
