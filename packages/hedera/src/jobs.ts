@@ -225,7 +225,7 @@ const logPage = z.object({
   links: z.object({ next: z.string().nullable().optional() }).optional(),
 });
 
-interface RawLog {
+export interface RawLog {
   data: Hex;
   topics: [Hex, ...Hex[]];
   atMs: number;
@@ -236,7 +236,7 @@ interface RawLog {
 export const HISTORY_MS = 7 * 86_400_000 - 1_000;
 
 /** A contract's logs since `sinceMs` (a week at most), newest first, up to `pages` of 100. */
-async function recentLogs(
+export async function recentLogs(
   network: Network,
   contractId: string,
   sinceMs: number,
@@ -244,7 +244,8 @@ async function recentLogs(
   pages: number,
   nowMs: number,
 ): Promise<RawLog[]> {
-  const from = Math.floor(Math.max(sinceMs, nowMs - HISTORY_MS) / 1000);
+  // Rounded up: the mirror refuses a range of exactly seven days.
+  const from = Math.ceil(Math.max(sinceMs, nowMs - HISTORY_MS) / 1000);
   const until = Math.ceil(nowMs / 1000);
   let path: string | null =
     `/contracts/${contractId}/results/logs?order=desc&limit=100&timestamp=gte:${from}&timestamp=lte:${until}` +
