@@ -1,8 +1,16 @@
-import type { Asset, Autonomy, Cadence, ExplainTopic, Network } from "@kakehiki/core";
-import { AGENTS, AUTONOMY_COPY, KIND } from "./agents";
+import {
+  type Asset,
+  type Autonomy,
+  type Cadence,
+  type ExplainTopic,
+  type Network,
+  VOICE,
+  type VoiceIntent,
+} from "@kakehiki/core";
+import { AGENTS, KIND } from "./agents";
 import { BORROW_COPY, BORROW_FMT } from "./borrow";
 import { TREASURY_COPY } from "./treasury";
-import { HOUSE, NETWORK, SERIES } from "./web";
+import { HOUSE, NETWORK } from "./web";
 
 /** Words of the voice panel and of what voice says (flows/voice.md). Numbers come from the same formatters as the screens. */
 
@@ -41,23 +49,51 @@ export const VOICE_COPY = {
     ended: "Call ended",
     endedWhy: {
       hangup: "You ended the call",
-      silence: "Ended after a quiet minute",
+      silence: `Ended after ${VOICE.silenceAskS + VOICE.silenceEndS} s of quiet`,
       limit: "Ended at the day's limit",
       max: "Ended after 10 minutes",
       error: "The call dropped",
       replaced: "Moved to your other tab",
     } as Record<string, string>,
     minutesLeft: (m: number) => `${m} min left today`,
+    timeLeft: (mss: string) => `${mss} left today`,
   },
-  /** The suggestion chips, by page. */
+  /**
+   * The suggestion chips, by page and by who is asking: a connected person gets their own money and agents; a visitor
+   * gets what voice answers without an account (prices and how things work), so no first offer ends in "Connect".
+   */
   chips: {
     home: ["What's BTC doing?", "Call BTC up for a dollar", "What are my calls?"],
     markets: ["What's BTC doing?", "Call ETH down for a dollar", "What are my calls?"],
+    series: (asset: Asset, cadence: Cadence) => [
+      `What's ${asset} doing?`,
+      `Call ${asset} up for a dollar`,
+      `What is a ${cadence === "15m" ? "15" : "5"}-minute round?`,
+    ],
     agents: ["How are my agents doing?", "Why did my agent skip?", "Pause my agent"],
     agent: (name: string) => [`Why did ${name} skip today?`, `What did ${name} do last?`, `Pause ${name}`],
     borrow: ["How's my guardian?", "Repay three dollars", "What's my balance?"],
     treasury: ["What's waiting for me to sign?", "What's my balance?", "What's HBAR doing?"],
     portfolio: ["What are my calls?", "What's my balance?", "How's my guardian?"],
+  },
+  visitorChips: {
+    home: ["What's BTC doing?", "What is a 5-minute round?", "What is the House?"],
+    markets: ["What's ETH doing?", "How does a round work?", "How do records work?"],
+    series: (asset: Asset, cadence: Cadence) => [
+      `What's ${asset} doing?`,
+      `What is a ${cadence === "15m" ? "15" : "5"}-minute round?`,
+      "What is the House?",
+    ],
+    agents: ["How do agents work?", "How do records work?", "What's HBAR doing?"],
+    /** The House's agents answer anyone; someone else's agent only its owner. */
+    houseAgent: (name: string) => [
+      `What did ${name} do last?`,
+      `Why did ${name} skip today?`,
+      "How do records work?",
+    ],
+    borrow: ["How does the guardian work?", "What's HBAR doing?", "What is the House?"],
+    treasury: ["How does the Treasury work?", "What's HBAR doing?", "How do records work?"],
+    portfolio: ["What's BTC doing?", "How does a round work?", "What is testnet?"],
   },
   /** What the panel shows while a turn works (the tool in words). */
   labels: {
@@ -83,6 +119,7 @@ export const VOICE_COPY = {
     otherTab: "Confirmed on your other tab",
     networkCancelled: (net: string) => `Switched to ${net} · nothing was sent`,
     open: "Open",
+    transaction: "Transaction",
     toast: "Voice put a card on screen",
     call: (
       asset: Asset | null,
@@ -143,19 +180,37 @@ export const VOICE_COPY = {
     round: (cadence: Cadence | null) =>
       `${
         cadence === "15m"
-          ? "A 15-minute round runs from one quarter hour to the next, so a new one starts every 15 minutes."
+          ? "A 15-minute round runs from one quarter hour to the next"
           : cadence === "5m"
-            ? "A 5-minute round runs from one five-minute mark on the clock to the next."
-            : "Rounds run 5 or 15 minutes, on the clock."
-      } ${SERIES.about.body}`,
-    guardian: `${BORROW_COPY.sub} ${BORROW_COPY.guardian.noneBody}`,
+            ? "A 5-minute round runs from one five-minute mark on the clock to the next"
+            : "A round runs 5 or 15 minutes on the clock"
+      } and asks one thing: does the price end at or above where it started? A right side pays $1 a share, Up wins a tie, and both prices come from the Supra oracle on chain.`,
+    guardian: BORROW_COPY.guardian.noneBody,
     treasury: `${TREASURY_COPY.sub} The ${KIND.treasury.name} ${KIND.treasury.line.toLowerCase()}.`,
     records:
       "Every decision an agent makes is written to its public Hedera topic before it acts, with what it saw and why. Each round's prices have a proof you can verify against Hedera from your browser.",
     network: `Testnet: ${NETWORK.badgeBody.charAt(0).toLowerCase()}${NETWORK.badgeBody.slice(1)} Mainnet: ${NETWORK.mainnetBlurb.charAt(0).toLowerCase()}${NETWORK.mainnetBlurb.slice(1)}.`,
-    house: `The House ${HOUSE.line.charAt(0).toLowerCase()}${HOUSE.line.slice(1)}. Its page shows its capital, limits, safety checks and settlements, each linked to Hedera.`,
-    agents: `${AGENTS.description} Each one is set to ${AUTONOMY_COPY.watch.label}, ${AUTONOMY_COPY.ask.label} or ${AUTONOMY_COPY.auto.label}.`,
+    house: `The House ${HOUSE.line.charAt(0).toLowerCase()}${HOUSE.line.slice(1)}.`,
+    agents: AGENTS.description,
   } satisfies Record<ExplainTopic, string | ((cadence: Cadence | null) => string)>,
+  /** One quiet link under an answer, to where its subject lives. */
+  links: {
+    round: "How a round works",
+    guardian: "Borrow and its guardian",
+    treasury: "Treasury",
+    records: "The House's decisions on Hedera",
+    network: "Network",
+    house: "The House",
+    agents: "Agents",
+    price: (asset: Asset) => `${asset} rounds`,
+    balance: "Portfolio",
+    positions: "Your calls",
+    loan: "Your loan",
+    agent: (name: string) => name,
+  },
+  offline: "No connection · it didn't send",
+  retry: "Retry",
+  stillThereLine: (s: number) => `Still there? · ends in ${s} s`,
   errors: {
     "voice-down": "Voice isn't answering right now · type instead",
     "rate-limited": "Too many questions · try again in a minute",
@@ -176,3 +231,34 @@ export const VOICE_COPY = {
     } as Record<string, string>,
   },
 } as const;
+
+/** What the panel shows while a turn works: the tool in words ("Checking your positions…"). */
+export function voiceLabel(intent: VoiceIntent): string {
+  const L = VOICE_COPY.labels;
+  switch (intent.type) {
+    case "fact":
+      switch (intent.fact.kind) {
+        case "price":
+          return L.price(intent.fact.asset);
+        case "balance":
+          return L.balance;
+        case "positions":
+          return L.positions;
+        case "guardian":
+          return L.guardian;
+        case "agent-status":
+          return L.agentStatus;
+        case "agent-last":
+          return L.agentLast;
+        case "explain":
+          return L.explain;
+      }
+      return L.help;
+    case "write":
+      return L.card;
+    case "act":
+      return L.act;
+    case "ask":
+      return L.ask;
+  }
+}

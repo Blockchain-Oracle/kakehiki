@@ -7,7 +7,7 @@ import OpenAI from "openai";
 import { SidebandWS } from "openai/resources/live/sideband/ws";
 import { VOICE_COPY as V } from "@/copy/voice";
 import { db } from "../db";
-import { planTurn, runTurn, type TurnResult, type VoiceCard } from "./turn";
+import { planTurn, runTurn, type TurnResult, type VoiceCard, type VoiceLink } from "./turn";
 import type { VoiceWho } from "./who";
 
 /**
@@ -20,7 +20,8 @@ import type { VoiceWho } from "./who";
 export type CallEvent =
   | { type: "ready" }
   | { type: "label"; text: string }
-  | { type: "said"; text: string; turnId: string }
+  /** What the conversation writes for a turn ("" when its card says it all), with its link. */
+  | { type: "said"; text: string; turnId: string; link: VoiceLink | null }
   | { type: "heard"; text: string; turnId: string }
   | { type: "card"; card: VoiceCard }
   | { type: "client"; action: NonNullable<TurnResult["client"]> }
@@ -337,7 +338,7 @@ async function turn(call: LiveCall, said: string, delegationId: string): Promise
     delegation_id: delegationId,
     content: result.say,
   });
-  emit(call, { type: "said", text: result.say, turnId });
+  emit(call, { type: "said", text: result.show ?? result.say, turnId, link: result.link });
   if (result.card) {
     call.cards.set(result.card.id, result.card);
     emit(call, { type: "card", card: result.card });
@@ -466,7 +467,7 @@ export function cardOutcome(
   href: string | null,
 ) {
   const card = call.cards.get(cardId);
-  if (!card || card.state !== "waiting") return card ?? null;
+  if (card?.state !== "waiting") return card ?? null;
   card.state = state;
   card.result = result;
   card.href = href;

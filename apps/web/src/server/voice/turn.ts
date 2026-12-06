@@ -13,7 +13,7 @@ import {
 import { schema } from "@kakehiki/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { HOME } from "@/copy/agents";
-import { VOICE_COPY as V } from "@/copy/voice";
+import { VOICE_COPY as V, voiceLabel } from "@/copy/voice";
 import { moveLine } from "@/treasury/model";
 import { answerAsk, controlAgent, editMemory, isRefusal } from "../agent-actions";
 import { readAsks } from "../agents";
@@ -34,7 +34,8 @@ type AgentRow = typeof schema.agents.$inferSelect;
 
 /** How a card's Confirm reaches the screen's own flow: open a page seeded with the action, or a click-confirmed call. */
 export type Handoff =
-  | { type: "go"; href: string }
+  /** `href` is Confirm's (the filled form, or its review); `change` opens it to edit, when that's somewhere else. */
+  | { type: "go"; href: string; change?: string }
   | { type: "post"; url: string; method: "POST" | "PATCH"; body: Record<string, unknown> }
   | { type: "network"; net: Network };
 
@@ -62,9 +63,21 @@ export interface TurnContext {
   history: ChatTurn[];
 }
 
+/** One quiet link under an answer, to where its subject lives. */
+export interface VoiceLink {
+  href: string;
+  label: string;
+}
+
 export interface TurnResult {
-  /** What voice says: spoken as written, and the caption. */
+  /** What voice says, spoken as written. */
   say: string;
+  /**
+   * What the conversation writes, when it isn't `say`: a turn with a card writes only what the card doesn't (the card
+   * reads the action back; "press Confirm" is only spoken), so "" writes nothing.
+   */
+  show: string | null;
+  link: VoiceLink | null;
   card: VoiceCard | null;
   /** Something the page does at once (switch network, refresh what an action changed). */
   client: { type: "network"; net: Network } | { type: "refresh" } | null;
@@ -80,6 +93,8 @@ const reply = (
   extra: Partial<TurnResult> = {},
 ): TurnResult => ({
   say,
+  show: null,
+  link: null,
   card: null,
   client: null,
   fix: null,
@@ -95,36 +110,7 @@ export async function planTurn(said: string, who: VoiceWho): Promise<{ intent: V
     said,
     agents.map((a) => a.name),
   );
-  return { intent, label: labelOf(intent) };
-}
-
-function labelOf(intent: VoiceIntent): string {
-  switch (intent.type) {
-    case "fact":
-      switch (intent.fact.kind) {
-        case "price":
-          return V.labels.price(intent.fact.asset);
-        case "balance":
-          return V.labels.balance;
-        case "positions":
-          return V.labels.positions;
-        case "guardian":
-          return V.labels.guardian;
-        case "agent-status":
-          return V.labels.agentStatus;
-        case "agent-last":
-          return V.labels.agentLast;
-        case "explain":
-          return V.labels.explain;
-      }
-      return V.labels.help;
-    case "write":
-      return V.labels.card;
-    case "act":
-      return V.labels.act;
-    case "ask":
-      return V.labels.ask;
-  }
+  return { intent, label: voiceLabel(intent) };
 }
 
 export async function runTurn(said: string, intent: VoiceIntent, ctx: TurnContext): Promise<TurnResult> {
@@ -134,7 +120,7 @@ export async function runTurn(said: string, intent: VoiceIntent, ctx: TurnContex
         onScreen: ctx.onScreen,
         hideAmounts: ctx.hideAmounts,
       });
-      return reply(a.say, a.detail, { fix: a.fix ?? null, fixCopy: a.fixCopy ?? null });
+      return reply(a.say, a.detail, { fix: a.fix ?? null, fixCopy: a.fixCopy ?? null, link: a.link ?? null });
     }
     case "write":
       return writeCard(intent.write, ctx);
@@ -183,7 +169,7 @@ function card(
 }
 
 const withCard = (c: VoiceCard): TurnResult =>
-  reply(`${c.title}. ${V.said.onScreen}.`, { card: c.kind, cardId: c.id }, { card: c });
+  reply(`${c.title}. ${V.said.onScreen}.`, { card: c.kind, cardId: c.id }, { card: c, show: "" });
 
 const query = (params: Record<string, string | number | boolean | null | undefined>) => {
   const q = new URLSearchParams();
@@ -211,16 +197,20 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
       const asset: Asset | null = w.asset;
       const cadence: Cadence = w.cadence ?? "5m";
       const missing = !asset || !w.side || !w.usd;
-      const href = asset
-        ? `/markets/${asset.toLowerCase()}/${cadence}?${query({ side: w.side, usd: w.usd })}`
-        : `/markets?${query({ cadence })}`;
+      const ticket = asset ? `/markets/${asset.toLowerCase()}/${cadence}` : "/markets";
+      const filled = asset ? { side: w.side, usd: w.usd } : { cadence };
       return withCard(
         card(
           "call",
           net,
           V.cards.call(asset, w.side, w.usd, cadence, net),
           missing ? V.cards.callMissing : V.cards.signs,
-          { type: "go", href },
+          {
+            type: "go",
+            // Confirm opens the review once the ticket can take it; Change leaves the ticket open to edit.
+            href: `${ticket}?${query({ ...filled, review: missing ? null : 1 })}`,
+            change: `${ticket}?${query(filled)}`,
+          },
         ),
       );
     }
@@ -236,13 +226,18 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
         net,
         V.cards.repay(all ? owed : w.usd, all, net, ctx.hideAmounts),
         V.cards.signs,
-        { type: "go", href: `/borrow?${query({ do: "repay", usd: all ? null : w.usd, all })}` },
+        {
+          type: "go",
+          href: `/borrow?${query({ do: "repay", usd: all ? null : w.usd, all })}`,
+          // Change: the same repay with the amount field focused and nothing chosen for it but what was heard.
+          change: `/borrow?${query({ do: "repay", usd: w.usd, edit: 1 })}`,
+        },
       );
       if (all && !w.all && owed !== null && !ctx.hideAmounts)
         return reply(
           `${V.said.repayCapped(owed)} ${c.title}. ${V.said.onScreen}.`,
           { card: c.kind, cardId: c.id, capped: true },
-          { card: c },
+          { card: c, show: V.said.repayCapped(owed) },
         );
       return withCard(c);
     }
@@ -251,6 +246,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
         card("top-up", net, V.cards.topUp(w.hbar, net), V.cards.signs, {
           type: "go",
           href: `/borrow?${query({ do: "add", hbar: w.hbar })}`,
+          change: `/borrow?${query({ do: "add", hbar: w.hbar, edit: 1 })}`,
         }),
       );
     case "treasury-sign": {
@@ -261,6 +257,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
         card("treasury-sign", net, V.cards.treasurySign(first.name, moveLine(first.move)), V.cards.signs, {
           type: "go",
           href: `/treasury/${first.accountId}/${first.scheduleId}`,
+          change: `/treasury/${first.accountId}`,
         }),
       );
     }
@@ -274,6 +271,7 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
             card("budget", net, V.cards.budget(row.name, w.usd), V.cards.signs, {
               type: "go",
               href: `${home}?${query({ tab: "rules", do: "budget", usd: w.usd })}`,
+              change: `${home}?tab=rules#limits`,
             }),
           );
         case "autonomy":
@@ -291,7 +289,11 @@ async function writeCard(w: VoiceWrite, ctx: TurnContext): Promise<TurnResult> {
           );
         case "delete":
           return withCard(
-            card("delete", net, V.cards.delete(row.name), null, { type: "go", href: `${home}?do=delete` }),
+            card("delete", net, V.cards.delete(row.name), null, {
+              type: "go",
+              href: `${home}?do=delete`,
+              change: `${home}?tab=settings`,
+            }),
           );
         case "resume":
           return withCard(

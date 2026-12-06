@@ -1,10 +1,12 @@
 import {
   ASSETS,
   type Asset,
+  type Cadence,
   CONDITIONS,
   condition,
   currentDeployment,
   type EntityId,
+  type ExplainTopic,
   entityIdToEvmAddress,
   NETWORK_CONFIG,
   type Network,
@@ -31,6 +33,8 @@ import type { VoiceWho } from "./who";
  */
 export interface FactAnswer {
   say: string;
+  /** Where the answer's subject lives, as one quiet link under it. */
+  link?: { href: string; label: string } | null;
   /** A refusal's fix, as the graph writes it ("connect", "step:…"), for the panel's button. */
   fix?: string | null;
   fixCopy?: string | null;
@@ -40,9 +44,24 @@ export interface FactAnswer {
 const NET_WORD: Record<Network, string> = { testnet: " on testnet", mainnet: "" };
 const HIDDEN_SAY = "Amounts are hidden in your settings, so I won't say them";
 
-function answer(say: string, detail: Record<string, unknown>): FactAnswer {
-  return { say, detail };
+function answer(say: string, detail: Record<string, unknown>, link: FactAnswer["link"] = null): FactAnswer {
+  return { say, detail, link };
 }
+
+const L = VOICE_COPY.links;
+/** Where each "how does it work" answer goes on: the page that shows it, at its section. */
+const EXPLAIN_LINK = {
+  round: (cadence: Cadence | null) => ({
+    href: `/markets/btc/${cadence ?? "5m"}?tab=about#series-history`,
+    label: L.round,
+  }),
+  guardian: () => ({ href: "/borrow", label: L.guardian }),
+  treasury: () => ({ href: "/treasury", label: L.treasury }),
+  records: () => ({ href: "/house?tab=decisions#house-records", label: L.records }),
+  network: () => ({ href: "?panel=network", label: L.network }),
+  house: () => ({ href: "/house", label: L.house }),
+  agents: () => ({ href: "/agents", label: L.agents }),
+} satisfies Record<ExplainTopic, (cadence: Cadence | null) => { href: string; label: string }>;
 
 function refusal(
   id: Parameters<typeof condition>[0],
@@ -102,21 +121,21 @@ export async function answerFact(
   switch (fact.kind) {
     case "explain": {
       const line = VOICE_COPY.explain[fact.topic];
-      return answer(typeof line === "function" ? line(fact.cadence) : line, {
-        fact: "explain",
-        topic: fact.topic,
-      });
+      return answer(
+        typeof line === "function" ? line(fact.cadence) : line,
+        { fact: "explain", topic: fact.topic },
+        EXPLAIN_LINK[fact.topic](fact.cadence),
+      );
     }
     case "price": {
       const p = await priceNow(net, fact.asset);
       if (!p) return refusal("oracle-stale", net, { asset: fact.asset });
       const stale = nowMs - p.ms > 60_000 ? `, as of ${ago(p.ms, nowMs)}` : "";
-      return answer(`${fact.asset} is ${formatPrice(p.price)} on the Supra oracle${NET_WORD[net]}${stale}.`, {
-        fact: "price",
-        asset: fact.asset,
-        price: p.price,
-        ms: p.ms,
-      });
+      return answer(
+        `${fact.asset} is ${formatPrice(p.price)} on the Supra oracle${NET_WORD[net]}${stale}.`,
+        { fact: "price", asset: fact.asset, price: p.price, ms: p.ms },
+        { href: `/markets/${fact.asset.toLowerCase()}/5m`, label: L.price(fact.asset) },
+      );
     }
     case "balance": {
       if (!who.reader) return refusal("no-account", net);
@@ -132,6 +151,7 @@ export async function answerFact(
       return answer(
         `You have ${formatHbar(BigInt(b.tinybars))} HBAR${hbarUsd} and ${usdc.toFixed(2)} USDC${NET_WORD[net]}.`,
         { fact: "balance", tinybars: b.tinybars, usdc },
+        { href: "/portfolio", label: L.balance },
       );
     }
     case "positions": {
@@ -161,11 +181,11 @@ export async function answerFact(
         open.length === 0
           ? "No open calls."
           : `${open.length} open call${open.length === 1 ? "" : "s"}: ${parts.join("; ")}${more}.`;
-      return answer(`${lead}${collectLine}`, {
-        fact: "positions",
-        open: open.length,
-        collect: collect.length,
-      });
+      return answer(
+        `${lead}${collectLine}`,
+        { fact: "positions", open: open.length, collect: collect.length },
+        { href: "/portfolio/calls", label: L.positions },
+      );
     }
     case "guardian": {
       const view = await borrowOf(who, nowMs);
@@ -184,13 +204,17 @@ export async function answerFact(
           ? ` ${view.guardian.name} guards it: it repays when health drops under ${view.guard.trigger.toFixed(2)}, back to ${view.guard.target.toFixed(2)}${opts.hideAmounts ? "" : `, with ${BORROW_FMT.usd(view.guard.budgetLeftUsd)} of its budget left`}.`
           : ` ${view.guardian.name} is set to guard it but its guard isn't on Hedera.`
         : " No guardian is watching it.";
-      return answer(`${health}${money}${NET_WORD[net]}.${guard}`, {
-        fact: "guardian",
-        health: p.health,
-        debtUsd: p.debtUsd,
-        collateralHbar: p.collateralHbar,
-        guardian: view.guardian?.id ?? null,
-      });
+      return answer(
+        `${health}${money}${NET_WORD[net]}.${guard}`,
+        {
+          fact: "guardian",
+          health: p.health,
+          debtUsd: p.debtUsd,
+          collateralHbar: p.collateralHbar,
+          guardian: view.guardian?.id ?? null,
+        },
+        { href: "/borrow", label: L.loan },
+      );
     }
     case "agent-status":
     case "agent-last": {
@@ -207,11 +231,11 @@ export async function answerFact(
         if (!d)
           return answer(`${row.name} hasn't decided anything yet.`, { fact: "agent-last", agentId: row.id });
         const why = d.why.length > 220 ? `${d.why.slice(0, 217).replace(/\s+\S*$/, "")}…` : d.why;
-        return answer(`${row.name}'s last decision, ${ago(d.atMs, nowMs)}: ${d.action}. ${why}`, {
-          fact: "agent-last",
-          agentId: row.id,
-          n: d.n,
-        });
+        return answer(
+          `${row.name}'s last decision, ${ago(d.atMs, nowMs)}: ${d.action}. ${why}`,
+          { fact: "agent-last", agentId: row.id, n: d.n },
+          { href: `/agents/${row.id}?tab=decisions`, label: L.agent(row.name) },
+        );
       }
       const stats = (await statsFor([row], "season")).get(row.id);
       const state =
@@ -231,10 +255,11 @@ export async function answerFact(
               : ""
           }${stats.lastActiveMs ? `, last active ${ago(stats.lastActiveMs, nowMs)}` : ""}.`
         : "";
-      return answer(`${row.name} ${state} and ${autonomy}${NET_WORD[net]}.${season}`, {
-        fact: "agent-status",
-        agentId: row.id,
-      });
+      return answer(
+        `${row.name} ${state} and ${autonomy}${NET_WORD[net]}.${season}`,
+        { fact: "agent-status", agentId: row.id },
+        { href: `/agents/${row.id}`, label: L.agent(row.name) },
+      );
     }
   }
 }
