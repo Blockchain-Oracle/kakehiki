@@ -47,7 +47,7 @@ export const PITCH = {
       {
         n: "01",
         title: "Call a price round",
-        what: "Up or down on BTC, ETH or HBAR over the next 5 or 15 minutes. It calls only when it sees an edge.",
+        what: "Up or down over 5 or 15 minutes",
         logos: ["/logos/btc.svg", "/logos/eth.svg", "/logos/hbar.svg"],
         quote:
           "BTC is falling, but the fresh AI-security headline is not clearly bearish … too noisy to clear a 0.04 edge.",
@@ -59,7 +59,7 @@ export const PITCH = {
       {
         n: "02",
         title: "Buy on a schedule",
-        what: "Dollar-cost averaging: it buys HBAR every hour, day or week, sizing each buy by price and volatility.",
+        what: "Dollar-cost averaging into HBAR",
         logos: ["/logos/hbar.svg", "/logos/saucerswap.svg"],
         quote: "Trim the buy to $0.35: HBAR rose 12.85% in 24h and sits 3.1% above its 7-day average.",
         outcome: "Asked · approved · bought on SaucerSwap",
@@ -70,7 +70,7 @@ export const PITCH = {
       {
         n: "03",
         title: "Protect your loan",
-        what: "You borrow USDC against your HBAR. It checks the loan every 30 seconds and repays before liquidation.",
+        what: "Guards the loan you opened on HBAR",
         logos: ["/logos/hbar.svg", "/logos/usdc.svg"],
         quote:
           "Health is 1.55, below your 1.60 trigger, and HBAR fell 1.80% in the last hour. Repaying $0.06 brings health to 1.75.",
@@ -80,7 +80,6 @@ export const PITCH = {
         href: `${APP}/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1`,
       },
     ],
-    more: "Two more kinds in the app: an Order manager for limit orders on SaucerSwap, and a Treasury agent that proposes moves its owners sign.",
   },
 
   hedera: {

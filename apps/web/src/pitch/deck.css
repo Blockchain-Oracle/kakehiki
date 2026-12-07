@@ -10,7 +10,7 @@
   --u: min(calc(100vw / 1600), calc(100dvh / 900));
   --kd-ink: #131313;
   --kd-ink2: rgb(19 19 19 / 0.7);
-  --kd-muted: rgb(19 19 19 / 0.5);
+  --kd-muted: rgb(19 19 19 / 0.63);
   --kd-hair: rgb(19 19 19 / 0.09);
   --kd-card: #ffffff;
   --kd-card2: #fbf8fa;
@@ -40,17 +40,6 @@
     linear-gradient(180deg, #ffffff 0%, #fdf9fc 58%, #fbf0f8 100%);
   -webkit-font-smoothing: antialiased;
   user-select: none;
-}
-
-/* A little grain, so the large flat ground doesn't band on a shared screen. */
-.kd::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.045;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 .kd :where(a) {
@@ -84,17 +73,6 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding: calc(var(--u) * 38) calc(var(--u) * 64) calc(var(--u) * 24);
-}
-
-/* The mark, very large and very faint, behind everything. */
-.kd-wm {
-  position: absolute;
-  right: calc(var(--u) * -260);
-  bottom: calc(var(--u) * -300);
-  width: calc(var(--u) * 900);
-  height: calc(var(--u) * 900);
-  color: rgb(255 55 199 / 0.06);
-  pointer-events: none;
 }
 
 /* ── the bar above the slide ─────────────────────────────────────────────── */
@@ -440,15 +418,7 @@
 .kd-job-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-
-.kd-job-n {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-weight: 600;
-  font-size: calc(var(--u) * 18);
-  letter-spacing: 0.06em;
-  color: var(--kd-pink-ink);
+  justify-content: flex-start;
 }
 
 .kd-logos {
@@ -522,13 +492,7 @@
 
 .kd-outcome[data-tone="up"] {
   background: var(--kd-up-tint);
-  color: var(--kd-up);
-}
-
-.kd-more {
-  font-size: calc(var(--u) * 19);
-  line-height: 1.4;
-  color: var(--kd-muted);
+  color: #06742c;
 }
 
 /* ── 3 · why Hedera ──────────────────────────────────────────────────────── */
@@ -872,7 +836,7 @@
 
 .kd-time-at small {
   font-weight: 500;
-  font-size: calc(var(--u) * 13);
+  font-size: calc(var(--u) * 15);
   letter-spacing: 0.08em;
   color: var(--kd-muted);
 }

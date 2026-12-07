@@ -87,14 +87,6 @@ export function Deck() {
   return (
     <div ref={root} className="kd">
       <div className="kd-canvas">
-        <svg className="kd-wm" viewBox="0 0 64 64" aria-hidden="true">
-          <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 14V50" strokeWidth="2.4" />
-            <path d="M44 14L20 32L44 50" strokeWidth="2.4" />
-            <path d="M34 32H50" strokeWidth="1.4" strokeDasharray="2.5 3" />
-          </g>
-        </svg>
-
         <header className="kd-top">
           <div className="kd-brand">
             <Mark size={52} className="kd-brand-mark" />

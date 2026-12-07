@@ -102,7 +102,6 @@ function Jobs() {
         {j.cards.map((card, i) => (
           <li key={card.n} className="kd-job kd-in" style={at(i + 1)}>
             <div className="kd-job-top">
-              <span className="kd-job-n">{card.n}</span>
               <span className="kd-logos">
                 {card.logos.map((src) => (
                   // biome-ignore lint/performance/noImgElement: small static logos inside a scaled canvas
@@ -128,9 +127,6 @@ function Jobs() {
           </li>
         ))}
       </ul>
-      <p className="kd-more kd-in" style={at(4)}>
-        {j.more}
-      </p>
     </div>
   );
 }
