@@ -690,7 +690,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto;
   column-gap: calc(var(--u) * 36);
-  row-gap: calc(var(--u) * 10);
+  row-gap: calc(var(--u) * 22);
   align-items: center;
   padding: calc(var(--u) * 22) calc(var(--u) * 30) calc(var(--u) * 26);
   border-radius: calc(var(--u) * 26);

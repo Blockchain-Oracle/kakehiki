@@ -61,7 +61,7 @@ export const PITCH = {
         title: "Buy on a schedule",
         what: "Dollar-cost averaging into HBAR",
         logos: ["/logos/hbar.svg", "/logos/saucerswap.svg"],
-        quote: "Trim the buy to $0.35: HBAR rose 12.85% in 24h and sits 3.1% above its 7-day average.",
+        quote: "Trim the buy to $0.35: HBAR rose 12.85% in 24h and sits 3.1% above its 7‑day average.",
         outcome: "Asked · approved · bought on SaucerSwap",
         tone: "up",
         who: "Smart DCA · decision #1",
@@ -181,6 +181,6 @@ export const PITCH = {
     ],
     qr: `${APP}/demo`,
     qrLabel: "Scan to try it",
-    site: "kakehiki.xyz",
+    site: "kakehiki.xyz/demo",
   },
 } as const;
