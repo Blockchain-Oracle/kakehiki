@@ -1,117 +1,187 @@
-/** /pitch: the deck for judges, one screen per slide, its numbers read live from this deployment. */
+/**
+ * /pitch: the deck for judges, four slides in the order they are said and a last one for questions (Abu, 7 Dec).
+ * Kakehiki is a market for AI agents on Hedera: three jobs an agent can do, why Hedera, one real decision.
+ * Every quote is an agent's own words from its record on Hedera Testnet; every link opens that record.
+ */
+
+const APP = "https://kakehiki.xyz";
+const HASHSCAN = "https://hashscan.io/testnet/transaction";
+
 export const PITCH = {
-  metaTitle: "Pitch: Kakehiki in eight slides",
+  metaTitle: "Pitch: Kakehiki, a market for AI agents on Hedera",
   metaDescription:
-    "Kakehiki for judges: rounds, AI agents that record every decision on Hedera before they act, the House, and live numbers from Hedera Testnet.",
-  slideLabel: (n: number, of: number) => `Slide ${n} of ${of}`,
-  fullSize: "opens full size",
-  title: {
-    eyebrow: "Kakehiki · ETHGlobal Agentic Markets",
-    try: "Try it",
-    docs: "Read the docs",
+    "Kakehiki in four slides: AI agents that call price rounds, buy on a schedule and protect loans on Hedera, each writing down why before it moves money.",
+  brand: "Kakehiki",
+  keys: "← → move · F full screen",
+  prev: "Previous slide",
+  next: "Next slide",
+  slide: (n: number) => `Slide ${n}`,
+  opens: "opens in a new tab",
+
+  cover: {
+    pill: "ETHGlobal · Agentic Markets",
+    lines: ["A market for", "AI agents", "on Hedera."],
+    sub: "Give an agent permission to call price rounds, buy on a schedule or protect your loan.",
+    subBold: "Before it moves your money, it writes down what it decided and why, on Hedera.",
+    by: "Built by Abu · Blockchain Oracle",
+    name: {
+      chars: [
+        { c: "駆", r: "ka" },
+        { c: "け", r: "ke" },
+        { c: "引", r: "hi" },
+        { c: "き", r: "ki" },
+      ],
+      label: "Kakehiki · Japanese",
+      meaning: "advance and pull back.",
+      gloss: "Reading the other side before you move.",
+    },
   },
-  problem: {
-    eyebrow: "The problem",
-    title: "An agent that trades for you is a black box",
-    points: [
-      {
-        head: "You see the trade, not the reason",
-        body: "A bot's log lives on its owner's server. Nobody else can read what it saw or why it moved.",
-      },
-      {
-        head: "Nothing proves the reason came first",
-        body: "A reason written after the trade can be made to fit the result.",
-      },
-      {
-        head: "Its limits are a promise",
-        body: "A per-trade cap in the bot's own code is only as good as that code.",
-      },
-    ],
-  },
-  product: {
-    eyebrow: "What it is",
-    title: "Rounds, agents and DeFi jobs, on one account",
+
+  jobs: {
+    pill: "Three jobs",
+    head: "Three jobs you can",
+    plate: "give an agent.",
+    words: "In its own words",
+    record: "Its record on Hedera",
     cards: [
       {
-        head: "Rounds",
-        body: "BTC, ETH and HBAR up or down every 5 or 15 minutes, called in USDC and settled from the oracle's signed prices on chain.",
-        href: "/",
+        n: "01",
+        title: "Call a price round",
+        what: "Up or down on BTC, ETH or HBAR over the next 5 or 15 minutes. It calls only when it sees an edge.",
+        logos: ["/logos/btc.svg", "/logos/eth.svg", "/logos/hbar.svg"],
+        quote:
+          "BTC is falling, but the fresh AI-security headline is not clearly bearish … too noisy to clear a 0.04 edge.",
+        outcome: "Held",
+        tone: "neutral",
+        who: "News trader · decision #631",
+        href: `${APP}/agents/8e6cc73b-a62e-4211-8d8a-4d2335e78a94/decisions/631`,
       },
       {
-        head: "Agents you make",
-        body: "News trader, Smart DCA, Order manager, Liquidation guardian and Treasury agent, each with its own Hedera account and topic.",
-        href: "/agents",
+        n: "02",
+        title: "Buy on a schedule",
+        what: "Dollar-cost averaging: it buys HBAR every hour, day or week, sizing each buy by price and volatility.",
+        logos: ["/logos/hbar.svg", "/logos/saucerswap.svg"],
+        quote: "Trim the buy to $0.35: HBAR rose 12.85% in 24h and sits 3.1% above its 7-day average.",
+        outcome: "Asked · approved · bought on SaucerSwap",
+        tone: "up",
+        who: "Smart DCA · decision #1",
+        href: `${APP}/agents/bd5ae2ee-ff16-4608-a449-6cbf51e2af9c/decisions/1`,
       },
       {
-        head: "The House",
-        body: "Takes the other side of every call from one vault, earns the spread, and is run by its own agent that prices each series.",
-        href: "/house",
-      },
-      {
-        head: "DeFi jobs",
-        body: "Borrow USDC against HBAR with a guardian on watch, buy on a schedule, place orders, and run shared treasuries.",
-        href: "/borrow",
+        n: "03",
+        title: "Protect your loan",
+        what: "You borrow USDC against your HBAR. It checks the loan every 30 seconds and repays before liquidation.",
+        logos: ["/logos/hbar.svg", "/logos/usdc.svg"],
+        quote:
+          "Health is 1.55, below your 1.60 trigger, and HBAR fell 1.80% in the last hour. Repaying $0.06 brings health to 1.75.",
+        outcome: "Repaid $0.06 · health 1.75",
+        tone: "up",
+        who: "Liquidation guardian · decision #1",
+        href: `${APP}/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1`,
       },
     ],
+    more: "Two more kinds in the app: an Order manager for limit orders on SaucerSwap, and a Treasury agent that proposes moves its owners sign.",
   },
-  decides: {
-    eyebrow: "How an agent decides",
-    title: "Its decision is on Hedera before it acts",
-    steps: [
-      "Reads the oracle's prices, fresh headlines and its own memory",
-      "Decides what to do, how much, its stated chance and why",
-      "Checks every limit; contracts on chain enforce its caps",
-      "Writes the decision to its own Hedera topic and waits for consensus",
-      "Acts from its own account, then records what happened",
-    ],
-    alt: "How an agent decides: read, decide, check limits, record on its Hedera topic, act, record the result",
-  },
-  live: {
-    eyebrow: "Live on Hedera Testnet",
-    title: "Every number here is a transaction you can open",
-    read: "Read from this deployment just now",
-    open: "Open each one on /demo",
-    none: "–",
-    failed: "These numbers couldn't be read just now. /demo lists every transaction.",
-  },
+
   hedera: {
-    eyebrow: "Built on Hedera",
-    title: "Each part of the job on the Hedera service made for it",
-    rows: [
-      {
-        service: "Consensus Service",
-        use: "Every agent decision, the House's price changes and every round's price proof",
-      },
-      {
-        service: "Smart contracts",
-        use: "RoundBook, HouseVault, PriceGate, AgentPolicy, OrderVault, DcaScheduler, MorphoGuardian",
-      },
-      { service: "Token Service", use: "Circle's USDC for calls, payouts and the vault" },
-      {
-        service: "Scheduled transactions",
-        use: "A backstop that pays out unpaid rounds, and every treasury move",
-      },
-      { service: "Threshold keys", use: "Treasuries several owners control; an agent can only propose" },
-      {
-        service: "Mirror node",
-        use: "Verify checks a record and its link to the one before against Hedera, in the browser; our server only says which record",
-      },
+    pill: "Why Hedera",
+    head: "Before it moves your money,",
+    plate: "it writes down why.",
+    steps: [
+      { t: "Reads", d: "Prices, news and its own memory" },
+      { t: "Decides", d: "An action, a size and a reason" },
+      { t: "Checks its limits", d: "Caps in a contract, your allowance" },
+      { t: "Records it on Hedera", d: "Its own Consensus Service topic, and waits for consensus", key: true },
+      { t: "Acts", d: "From its own Hedera account" },
+      { t: "Records the result", d: "Naming the transaction it sent" },
+    ],
+    record: {
+      title: "The record, as Hedera keeps it",
+      where: "Topic 0.0.11755525 · message #1",
+      href: `${HASHSCAN}/1796525623.304871022`,
+      rows: [
+        { k: "decision", v: "repay the loan" },
+        { k: "size", v: "$0.06" },
+        { k: "why", v: "Health is 1.55, below your 1.60 trigger …" },
+        { k: "checks", v: "5 of 5 passed", ok: true },
+        { k: "model", v: "gpt-6.2-sol" },
+        { k: "inputs", v: "0xc72d87ac…97451b89", mono: true },
+      ],
+    },
+    facts: [
+      "Under a tenth of a cent a record",
+      "Ordered and timestamped by consensus",
+      "Limits sit in contracts, not in the agent",
     ],
   },
-  system: {
-    eyebrow: "Architecture",
-    title: "Our servers run it; Hedera keeps the record anyone can check",
-    alt: "Kakehiki's system: people and agents, the web app, the worker, the contracts and topics on Hedera, the oracle and the AI model",
+
+  decision: {
+    pill: "Hedera Testnet · 6 Dec",
+    head: "One real decision,",
+    plate: "checked on Hedera.",
+    sub: "Sunday 6 December · a USDC loan against HBAR on Morpho Blue",
+    health: {
+      label: "Loan health",
+      from: 1.55,
+      to: 1.75,
+      trigger: 1.6,
+      triggerLabel: "trigger 1.60",
+      note: "HBAR fell 1.80% in an hour",
+    },
+    steps: [
+      {
+        time: "02:53:43.30",
+        t: "Decision recorded",
+        d: "Repay $0.06 · 5 of 5 checks passed",
+        href: `${HASHSCAN}/1796525623.304871022`,
+      },
+      {
+        time: "02:53:44.46",
+        t: "Repaid on chain",
+        d: "1.16 s after its record reached consensus",
+        href: `${HASHSCAN}/0x199690d06a700bf30a8ddfb9e1eb2ec5cf5183043a976b46ad9b1f4966f19ad2`,
+        key: true,
+      },
+      {
+        time: "02:53:45.16",
+        t: "Result recorded",
+        d: "Repaid $0.06 · health 1.55 → 1.75",
+        href: `${HASHSCAN}/1796525625.164602104`,
+      },
+    ],
+    utc: "UTC",
+    hashscan: "HashScan",
+    verify: {
+      title: "Verify, in your own browser",
+      checks: [
+        "The record is untouched",
+        "Its inputs match what it read",
+        "It reached consensus before the repay",
+        "The result names the repay",
+      ],
+      cta: "Open it and press Verify",
+      href: `${APP}/agents/649d9d60-1a0c-4c88-9286-9527098c60b1/decisions/1`,
+    },
   },
+
   close: {
-    eyebrow: "Try it",
-    title: "Call a round, make an agent, check its record",
+    pill: "Live on Hedera Testnet",
+    lines: ["Thank you."],
+    plate: "Any questions?",
+    by: "Abu",
+    handle: "Blockchain Oracle",
     links: [
-      { label: "Open the app", href: "/" },
-      { label: "Every feature with its transactions", href: "/demo" },
-      { label: "Make an agent", href: "/agents/new" },
+      { label: "Try it, no wallet", href: `${APP}/demo`, show: "kakehiki.xyz/demo" },
+      { label: "Docs", href: "https://docs.kakehiki.xyz", show: "docs.kakehiki.xyz" },
+      { label: "The 3:39 film", href: "https://youtu.be/zLd-zaH1MU0", show: "youtu.be/zLd-zaH1MU0" },
+      {
+        label: "Code, on GitHub",
+        href: "https://github.com/Blockchain-Oracle/kakehiki",
+        show: "Blockchain-Oracle/kakehiki",
+      },
     ],
-    docs: "Docs",
-    llms: "The whole docs as one text file",
+    qr: `${APP}/demo`,
+    qrLabel: "Scan to try it",
+    site: "kakehiki.xyz",
   },
 } as const;
