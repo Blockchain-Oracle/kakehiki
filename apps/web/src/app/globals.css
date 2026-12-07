@@ -353,10 +353,9 @@
     background: var(--surface1);
     color: var(--neutral1);
   }
-  /* /pitch: the document is what scrolls, so slides snap from the root, each one landing under the sticky nav. */
-  html:has([data-deck]) {
-    scroll-snap-type: y proximity;
-    scroll-padding-top: var(--nav-height);
+  /* /pitch: the deck covers the app, so the page behind it never scrolls. */
+  html:has(.kd) {
+    overflow: hidden;
   }
   body {
     font-family: var(--font-sans);
