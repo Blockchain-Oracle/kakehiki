@@ -82,7 +82,7 @@ export const MENU_LINKS: readonly Place[] = [
   {
     href: "/pitch",
     label: "Pitch",
-    blurb: "Kakehiki in eight slides, with live numbers from Hedera",
+    blurb: "Kakehiki in five slides: three agent jobs and why Hedera",
     icon: Presentation,
   },
   {

@@ -22,7 +22,7 @@ export function GET(): Response {
 - Treasury (shared accounts, moves as Hedera schedules): ${APP_URL}/treasury
 - The House (vault, limits, settlements): ${APP_URL}/house
 - Demo (every feature with its newest transactions on HashScan): ${APP_URL}/demo
-- Pitch (Kakehiki in eight slides, with live totals from Hedera Testnet): ${APP_URL}/pitch
+- Pitch (Kakehiki in five slides: three agent jobs, why Hedera, one real decision): ${APP_URL}/pitch
 - Status (prices, oracle, settlement, schedules): ${APP_URL}/status
 - Terms: ${APP_URL}/terms
 - Privacy: ${APP_URL}/privacy
